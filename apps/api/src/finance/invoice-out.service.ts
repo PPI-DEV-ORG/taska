@@ -20,6 +20,7 @@ import { PostingRules, withheldTax } from "../accounting/posting.rules.js";
 import { syncProjectPaymentStatus } from "../projects/project-payment.js";
 import { deriveQuotationTaxBreakdown } from "./settlement.js";
 import {
+  advancePpnPortion,
   assertManualInvoiceStatus,
   computeInvoiceOutStatus,
   exportInvoicePphFields,
@@ -53,6 +54,8 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
    * jadi invoice DP tidak otomatis "lunas" hanya karena invoice pelunasan sudah dibayar.
    */
   private compute(row: InvoiceOut): StatusFilter {
+    // Proforma yang menerima uang muka tidak pernah "Lunas": statusnya tetap status dokumennya.
+    if (row.isProforma && Number(row.paidAmount) > 0 && row.status !== "BATAL") return row.status;
     return computeInvoiceOutStatus(row);
   }
 
@@ -258,6 +261,7 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
           ppn: qTax.ppn,
           total: qTax.total,
           dpApplied: Number((inv as any).dpApplied || 0),
+          dpPpnApplied: await this.appliedAdvancePpn(inv),
           retentionPercent: Number((inv as any).retentionPercent || 0),
           retentionAmount: Number((inv as any).retentionAmount || 0),
           pph: qTax.pph,
@@ -918,7 +922,8 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  async create(dto: InvoiceOutDto, user: RequestUser) {
+  /** `opts.proformaId`: invoice resmi hasil konversi proforma; uang muka proforma langsung dipotongkan (dpApplied + paidAmount). */
+  async create(dto: InvoiceOutDto, user: RequestUser, opts: { proformaId?: number } = {}) {
     let number = dto.number?.trim();
     if (number) {
       const dup = await this.prisma.main.invoiceOut.findFirst({ where: { number } });
@@ -982,6 +987,10 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
     // Proforma tidak pernah "lunas": pembayaran dicatat di invoice resmi hasil konversinya.
     if (isProforma && initialStatus !== "DRAFT") initialStatus = "SENT";
 
+    const advanceApplied = opts.proformaId
+      ? Math.min((await this.proformaAdvanceOf(opts.proformaId)).gross, total)
+      : 0;
+
     const row = await this.prisma.main.invoiceOut.create({
       data: {
         number,
@@ -993,7 +1002,9 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
         amount,
         ppn,
         total,
-        paidAmount: 0,
+        paidAmount: advanceApplied,
+        dpApplied: advanceApplied,
+        ...(opts.proformaId ? { proformaId: opts.proformaId } : {}),
         date,
         dueDate,
         status: initialStatus as never,
@@ -1170,7 +1181,10 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
       );
     }
     const requestedStatus = dto.status && dto.status !== row.status ? dto.status : undefined;
-    if (requestedStatus) this.assertManualStatus(requestedStatus, { paid, total });
+    const advance = row.proformaId ? Number(row.dpApplied || 0) : 0;
+    if (requestedStatus) {
+      this.assertManualStatus(requestedStatus, { paid: requestedStatus === "BATAL" ? paid - advance : paid, total });
+    }
 
     const financialChange =
       Number(row.total) !== Number(total) ||
@@ -1205,6 +1219,9 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
         date: dto.date ? new Date(dto.date) : row.date,
         dueDate: dto.dueDate ? new Date(dto.dueDate) : row.dueDate,
         ...(requestedStatus && ["DRAFT", "SENT", "BATAL"].includes(requestedStatus) ? { status: requestedStatus as never } : {}),
+        ...(requestedStatus === "BATAL" && advance > 0
+          ? { proformaId: null, dpApplied: 0, paidAmount: { decrement: advance } }
+          : {}),
         fileId: dto.fileId !== undefined ? dto.fileId : row.fileId,
       },
       include: { customer: true, clientPo: { select: { id: true, number: true, amount: true } } },
@@ -1508,11 +1525,7 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
     const row = await this.prisma.main.invoiceOut.findUnique({ where: { id } });
     if (!row) throw new NotFoundException("Invoice tidak ditemukan");
     if (row.status === "BATAL") throw new BadRequestException("Invoice dibatalkan");
-    if (row.isProforma) {
-      throw new BadRequestException(
-        `${row.number} adalah proforma invoice. Terbitkan invoice resmi dari proforma ini dulu, lalu catat pembayarannya di invoice resmi.`,
-      );
-    }
+    if (row.isProforma) return this.addProformaAdvance(row, dto, user);
 
     const total = Number(row.total);
     if (!(total > 0)) throw new BadRequestException("Invoice bernilai Rp0 tidak memerlukan pembayaran");
@@ -1685,6 +1698,167 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * Uang muka yang diterima di proforma (komitmen sebelum invoice resmi terbit).
+   * Bukan piutang dan bukan pendapatan: Dr Kas / Cr Uang Muka Penjualan (+ PPN Keluaran bila proforma ber-PPN).
+   * Dipotongkan ke invoice resmi saat proforma diterbitkan (lihat convertProforma). Boleh dicicil sampai total proforma.
+   */
+  private async addProformaAdvance(row: InvoiceOut, dto: PaymentDto, user: RequestUser) {
+    const linked = await this.prisma.main.invoiceOut.findFirst({
+      where: { proformaId: row.id },
+      select: { number: true },
+    });
+    if (linked) {
+      throw new BadRequestException(
+        `Proforma ${row.number} sudah diterbitkan menjadi invoice ${linked.number}. Catat pembayaran selanjutnya di invoice tersebut.`,
+      );
+    }
+    const total = Number(row.total);
+    if (!(total > 0)) throw new BadRequestException("Proforma bernilai Rp0 tidak memerlukan pembayaran");
+
+    let cash = Math.round(Number(dto.amount) * 100) / 100;
+    const pph23 = Math.max(0, Math.round(Number(dto.pph23Amount || 0) * 100) / 100);
+    if (!(cash > 0)) throw new BadRequestException("Nominal pembayaran harus lebih dari 0");
+    let settle = cash + pph23;
+
+    const paidBefore = Number(row.paidAmount);
+    const remaining = Math.max(0, Math.round((total - paidBefore) * 100) / 100);
+    if (remaining <= 0) {
+      throw new BadRequestException(
+        `Uang muka proforma ${row.number} sudah penuh (Rp${paidBefore.toLocaleString("id-ID")}). Terbitkan invoice resminya.`,
+      );
+    }
+    if (settle > remaining) {
+      if (settle - remaining <= 1) {
+        cash = Math.max(0, cash - (settle - remaining));
+        settle = remaining;
+      } else {
+        throw new BadRequestException(
+          `Uang muka Rp${settle.toLocaleString("id-ID")} melebihi sisa nilai proforma Rp${remaining.toLocaleString("id-ID")} ` +
+            `(sudah diterima Rp${paidBefore.toLocaleString("id-ID")} dari Rp${total.toLocaleString("id-ID")}).`,
+        );
+      }
+    }
+
+    const mappings = await this.mappingService.getAll();
+    const chosenAccount = dto.paidAccountCode || dto.accountCode || dto.coaAccount || mappings.CASH_DEFAULT || "1000.02";
+    const baseRef = dto.coaAccount
+      ? dto.reference?.includes(`[AKUN:`)
+        ? dto.reference
+        : `[AKUN:${dto.coaAccount}] ${dto.reference || ""}`.trim()
+      : dto.reference;
+    const finalReference = `${baseRef ?? ""} [UANG MUKA]${pph23 > 0 ? ` [PPh23:${pph23}]` : ""}`.trim();
+    const payDate = dto.date ? new Date(dto.date) : new Date();
+    const ppnPortion = advancePpnPortion(settle, row);
+    const maxPaidBefore = new Prisma.Decimal(total).minus(settle);
+
+    const { updated } = await this.prisma.main.$transaction(
+      async (tx) => {
+        const guard = await tx.invoiceOut.updateMany({
+          where: { id: row.id, status: { not: "BATAL" }, paidAmount: { lte: maxPaidBefore } },
+          data: { paidAmount: { increment: settle } },
+        });
+        if (guard.count === 0) {
+          throw new ConflictException(
+            "Uang muka proforma ini baru saja dicatat oleh proses lain atau sisa nilainya sudah berubah. Muat ulang lalu cek lagi.",
+          );
+        }
+        const payment = await tx.payment.create({
+          data: {
+            invoiceOutId: row.id,
+            amount: settle,
+            date: payDate,
+            method: dto.method ?? "TRANSFER",
+            reference: finalReference,
+            accountCode: chosenAccount,
+            fileId: dto.fileId,
+            createdById: user.id,
+          },
+        });
+        await this.postingService.post(
+          {
+            sourceType: "Payment",
+            sourceId: payment.id,
+            event: "advance-received",
+            source: "INVOICE_OUT_PAYMENT",
+            date: payDate,
+            memo: `Uang Muka Penjualan via Proforma ${row.number}`,
+            refNo: `${row.number}/ADV`,
+            projectId: row.projectId,
+            createdById: user.id,
+            lines: PostingRules.buildProformaAdvanceLines(
+              {
+                number: row.number,
+                customerId: row.customerId,
+                projectId: row.projectId,
+                cash,
+                pph23,
+                ppn: ppnPortion,
+                accountCode: chosenAccount,
+              },
+              mappings,
+            ),
+          },
+          tx,
+        );
+        const updated = await tx.invoiceOut.findUniqueOrThrow({
+          where: { id: row.id },
+          include: { customer: true, payments: { orderBy: { date: "desc" } } },
+        });
+        return { payment, updated };
+      },
+      { timeout: 20_000 },
+    );
+
+    if (dto.fileId) {
+      await this.prisma.main.file
+        .update({ where: { id: dto.fileId }, data: { refType: "payment", refId: String(row.id) } })
+        .catch(() => {});
+    }
+    await this.audit.log({
+      actor: user,
+      action: "UANG_MUKA_PROFORMA",
+      entityType: "invoice-out",
+      entityId: row.id,
+      detail: `Rp${settle}${pph23 > 0 ? ` (kas Rp${cash} + PPh23 Rp${pph23})` : ""} (${row.number}) total uang muka Rp${Number(updated.paidAmount)}`,
+    });
+    await this.notifications
+      .notify({
+        roles: ["FINANCE", "BOS", "SALES", "PM"],
+        kind: "APPROVAL",
+        title: "Uang Muka Proforma Diterima",
+        text: `Uang muka Rp${Number(settle).toLocaleString("id-ID")} diterima untuk Proforma ${row.number}`,
+        href: `/invoices/${row.id}`,
+      })
+      .catch(() => {});
+    this.notifications.dataChange("invoices", "update", row.id);
+    return this.sync(updated);
+  }
+
+  /** Uang muka proforma yang dipotongkan ke invoice resmi: nilai bruto dan porsi PPN yang sudah diakui. */
+  private async proformaAdvanceOf(proformaId: number): Promise<{ gross: number; ppn: number }> {
+    const pf = await this.prisma.main.invoiceOut.findUnique({
+      where: { id: proformaId },
+      include: { payments: { select: { amount: true } } },
+    });
+    if (!pf) return { gross: 0, ppn: 0 };
+    let gross = 0;
+    let ppn = 0;
+    for (const p of pf.payments) {
+      const amt = Number(p.amount);
+      gross += amt;
+      ppn += advancePpnPortion(amt, pf);
+    }
+    return { gross: Math.round(gross * 100) / 100, ppn };
+  }
+
+  /** Porsi PPN dari uang muka proforma yang sudah dipotongkan ke invoice ini (0 bila bukan hasil proforma). */
+  private async appliedAdvancePpn(inv: { proformaId: number | null; dpApplied: unknown; ppn: unknown }): Promise<number> {
+    if (!inv.proformaId || !(Number(inv.dpApplied || 0) > 0)) return 0;
+    const { ppn } = await this.proformaAdvanceOf(inv.proformaId);
+    return Math.min(ppn, Math.round(Number(inv.ppn || 0)));
+  }
+
+  /**
    * Void (batalkan) satu pembayaran yang salah catat / dobel.
    * Jurnal kasnya dibalik, baris Payment dihapus, dan sisa tagihan invoice kembali bertambah.
    */
@@ -1694,6 +1868,14 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
     const pay = await this.prisma.main.payment.findFirst({ where: { id: paymentId, invoiceOutId: id } });
     if (!pay) throw new NotFoundException("Pembayaran tidak ditemukan pada invoice ini");
     const row = await this.prisma.main.invoiceOut.findUniqueOrThrow({ where: { id } });
+    if (row.isProforma) {
+      const linked = await this.prisma.main.invoiceOut.findFirst({ where: { proformaId: id }, select: { number: true } });
+      if (linked) {
+        throw new BadRequestException(
+          `Uang muka ini sudah dipotongkan ke invoice ${linked.number}. Batalkan invoice tersebut dulu bila uang muka ingin di-void.`,
+        );
+      }
+    }
 
     const updated = await this.prisma.main.$transaction(
       async (tx) => {
@@ -1705,7 +1887,10 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
         }
         return tx.invoiceOut.update({
           where: { id },
-          data: { status: fresh.status === "BATAL" ? "BATAL" : this.statusAfterPayment(fresh) },
+          data: {
+            status:
+              fresh.status === "BATAL" ? "BATAL" : row.isProforma ? fresh.status : this.statusAfterPayment(fresh),
+          },
           include: { customer: true, payments: { orderBy: { date: "desc" } } },
         });
       },
@@ -1745,6 +1930,12 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
       .replace(/\[by:\d+\]/g, "")
       .trim();
     const subject = pf.subject && !/proforma/i.test(pf.subject) ? pf.subject : undefined;
+
+    // Uang muka yang sudah diterima di proforma dipotongkan ke invoice ini. Invoice bertipe DP dijurnal
+    // sebagai penerimaan uang muka baru (Dr Piutang / Cr Uang Muka), padahal uangnya sudah tercatat -> jadi PELUNASAN.
+    const advance = await this.proformaAdvanceOf(pf.id);
+    const hasAdvance = advance.gross > 0;
+    const invoiceType = hasAdvance && pf.type === "DP" ? "PELUNASAN" : pf.type;
     const created: any = await this.create(
       {
         number: dto.number,
@@ -1753,7 +1944,7 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
         customerId: pf.customerId ?? undefined,
         quotationId: pf.quotationId ?? undefined,
         description: cleanDesc ? `${cleanDesc} (dari proforma ${pf.number})` : `Invoice dari proforma ${pf.number}`,
-        type: pf.type,
+        type: invoiceType,
         amount: Number(pf.amount),
         ppn: Number(pf.ppn),
         total: Number(pf.total),
@@ -1763,7 +1954,8 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
         tipePph: pf.tipePph ?? undefined,
         date: dto.date ?? new Date().toISOString().slice(0, 10),
         dueDate: dto.dueDate ?? pf.dueDate.toISOString().slice(0, 10),
-        status: dto.send === false ? "DRAFT" : "SENT",
+        // Uang muka sudah masuk kas & kewajiban: invoice yang memotongnya tidak boleh berhenti sebagai draft.
+        status: dto.send === false && !hasAdvance ? "DRAFT" : "SENT",
         items: Array.isArray(pf.items) ? (pf.items as any[]) : undefined,
         subject,
         intro: pf.intro ?? undefined,
@@ -1781,11 +1973,12 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
         isProforma: false,
       } as InvoiceOutDto,
       user,
+      { proformaId: pf.id },
     );
 
     await this.prisma.main.invoiceOut.update({
       where: { id: created.id },
-      data: { proformaId: pf.id, tipePpn: pf.tipePpn, ppnMode: pf.ppnMode },
+      data: { tipePpn: pf.tipePpn, ppnMode: pf.ppnMode },
     });
     await this.audit.log({
       actor: user,
@@ -1813,7 +2006,9 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
 
     const paid = Number(row.paidAmount);
     const total = Number(row.total);
-    this.assertManualStatus(status, { paid, total });
+    // Uang muka proforma yang terpotong bukan pembayaran invoice ini: membatalkan invoice mengembalikannya jadi uang muka proforma.
+    const advance = row.proformaId ? Number(row.dpApplied || 0) : 0;
+    this.assertManualStatus(status, { paid: status === "BATAL" ? paid - advance : paid, total });
 
     // PARTIAL / OVERDUE / PAID adalah status turunan pembayaran -> dihitung ulang, bukan dipaksa.
     const target: StatusFilter =
@@ -1833,7 +2028,12 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
 
     const updated = await this.prisma.main.invoiceOut.update({
       where: { id },
-      data: { status: target as never },
+      data: {
+        status: target as never,
+        ...(target === "BATAL" && advance > 0
+          ? { proformaId: null, dpApplied: 0, paidAmount: { decrement: advance } }
+          : {}),
+      },
       include: { customer: true, clientPo: { select: { id: true, number: true, amount: true } } },
     });
     await this.audit.log({
@@ -1861,7 +2061,8 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
     const row = await this.prisma.main.invoiceOut.findUnique({ where: { id } });
     if (!row) throw new NotFoundException("Invoice tidak ditemukan");
     const payCount = await this.prisma.main.payment.count({ where: { invoiceOutId: id } });
-    if (payCount > 0 || Number(row.paidAmount) > 0) {
+    const advance = row.proformaId ? Number(row.dpApplied || 0) : 0;
+    if (payCount > 0 || Number(row.paidAmount) - advance > 0) {
       throw new BadRequestException(
         "Invoice yang sudah menerima pembayaran tidak bisa dihapus. Void pembayarannya dulu, atau batalkan invoice.",
       );
@@ -2697,6 +2898,7 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
 
       const targetDpp = Number(inv.amount || (Number(inv.total) - Number(inv.ppn || 0)));
       const pph = Number((inv as any).pph || 0);
+      const dpPpnApplied = await this.appliedAdvancePpn(inv);
       const lines = (inv.type === "DP")
         ? PostingRules.buildCustomerDpLines(
             {
@@ -2721,6 +2923,7 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
               ppn: Number(inv.ppn || 0),
               total: Number(inv.total),
               dpApplied: Number((inv as any).dpApplied || 0),
+              dpPpnApplied,
               retentionPercent: Number((inv as any).retentionPercent || 0),
               retentionAmount: Number((inv as any).retentionAmount || 0),
               pph,
@@ -2747,7 +2950,8 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
         lines,
       });
 
-      if (inv.type === "PELUNASAN") {
+      // Uang muka dari proforma sudah dipotong lewat dpApplied; pelepasan DP berbasis invoice DP tidak boleh menggandakannya.
+      if (inv.type === "PELUNASAN" && !(Number(inv.dpApplied || 0) > 0)) {
         await this.postDpRelease(inv, validDate, mappings, userId);
       }
     } catch (err) {
@@ -2766,6 +2970,7 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
     const dps = siblings.filter(
       (s) =>
         s.type === "DP" &&
+        !s.isProforma &&
         s.status !== "BATAL" &&
         s.status !== "DRAFT" &&
         ((inv.quotationId && s.quotationId === inv.quotationId) ||

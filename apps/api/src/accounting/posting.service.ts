@@ -659,7 +659,7 @@ export class PostingService {
     syncedInvoiceIns: number;
     syncedPurchaseRequests: number;
   }> {
-    const { PostingRules } = await import("./posting.rules.js");
+    const { PostingRules, advancePpnPortion } = await import("./posting.rules.js");
     let syncedInvoices = 0;
     let syncedDeliveries = 0;
 
@@ -706,6 +706,14 @@ export class PostingService {
           }
 
           const targetDpp = Number(inv.amount || (Number(inv.total) - Number(inv.ppn || 0)));
+          let dpPpnApplied = 0;
+          if (inv.proformaId && Number(inv.dpApplied || 0) > 0) {
+            const pf = await (this.prisma.main as any).invoiceOut.findUnique({
+              where: { id: inv.proformaId },
+              include: { payments: true },
+            });
+            if (pf) dpPpnApplied = pf.payments.reduce((s: number, p: any) => s + advancePpnPortion(Number(p.amount), pf), 0);
+          }
           const lines = (inv.type === "DP")
             ? PostingRules.buildCustomerDpLines(
                 {
@@ -730,6 +738,7 @@ export class PostingService {
                   ppn: Number(inv.ppn || 0),
                   total: Number(inv.total),
                   dpApplied: Number(inv.dpApplied || 0),
+                  dpPpnApplied,
                   retentionPercent: Number(inv.retentionPercent || 0),
                   retentionAmount: Number(inv.retentionAmount || 0),
                   pph: Number(inv.pph || 0),

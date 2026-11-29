@@ -53,9 +53,10 @@ export function InvoiceStep3({ form }: { form: InvoiceFormScope }) {
             Pembayaran
           </Text>
           <Text className="text-[11px] text-muted-foreground">
-            Proforma tidak bisa langsung dibayar. Setelah customer setuju /
-            membayar, buka proforma lalu tekan &quot;Terbitkan Invoice&quot; —
-            pembayaran dicatat di invoice resmi.
+            Setelah proforma disimpan, uang muka dari customer dicatat lewat
+            tombol &quot;Catat Uang Muka&quot; di detail proforma (bukan piutang
+            dan bukan pendapatan). Saat pelunasan, tekan &quot;Terbitkan
+            Invoice Resmi&quot; — uang muka otomatis dipotongkan.
           </Text>
         </View>
       ) : null}
