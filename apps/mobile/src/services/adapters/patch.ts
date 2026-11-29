@@ -428,7 +428,8 @@ export function buildPatchBody(
     if (patch.nomorSo !== undefined) out.soNumber = patch.nomorSo;
     if (patch.nomorPoClient !== undefined) {
       out.poClientNumber = patch.nomorPoClient;
-      out.number = patch.nomorPoClient;
+      // Nomor utama dokumen hanya ikut berubah bila dokumennya memang PO customer; pada SO itu nomor SO kita.
+      if (patch.docMode === "PO") out.number = patch.nomorPoClient;
     }
     if (patch.items !== undefined) out.items = patch.items;
   } else if (module === "supplier-pos") {

@@ -219,3 +219,24 @@ describe("patch penerimaan barang dari form edit", () => {
     ).toMatchObject({ warehouseId: 9, supplierPoId: 8 });
   });
 });
+
+describe("po-client: nomor PO customer pada SO", () => {
+  it("SO baru tetap mengirim nomor PO customer", () => {
+    const body = buildCreateBody("po-client", {
+      nomor: "SO/2026/11/001",
+      nomorSo: "SO/2026/11/001",
+      nomorPoClient: "PO-CUST/102",
+      docMode: "SO",
+      nilai: 1000,
+    });
+    expect(body.number).toBe("SO/2026/11/001");
+    expect(body.soNumber).toBe("SO/2026/11/001");
+    expect(body.poClientNumber).toBe("PO-CUST/102");
+  });
+
+  it("edit nomor PO customer tidak menimpa nomor SO", () => {
+    const body = buildPatchBody("po-client", { nomorPoClient: "PO-CUST/200" });
+    expect(body.poClientNumber).toBe("PO-CUST/200");
+    expect(body.number).toBeUndefined();
+  });
+});
