@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Moon, Sun } from "lucide-react-native";
@@ -31,14 +31,32 @@ export default function LoginScreen() {
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const [keyboardHeight, setKeyboardHeight] = React.useState(0);
   const scrollViewRef = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const passwordInputRef = React.useRef<React.ComponentRef<typeof TextInput>>(null);
 
+  React.useEffect(() => {
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates?.height ?? 0);
+      setTimeout(() => {
+        scrollViewRef.current?.scrollToEnd({ animated: true });
+      }, 60);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
   const scrollFormIntoView = React.useCallback(() => {
-    // Tunggu animasi keyboard HP selesai sebelum scroll agar input password + tombol Masuk terlihat
     setTimeout(() => {
       scrollViewRef.current?.scrollToEnd({ animated: true });
-    }, 150);
+    }, 120);
   }, []);
 
   async function onSubmit() {
@@ -73,22 +91,31 @@ export default function LoginScreen() {
       </View>
       <KeyboardAvoidingView
         className="flex-1"
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 24}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ScrollView
           ref={scrollViewRef}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-          automaticallyAdjustKeyboardInsets
-          contentContainerClassName="flex-grow items-center justify-center px-4 py-6 pb-10"
+          contentContainerStyle={{
+            flexGrow: 1,
+            alignItems: "center",
+            justifyContent: keyboardHeight > 0 ? "flex-start" : "center",
+            paddingHorizontal: 16,
+            paddingTop: keyboardHeight > 0 ? 8 : 24,
+            paddingBottom: keyboardHeight > 0 ? keyboardHeight + 32 : 40,
+          }}
         >
-          <View className="w-full max-w-[460px] gap-6">
-            <View className="items-center gap-3">
+          <View className={`w-full max-w-[460px] ${keyboardHeight > 0 ? "gap-3" : "gap-6"}`}>
+            <View className={`items-center ${keyboardHeight > 0 ? "gap-1.5" : "gap-3"}`}>
               {loginLogoSource ? (
                 <Image
                   source={loginLogoSource}
-                  style={{ width: 220, height: 80, resizeMode: "contain" }}
+                  style={{
+                    width: keyboardHeight > 0 ? 140 : 220,
+                    height: keyboardHeight > 0 ? 52 : 80,
+                    resizeMode: "contain",
+                  }}
                   resizeMode="contain"
                 />
               ) : (
@@ -96,8 +123,14 @@ export default function LoginScreen() {
                   <Text className="text-primary text-3xl font-black">A</Text>
                 </View>
               )}
-              <Text className="text-3xl font-semibold tracking-tight">AKUNTRA</Text>
-              <Text className="text-text-secondary text-center text-xl font-bold">Pencatatan Akurat, Bisnis Melaju Cepat</Text>
+              <Text className={keyboardHeight > 0 ? "text-2xl font-semibold tracking-tight" : "text-3xl font-semibold tracking-tight"}>
+                AKUNTRA
+              </Text>
+              {keyboardHeight === 0 ? (
+                <Text className="text-text-secondary text-center text-xl font-bold">
+                  Pencatatan Akurat, Bisnis Melaju Cepat
+                </Text>
+              ) : null}
             </View>
 
             <View className="bg-card border-border gap-4 rounded-xl border p-5">
