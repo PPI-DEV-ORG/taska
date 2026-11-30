@@ -29,7 +29,6 @@ import { evaluatePurchase, purchaseKind } from "@/lib/purchase-flow";
 import {
   SearchableSelect,
   MultiSelect,
-  formatThousands,
   QuickAddSupplierDialog,
   DatePicker,
   SupplierSelect,
@@ -45,7 +44,6 @@ import {
   rupiah,
   formatDecimalId,
   parseDecimalId,
-  unitPriceFromSubtotal,
 } from "@/lib/format";
 import { colors } from "@/tokens";
 
@@ -372,8 +370,8 @@ export default function NewPurchaseRequestScreen() {
         kategori: newCustomCategory.trim() || categoryOptions[0] || "Umum",
         satuan: newCustomUnit.trim() || "unit",
         qty: newCustomQty.replace(/\D/g, "") || "1",
-        hargaBeli: newCustomPrice.replace(/\D/g, "") || "0",
-        hargaJual: newCustomSellPrice.replace(/\D/g, "") || "0",
+        hargaBeli: newCustomPrice || "0",
+        hargaJual: newCustomSellPrice || "0",
         berSN: newCustomBerSN && !newCustomConsumable,
         isProjectConsumable: isProject && newCustomConsumable,
       },
@@ -397,13 +395,6 @@ export default function NewPurchaseRequestScreen() {
     const formatted = formatDecimalId(v);
     if (item.isCustom) setCustomItems((prev) => prev.map((c) => (c.id === item.customId ? { ...c, hargaBeli: formatted } : c)));
     else setItemPrices((prev) => ({ ...prev, [item.nama]: formatted }));
-  }
-
-  function setRowSubtotal(item: SelectedItemRow, v: string) {
-    const sub = Number(v.replace(/\D/g, "")) || 0;
-    const unit = sub > 0 ? formatDecimalId(unitPriceFromSubtotal(sub, item.qty)) : "0";
-    if (item.isCustom) setCustomItems((prev) => prev.map((c) => (c.id === item.customId ? { ...c, hargaBeli: unit } : c)));
-    else setItemPrices((prev) => ({ ...prev, [item.nama]: unit }));
   }
 
   async function submit() {
@@ -634,7 +625,7 @@ export default function NewPurchaseRequestScreen() {
                   <FormField label="Nama barang" required>
                     <Input value={newCustomName} onChangeText={setNewCustomName} placeholder="Contoh: Kabel UTP Cat6 1 roll" autoFocus />
                   </FormField>
-                  <View className="flex-row gap-2">
+                  <View className="flex-row flex-wrap gap-2">
                     <View className="w-24">
                       <FormField label="Jumlah">
                         <Input value={newCustomQty} onChangeText={(v) => setNewCustomQty(v.replace(/\D/g, ""))} keyboardType="numeric" placeholder="1" />
@@ -650,12 +641,12 @@ export default function NewPurchaseRequestScreen() {
                         />
                       </FormField>
                     </View>
-                    <View className="flex-1">
+                    <View className="flex-1 min-w-[140px]">
                       <FormField label="Perkiraan harga / satuan">
                         <Input
-                          value={formatThousands(newCustomPrice)}
-                          onChangeText={(v) => setNewCustomPrice(v.replace(/\D/g, ""))}
-                          keyboardType="numeric"
+                          value={newCustomPrice}
+                          onChangeText={(v) => setNewCustomPrice(formatDecimalId(v))}
+                          keyboardType="decimal-pad"
                           placeholder="Rp"
                         />
                       </FormField>
@@ -689,9 +680,9 @@ export default function NewPurchaseRequestScreen() {
                         <View className="flex-1 min-w-[140px]">
                           <FormField label="Perkiraan harga jual">
                             <Input
-                              value={formatThousands(newCustomSellPrice)}
-                              onChangeText={(v) => setNewCustomSellPrice(v.replace(/\D/g, ""))}
-                              keyboardType="numeric"
+                              value={newCustomSellPrice}
+                              onChangeText={(v) => setNewCustomSellPrice(formatDecimalId(v))}
+                              keyboardType="decimal-pad"
                               placeholder="Rp"
                             />
                           </FormField>
@@ -785,14 +776,9 @@ export default function NewPurchaseRequestScreen() {
                               placeholder="Harga satuan"
                               className="w-32 h-9 text-right text-sm"
                             />
-                            <Text className="text-xs text-muted-foreground">=</Text>
-                            <Input
-                              value={item.subtotal > 0 ? formatThousands(item.subtotal) : ""}
-                              onChangeText={(v) => setRowSubtotal(item, v)}
-                              keyboardType="numeric"
-                              placeholder="Subtotal Rp"
-                              className="w-32 h-9 text-right text-sm font-semibold ml-auto"
-                            />
+                            <Text className="text-sm font-semibold text-foreground ml-auto">
+                              {rupiah(item.subtotal)}
+                            </Text>
                           </>
                         ) : null}
                       </View>

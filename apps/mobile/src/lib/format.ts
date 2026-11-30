@@ -40,7 +40,7 @@ export function formatDecimalId(val: number | string | undefined | null, maxDeci
   }
   const str = String(val).trim();
   if (!str) return "";
-  // Jika sudah berisi koma (format Indonesia), pisahkan integer & desimal
+  // Hanya koma (`,`) yang memulai desimal; titik (`.`) selalu dianggap pemisah ribuan
   const commaIdx = str.indexOf(",");
   let intPart = "";
   let decPart = "";
@@ -49,12 +49,6 @@ export function formatDecimalId(val: number | string | undefined | null, maxDeci
     hasDecimalSep = true;
     intPart = str.slice(0, commaIdx).replace(/\D/g, "");
     decPart = str.slice(commaIdx + 1).replace(/\D/g, "").slice(0, maxDecimals);
-  } else if (/^\d+\.\d{1,4}$/.test(str)) {
-    // Angka desimal JS murni seperti "121564.6667" (bukan pemisah ribuan)
-    hasDecimalSep = true;
-    const [i, d] = str.split(".");
-    intPart = (i || "0").replace(/\D/g, "");
-    decPart = (d || "").replace(/\D/g, "").slice(0, maxDecimals);
   } else {
     intPart = str.replace(/\D/g, "");
   }
@@ -79,8 +73,6 @@ export function parseDecimalId(val: number | string | undefined | null, maxDecim
   if (str.includes(",")) {
     const [intRaw = "", decRaw = ""] = str.split(",");
     normalized = `${intRaw.replace(/\D/g, "") || "0"}.${decRaw.replace(/\D/g, "").slice(0, maxDecimals)}`;
-  } else if (/^\d+\.\d{1,4}$/.test(str)) {
-    normalized = str;
   } else {
     normalized = str.replace(/\D/g, "");
   }

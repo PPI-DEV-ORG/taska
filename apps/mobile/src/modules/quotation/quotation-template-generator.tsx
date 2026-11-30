@@ -11,7 +11,7 @@ import { StatusBadge } from "@/components/akuntra/status-badge";
 import { SearchableSelect } from "@/components/akuntra/dialogs";
 import { SerialItemPickerModal } from "@/components/akuntra/serial-item-picker";
 import { colors } from "@/tokens";
-import { rupiah, formatThousands } from "@/lib/format";
+import { rupiah, formatDecimalId, parseDecimalId } from "@/lib/format";
 import { type Row } from "@/constants/modules";
 import { type QuotationItem } from "@/modules/quotation/types";
 import { downloadQuotationTemplate, downloadQuotationPdf } from "@/modules/quotation/quotation-files";
@@ -78,6 +78,7 @@ export function QuotationTemplateGenerator({
   const [pickerOpen, setPickerOpen] = React.useState(false);
 
   const [items, setItems] = React.useState<QuotationItem[]>(row.items && row.items.length ? row.items : []);
+  const [priceDrafts, setPriceDrafts] = React.useState<Record<string, string>>({});
   const [kopText, setKopText] = React.useState<string>(row.kopText || defaultKopFromProfile);
   const [kopLogoUrl, setKopLogoUrl] = React.useState<string>((row as any).kopLogoUrl || defaultLogoFromProfile);
   const [city, setCity] = React.useState<string>(row.city || companyProfile.city || "Bekasi");
@@ -118,7 +119,7 @@ export function QuotationTemplateGenerator({
       setNewItemName(found.nama || clean);
       setNewItemSatuan(found.satuan || "Unit");
       const rawPrice = found.hargaBeli ?? found.purchasePrice ?? found.price ?? found.harga ?? 0;
-      setNewItemHarga(rawPrice > 0 ? formatThousands(rawPrice) : "");
+      setNewItemHarga(Number(rawPrice) > 0 ? formatDecimalId(Number(rawPrice)) : "");
       if (found.type === "JASA") {
         setNewItemPphMode("pph23");
       }
@@ -156,7 +157,7 @@ export function QuotationTemplateGenerator({
       }
     }
     const q = Number(newItemQty) || 1;
-    const h = Number(newItemHarga.replace(/\D/g, "")) || 0;
+    const h = parseDecimalId(newItemHarga);
     const pphMode = newItemPphMode;
     const updated: QuotationItem[] = [
       ...items,
@@ -435,7 +436,7 @@ export function QuotationTemplateGenerator({
                   <View className="flex-1 min-w-[140px]">
                     <Input
                       value={newItemHarga}
-                      onChangeText={(v) => setNewItemHarga(formatThousands(v))}
+                      onChangeText={(v) => setNewItemHarga(formatDecimalId(v))}
                       keyboardType="numeric"
                       placeholder="Harga Satuan (Rp)"
                     />
@@ -504,9 +505,13 @@ export function QuotationTemplateGenerator({
                     </View>
                     <View className="w-28">
                       <Input
-                        value={it.harga ? formatThousands(it.harga) : ""}
-                        onChangeText={(v) => updateItemField(it.id, { harga: Number(v.replace(/\D/g, "")) || 0 })}
-                        keyboardType="numeric"
+                        value={priceDrafts[it.id] !== undefined ? priceDrafts[it.id] : (it.harga ? formatDecimalId(it.harga) : "")}
+                        onChangeText={(v) => {
+                          const formatted = formatDecimalId(v);
+                          setPriceDrafts((prev) => ({ ...prev, [it.id]: formatted }));
+                          updateItemField(it.id, { harga: parseDecimalId(formatted) });
+                        }}
+                        keyboardType="decimal-pad"
                         placeholder="Harga"
                       />
                     </View>

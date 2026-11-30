@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { useApp } from "@/store/app-store";
 import { colors } from "@/tokens";
-import { rupiah, formatThousands } from "@/lib/format";
+import { rupiah, formatDecimalId, parseDecimalId } from "@/lib/format";
 import { type Row } from "@/constants/modules";
 
 export function SupplierExtras({
@@ -50,7 +50,7 @@ export function SupplierExtras({
         {
           itemName: newTagName.trim(),
           price: newTagPrice.trim()
-            ? Number(newTagPrice.replace(/\D/g, ""))
+            ? parseDecimalId(newTagPrice)
             : undefined,
         },
       ];
@@ -177,9 +177,9 @@ export function SupplierExtras({
             <FormField label="Harga Barang (Opsional / Referensi)">
               <Input
                 placeholder="Contoh: 750.000"
-                keyboardType="numeric"
+                keyboardType="decimal-pad"
                 value={newTagPrice}
-                onChangeText={(v) => setNewTagPrice(formatThousands(v))}
+                onChangeText={(v) => setNewTagPrice(formatDecimalId(v))}
               />
             </FormField>
           </View>

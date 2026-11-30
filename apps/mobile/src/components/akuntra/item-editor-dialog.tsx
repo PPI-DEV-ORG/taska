@@ -208,8 +208,8 @@ function ItemEditorInner({
     const refPrice = isBuyPrice
       ? (prod.hargaBeli ?? prod.purchasePrice ?? prod.harga ?? 0)
       : (prod.hargaJual ?? prod.price ?? prod.harga ?? 0);
-    if (refPrice > 0) {
-      setPrice(formatDecimalId(refPrice));
+    if (Number(refPrice) > 0) {
+      setPrice(formatDecimalId(Number(refPrice)));
     }
   }
 

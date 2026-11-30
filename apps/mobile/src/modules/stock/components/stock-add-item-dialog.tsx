@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { FormField } from "@/components/akuntra/basics";
 import { SearchableSelect } from "@/components/akuntra/dialogs";
-import { formatThousands, rupiah } from "@/lib/format";
+import { formatDecimalId, parseDecimalId, rupiah } from "@/lib/format";
 import { colors } from "@/tokens";
 import { useApp } from "@/store/app-store";
 import type { ItemKind } from "../types";
@@ -49,7 +49,7 @@ export function StockAddItemDialog({
   const isJasa = newItemKind === "JASA";
   const isSn = newItemKind === "BARANG_SN";
   const initialStockQty = Math.max(0, Math.floor(Number(String(initialQty).replace(/\D/g, "")) || 0));
-  const initialCost = Number(String(newItemPrice).replace(/\D/g, "")) || 0;
+  const initialCost = parseDecimalId(newItemPrice);
   const initialTotalValue = initialStockQty * initialCost;
   const parsedInitialSerials = React.useMemo(
     () => initialSerials.split(/[\n,;]+/).map((sn) => sn.trim()).filter(Boolean),
@@ -106,8 +106,8 @@ export function StockAddItemDialog({
         satuan: newItemUnit || (isJasa ? "lot" : "unit"),
         ...(canPrice || initialStock > 0
           ? {
-              hargaBeli: Number(String(newItemPrice).replace(/\D/g, "")) || 0,
-              hargaJual: Number(String(newItemSellPrice).replace(/\D/g, "")) || 0,
+              hargaBeli: parseDecimalId(newItemPrice) || 0,
+              hargaJual: parseDecimalId(newItemSellPrice) || 0,
             }
           : {}),
         min: isJasa ? 0 : (Number(newItemMin) || 0),
@@ -219,9 +219,9 @@ export function StockAddItemDialog({
               <View className="flex-1">
                 <FormField label={newItemKind === "JASA" ? "Tarif Dasar Jasa (Rp)" : "Harga Beli / HPP (Rp)"}>
                   <Input
-                    value={newItemPrice ? formatThousands(newItemPrice) : ""}
-                    onChangeText={(value) => setNewItemPrice(formatThousands(value))}
-                    keyboardType="numeric"
+                    value={newItemPrice}
+                    onChangeText={(value) => setNewItemPrice(formatDecimalId(value))}
+                    keyboardType="decimal-pad"
                     placeholder="0"
                   />
                 </FormField>
@@ -283,9 +283,9 @@ export function StockAddItemDialog({
                     <View className="flex-1">
                       <FormField label="Harga Modal / Unit (Rp)" required>
                         <Input
-                          value={newItemPrice ? formatThousands(newItemPrice) : ""}
-                          onChangeText={(value) => setNewItemPrice(formatThousands(value))}
-                          keyboardType="numeric"
+                          value={newItemPrice}
+                          onChangeText={(value) => setNewItemPrice(formatDecimalId(value))}
+                          keyboardType="decimal-pad"
                           placeholder="0"
                         />
                       </FormField>
@@ -334,9 +334,9 @@ export function StockAddItemDialog({
           {canPrice ? (
             <FormField label={newItemKind === "JASA" ? "Harga Jual Jasa (Rp)" : "Harga Jual Produk (Rp)"} hint="Harga acuan default saat dimasukkan ke Penawaran / SO">
               <Input
-                value={newItemSellPrice ? formatThousands(newItemSellPrice) : ""}
-                onChangeText={(value) => setNewItemSellPrice(formatThousands(value))}
-                keyboardType="numeric"
+                value={newItemSellPrice}
+                onChangeText={(value) => setNewItemSellPrice(formatDecimalId(value))}
+                keyboardType="decimal-pad"
                 placeholder="Contoh: 1.500.000"
               />
             </FormField>

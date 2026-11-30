@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { plainToInstance } from "class-transformer";
 import { UsersService } from "./users.service.js";
+import { CreateUserDto } from "./dto/user.dto.js";
 
 describe("UsersService (custom dynamic roles)", () => {
   let service: UsersService;
@@ -53,5 +55,14 @@ describe("UsersService (custom dynamic roles)", () => {
 
     expect(res.role).toBe("SOFTWARE_ENGGINER");
     expect(prisma.main._tx.$executeRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not alias Software Engineer to SE (System Engineer / Pre-Sales)", () => {
+    const dto = plainToInstance(CreateUserDto, {
+      email: "se2@akuntra.id",
+      name: "Dev",
+      role: "Software Engineer",
+    });
+    expect(dto.role).toBe("SOFTWARE_ENGINEER");
   });
 });

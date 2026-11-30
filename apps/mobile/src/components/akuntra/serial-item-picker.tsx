@@ -31,7 +31,7 @@ import { StatusBadge } from "@/components/akuntra/status-badge";
 import { useApp } from "@/store/app-store";
 import { api } from "@/services/api";
 import { colors } from "@/tokens";
-import { formatThousands, rupiah } from "@/lib/format";
+import { formatThousands, formatDecimalId, parseDecimalId, rupiah } from "@/lib/format";
 import { pphModeToTipe, type PphMode } from "@/modules/quotation/lib";
 import type { QuotationItem } from "@/modules/quotation/types";
 
@@ -364,8 +364,8 @@ export function SerialItemPickerModal({
     setScanFeedback(null);
     setMultiScanText("");
     setGoodsUnit(found.satuan || "Unit");
-    const rawPrice = found.hargaBeli ?? found.purchasePrice ?? found.price ?? found.harga ?? 0;
-    setGoodsPrice(rawPrice > 0 ? formatThousands(rawPrice) : "");
+    const rawPrice = Number(found.hargaBeli ?? found.purchasePrice ?? found.price ?? found.harga ?? 0);
+    setGoodsPrice(rawPrice > 0 ? formatDecimalId(rawPrice) : "");
     setCustomItemLabel(found.nama || "");
   };
 
@@ -574,7 +574,7 @@ export function SerialItemPickerModal({
         return;
       }
       const qty = Math.max(1, Number(serviceQty) || 1);
-      const harga = Math.max(0, Number(String(servicePrice).replace(/\D/g, "")) || 0);
+      const harga = Math.max(0, parseDecimalId(servicePrice));
       const srvGross = qty * harga;
       const srvDiscPct =
         serviceDiscType === "percent"
@@ -613,7 +613,7 @@ export function SerialItemPickerModal({
       return;
     }
 
-    const harga = Math.max(0, Number(String(goodsPrice).replace(/\D/g, "")) || 0);
+    const harga = Math.max(0, parseDecimalId(goodsPrice));
     const satuan = goodsUnit.trim() || selectedProduct.satuan || "Unit";
     const baseName = customItemLabel.trim() || selectedProduct.nama;
     const isSerialProduct = !!selectedProduct.berSN;
@@ -822,7 +822,7 @@ export function SerialItemPickerModal({
                         setServiceName(found?.nama || clean);
                         if (found?.satuan) setServiceUnit(found.satuan);
                         const sPrice = found?.hargaBeli ?? found?.purchasePrice ?? found?.price ?? found?.harga ?? 0;
-                        if (sPrice > 0) setServicePrice(formatThousands(sPrice));
+                        if (sPrice > 0) setServicePrice(formatDecimalId(sPrice));
                       }}
                       placeholder="Pilih dari katalog jasa terdaftar..."
                     />
@@ -857,9 +857,9 @@ export function SerialItemPickerModal({
                   <View className="flex-1">
                     <FormField label="Harga Satuan (Rp)">
                       <Input
-                        value={servicePrice ? formatThousands(servicePrice) : ""}
-                        onChangeText={(v) => setServicePrice(formatThousands(v))}
-                        keyboardType="numeric"
+                        value={servicePrice}
+                        onChangeText={(v) => setServicePrice(formatDecimalId(v))}
+                        keyboardType="decimal-pad"
                         placeholder="1.500.000"
                       />
                     </FormField>
@@ -875,7 +875,7 @@ export function SerialItemPickerModal({
                         { id: "nominal", label: "Nominal (Rp)" },
                       ] as const).map((opt) => {
                         const active = serviceDiscType === opt.id;
-                        const srvGross = (Math.max(1, Number(serviceQty) || 1)) * (Number(String(servicePrice).replace(/\D/g, "")) || 0);
+                        const srvGross = Math.round((Math.max(1, Number(serviceQty) || 1)) * parseDecimalId(servicePrice));
                         const srvPct = Math.min(100, Math.max(0, parseFloat(serviceDiscInput.replace(",", ".")) || 0));
                         const srvAmt = serviceDiscType === "percent" ? Math.round((srvGross * srvPct) / 100) : Math.min(srvGross, Number(String(serviceDiscInput).replace(/\D/g, "")) || 0);
                         return (
@@ -1080,9 +1080,9 @@ export function SerialItemPickerModal({
                       <View className="w-36">
                         <FormField label="Harga Satuan (Rp)">
                           <Input
-                            value={goodsPrice ? formatThousands(goodsPrice) : ""}
-                            onChangeText={(v) => setGoodsPrice(formatThousands(v))}
-                            keyboardType="numeric"
+                            value={goodsPrice}
+                            onChangeText={(v) => setGoodsPrice(formatDecimalId(v))}
+                            keyboardType="decimal-pad"
                             placeholder="0"
                           />
                         </FormField>
@@ -1099,7 +1099,7 @@ export function SerialItemPickerModal({
                           ] as const).map((opt) => {
                             const active = goodsDiscType === opt.id;
                             const gdsQtyNum = Math.max(1, Number(goodsQty) || 1);
-                            const gdsPriceNum = Number(String(goodsPrice).replace(/\D/g, "")) || 0;
+                            const gdsPriceNum = parseDecimalId(goodsPrice);
                             const gdsGross = gdsQtyNum * gdsPriceNum;
                             const gdsPct = Math.min(100, Math.max(0, parseFloat(goodsDiscInput.replace(",", ".")) || 0));
                             const gdsAmt = goodsDiscType === "percent" ? Math.round((gdsGross * gdsPct) / 100) : Math.min(gdsGross, Number(String(goodsDiscInput).replace(/\D/g, "")) || 0);
@@ -1132,7 +1132,7 @@ export function SerialItemPickerModal({
                       />
                       {(() => {
                         const gdsQtyNum = Math.max(1, Number(goodsQty) || 1);
-                        const gdsPriceNum = Number(String(goodsPrice).replace(/\D/g, "")) || 0;
+                        const gdsPriceNum = parseDecimalId(goodsPrice);
                         const gdsGross = gdsQtyNum * gdsPriceNum;
                         const gdsPct = Math.min(100, Math.max(0, parseFloat(goodsDiscInput.replace(",", ".")) || 0));
                         const gdsAmt = goodsDiscType === "percent" ? Math.round((gdsGross * gdsPct) / 100) : Math.min(gdsGross, Number(String(goodsDiscInput).replace(/\D/g, "")) || 0);

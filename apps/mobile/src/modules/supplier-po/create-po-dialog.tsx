@@ -269,8 +269,8 @@ function CreateSupplierPoForm({
       toast("Jumlah kuantitas (Qty) harus lebih dari 0", "danger");
       return;
     }
-    const p = Number(String(newPrice).replace(/\D/g, "")) || 0;
-    const sp = Number(String(newSellPrice).replace(/\D/g, "")) || 0;
+    const p = parseDecimalId(newPrice);
+    const sp = parseDecimalId(newSellPrice);
 
     const catObj = (data.productCategories ?? []).find((c: Row) => String(c.id) === String(newCategoryId));
 
@@ -310,8 +310,8 @@ function CreateSupplierPoForm({
       toast("Jumlah kuantitas (Qty) harus lebih dari 0", "danger");
       return;
     }
-    const p = Number(String(servicePrice).replace(/\D/g, "")) || 0;
-    const itemSubtotal = q * p;
+    const p = parseDecimalId(servicePrice);
+    const itemSubtotal = Math.round(q * p);
     const itemPphRate = serviceType === "JASA" ? pphRateFor(servicePphMode) : 0;
     const itemPph = Math.round(itemSubtotal * itemPphRate);
 
@@ -889,7 +889,7 @@ function CreateSupplierPoForm({
                       </View>
                     </View>
 
-                    <View className="flex-row gap-2">
+                    <View className="flex-row flex-wrap gap-2">
                       <View className="w-24">
                         <FormField label="Qty *" required>
                           <Input
@@ -900,13 +900,31 @@ function CreateSupplierPoForm({
                           />
                         </FormField>
                       </View>
-                      <View className="flex-1">
+                      <View className="flex-1 min-w-[140px]">
                         <FormField label="Harga Beli Satuan (Rp) *" required>
                           <Input
                             value={newPrice}
-                            onChangeText={(v) => setNewPrice(formatThousands(v))}
+                            onChangeText={(v) => setNewPrice(formatDecimalId(v))}
+                            keyboardType="decimal-pad"
+                            placeholder="Mis. 121.564,6667"
+                          />
+                        </FormField>
+                      </View>
+                      <View className="flex-1 min-w-[130px]">
+                        <FormField label="Total Baris (Rp)">
+                          <Input
+                            value={
+                              parseDecimalId(newPrice) > 0 && (Number(newQty) || 0) > 0
+                                ? formatThousands(Math.round((Number(newQty) || 0) * parseDecimalId(newPrice)))
+                                : ""
+                            }
+                            onChangeText={(v) => {
+                              const sub = Number(v.replace(/\D/g, "")) || 0;
+                              const q = Number(String(newQty).replace(/\D/g, "")) || 1;
+                              setNewPrice(sub > 0 ? formatDecimalId(unitPriceFromSubtotal(sub, q)) : "");
+                            }}
                             keyboardType="numeric"
-                            placeholder="Contoh: 1.250.000"
+                            placeholder="Atau isi total"
                           />
                         </FormField>
                       </View>
@@ -914,7 +932,7 @@ function CreateSupplierPoForm({
                         <FormField label="Estimasi Harga Jual (Rp)">
                           <Input
                             value={newSellPrice}
-                            onChangeText={(v) => setNewSellPrice(formatThousands(v))}
+                            onChangeText={(v) => setNewSellPrice(formatDecimalId(v))}
                             keyboardType="numeric"
                             placeholder="Opsional (Jual)"
                           />
@@ -1028,13 +1046,31 @@ function CreateSupplierPoForm({
                           />
                         </FormField>
                       </View>
-                      <View className="flex-1">
+                      <View className="flex-1 min-w-[140px]">
                         <FormField label="Biaya Satuan (Rp) *" required>
                           <Input
                             value={servicePrice}
-                            onChangeText={(v) => setServicePrice(formatThousands(v))}
+                            onChangeText={(v) => setServicePrice(formatDecimalId(v))}
+                            keyboardType="decimal-pad"
+                            placeholder="Mis. 121.564,6667"
+                          />
+                        </FormField>
+                      </View>
+                      <View className="flex-1 min-w-[130px]">
+                        <FormField label="Total Baris (Rp)">
+                          <Input
+                            value={
+                              parseDecimalId(servicePrice) > 0 && (Number(serviceQty) || 0) > 0
+                                ? formatThousands(Math.round((Number(serviceQty) || 0) * parseDecimalId(servicePrice)))
+                                : ""
+                            }
+                            onChangeText={(v) => {
+                              const sub = Number(v.replace(/\D/g, "")) || 0;
+                              const q = Number(String(serviceQty).replace(/\D/g, "")) || 1;
+                              setServicePrice(sub > 0 ? formatDecimalId(unitPriceFromSubtotal(sub, q)) : "");
+                            }}
                             keyboardType="numeric"
-                            placeholder="Contoh: 500.000"
+                            placeholder="Atau isi total"
                           />
                         </FormField>
                       </View>
