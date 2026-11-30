@@ -41,7 +41,12 @@ import {
 import { FileUploader, type FileUploaderHandle } from "@/components/akuntra/file-uploader";
 import { useApp } from "@/store/app-store";
 import type { Row } from "@/constants/modules";
-import { rupiah } from "@/lib/format";
+import {
+  rupiah,
+  formatDecimalId,
+  parseDecimalId,
+  unitPriceFromSubtotal,
+} from "@/lib/format";
 import { colors } from "@/tokens";
 
 /**
@@ -261,7 +266,7 @@ export default function NewPurchaseRequestScreen() {
     const chosenSns = isStockTakeMode ? (itemSerials[name] ?? []) : [];
     const q = isStockTakeMode && prod?.berSN && chosenSns.length > 0 ? chosenSns.length : (Number(itemQuantities[name]) || 1);
     const defaultPrice = Number(prod?.hargaBeli ?? 0);
-    const unitPrice = itemPrices[name] !== undefined ? (Number(itemPrices[name]) || 0) : defaultPrice;
+    const unitPrice = itemPrices[name] !== undefined ? parseDecimalId(itemPrices[name]) : defaultPrice;
     const availSns = prod?.berSN
       ? serials
           .filter(
@@ -288,13 +293,13 @@ export default function NewPurchaseRequestScreen() {
       hargaBeli: unitPrice,
       qty: q,
       stock: stockAvailable,
-      subtotal: q * unitPrice,
+      subtotal: Math.round(q * unitPrice),
     };
   });
 
   const mappedCustomItems: SelectedItemRow[] = customItems.map((ci) => {
     const q = Math.max(1, Number(ci.qty) || 1);
-    const unitPrice = Math.max(0, Number(ci.hargaBeli) || 0);
+    const unitPrice = Math.max(0, parseDecimalId(ci.hargaBeli));
     return {
       isCustom: true,
       isProjectConsumable: !!ci.isProjectConsumable,
@@ -312,7 +317,7 @@ export default function NewPurchaseRequestScreen() {
       hargaBeli: unitPrice,
       qty: q,
       stock: 0,
-      subtotal: q * unitPrice,
+      subtotal: Math.round(q * unitPrice),
     };
   });
 
@@ -389,9 +394,16 @@ export default function NewPurchaseRequestScreen() {
   }
 
   function setPrice(item: SelectedItemRow, v: string) {
-    const clean = v.replace(/\D/g, "") || "0";
-    if (item.isCustom) setCustomItems((prev) => prev.map((c) => (c.id === item.customId ? { ...c, hargaBeli: clean } : c)));
-    else setItemPrices((prev) => ({ ...prev, [item.nama]: clean }));
+    const formatted = formatDecimalId(v);
+    if (item.isCustom) setCustomItems((prev) => prev.map((c) => (c.id === item.customId ? { ...c, hargaBeli: formatted } : c)));
+    else setItemPrices((prev) => ({ ...prev, [item.nama]: formatted }));
+  }
+
+  function setRowSubtotal(item: SelectedItemRow, v: string) {
+    const sub = Number(v.replace(/\D/g, "")) || 0;
+    const unit = sub > 0 ? formatDecimalId(unitPriceFromSubtotal(sub, item.qty)) : "0";
+    if (item.isCustom) setCustomItems((prev) => prev.map((c) => (c.id === item.customId ? { ...c, hargaBeli: unit } : c)));
+    else setItemPrices((prev) => ({ ...prev, [item.nama]: unit }));
   }
 
   async function submit() {
@@ -767,13 +779,20 @@ export default function NewPurchaseRequestScreen() {
                           <>
                             <Text className="text-xs text-muted-foreground">×</Text>
                             <Input
-                              value={formatThousands(item.hargaBeli)}
+                              value={item.isCustom ? (customItems.find((c) => c.id === item.customId)?.hargaBeli ?? formatDecimalId(item.hargaBeli)) : (itemPrices[item.nama] ?? formatDecimalId(item.hargaBeli))}
                               onChangeText={(v) => setPrice(item, v)}
-                              keyboardType="numeric"
-                              placeholder="Perkiraan harga"
+                              keyboardType="decimal-pad"
+                              placeholder="Harga satuan"
                               className="w-32 h-9 text-right text-sm"
                             />
-                            <Text className="ml-auto text-sm font-semibold text-foreground">{rupiah(item.subtotal)}</Text>
+                            <Text className="text-xs text-muted-foreground">=</Text>
+                            <Input
+                              value={item.subtotal > 0 ? formatThousands(item.subtotal) : ""}
+                              onChangeText={(v) => setRowSubtotal(item, v)}
+                              keyboardType="numeric"
+                              placeholder="Subtotal Rp"
+                              className="w-32 h-9 text-right text-sm font-semibold ml-auto"
+                            />
                           </>
                         ) : null}
                       </View>

@@ -22,7 +22,12 @@ import { PPH_MODE_OPTIONS, itemNet, pphRateFor, pphModeToTipe, type PphMode } fr
 import { api } from "@/services/api";
 import { useApp } from "@/store/app-store";
 import { colors } from "@/tokens";
-import { rupiah } from "@/lib/format";
+import {
+  rupiah,
+  formatDecimalId,
+  parseDecimalId,
+  unitPriceFromSubtotal,
+} from "@/lib/format";
 import type { Row } from "@/constants/modules";
 
 export interface PoItemEntry {
@@ -212,7 +217,7 @@ function CreateSupplierPoForm({
     if (prod) {
       const defaultCost = Number(prod.hargaBeli ?? prod.purchasePrice ?? 0);
       if (defaultCost > 0) {
-        setMasterPrice(formatThousands(defaultCost));
+        setMasterPrice(formatDecimalId(defaultCost));
       } else {
         setMasterPrice("");
       }
@@ -230,7 +235,7 @@ function CreateSupplierPoForm({
       toast("Jumlah kuantitas (Qty) harus lebih dari 0", "danger");
       return;
     }
-    const p = Number(String(masterPrice).replace(/\D/g, "")) || 0;
+    const p = parseDecimalId(masterPrice);
 
     const newItem: PoItemEntry = {
       id: `item-${Date.now()}-${Math.random()}`,
@@ -758,13 +763,31 @@ function CreateSupplierPoForm({
                           />
                         </FormField>
                       </View>
-                      <View className="flex-1">
+                      <View className="flex-1 min-w-[140px]">
                         <FormField label="Harga Beli Satuan (Rp) *" required>
                           <Input
                             value={masterPrice}
-                            onChangeText={(v) => setMasterPrice(formatThousands(v))}
+                            onChangeText={(v) => setMasterPrice(formatDecimalId(v))}
+                            keyboardType="decimal-pad"
+                            placeholder="Mis. 121.564,6667"
+                          />
+                        </FormField>
+                      </View>
+                      <View className="flex-1 min-w-[130px]">
+                        <FormField label="Total Baris (Rp)">
+                          <Input
+                            value={
+                              parseDecimalId(masterPrice) > 0 && (Number(masterQty) || 0) > 0
+                                ? formatThousands(Math.round((Number(masterQty) || 0) * parseDecimalId(masterPrice)))
+                                : ""
+                            }
+                            onChangeText={(v) => {
+                              const sub = Number(v.replace(/\D/g, "")) || 0;
+                              const q = Number(String(masterQty).replace(/\D/g, "")) || 1;
+                              setMasterPrice(sub > 0 ? formatDecimalId(unitPriceFromSubtotal(sub, q)) : "");
+                            }}
                             keyboardType="numeric"
-                            placeholder="Contoh: 150.000"
+                            placeholder="Atau isi total"
                           />
                         </FormField>
                       </View>

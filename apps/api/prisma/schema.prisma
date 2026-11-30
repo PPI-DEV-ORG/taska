@@ -732,7 +732,7 @@ model SupplierItemTag {
   supplierId Int
   supplier   Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
   itemName   String
-  price      Decimal? @db.Decimal(18, 2)
+  price      Decimal? @db.Decimal(18, 4)
   createdAt  DateTime @default(now())
 
   @@index([supplierId])
@@ -762,7 +762,7 @@ model Product {
   hasSerial      Boolean          @default(false)
   minStock       Int              @default(0)
   warrantyMonths Int?
-  purchasePrice  Decimal          @default(0) @db.Decimal(18, 2)
+  purchasePrice  Decimal          @default(0) @db.Decimal(18, 4)
   avgCost        Decimal          @default(0) @db.Decimal(18, 4)
   status         ActiveStatus     @default(AKTIF)
   createdAt      DateTime         @default(now())
@@ -1574,7 +1574,7 @@ model PurchaseRequestItem {
   customName   String?
   customUnit   String?
   qty          Int
-  unitCost     Decimal         @default(0) @db.Decimal(18, 2)
+  unitCost     Decimal         @default(0) @db.Decimal(18, 4)
   serials      String?         @db.LongText
   // Barang pakai-habis proyek (dulu awalan "[PAKAI_HABIS]" di customName)
   isConsumable Boolean         @default(false)
@@ -1641,7 +1641,7 @@ model SupplierPOItem {
   customName  String?
   customUnit  String?
   qty         Int
-  price       Decimal    @db.Decimal(18, 2)
+  price       Decimal    @db.Decimal(18, 4)
   diskon      Decimal    @default(0) @db.Decimal(18, 2)
   diskonPct   Decimal?   @db.Decimal(5, 2)
   receivedQty Int        @default(0)
@@ -3930,7 +3930,7 @@ model MaintMaterial {
   partNumber        String?
   quantity          Decimal        @default(1.00) @db.Decimal(12, 2)
   unit              String         @default("PCS")
-  unitCost          Decimal        @default(0.00) @db.Decimal(18, 2)
+  unitCost          Decimal        @default(0.0000) @db.Decimal(18, 4)
   totalCost         Decimal        @default(0.00) @db.Decimal(18, 2)
   source            String         @default("WAREHOUSE")
   warehouseId       Int?

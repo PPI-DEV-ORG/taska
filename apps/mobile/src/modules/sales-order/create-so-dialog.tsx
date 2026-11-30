@@ -37,7 +37,12 @@ import { FileUploader, type FileUploaderHandle } from "@/components/akuntra/file
 import { api } from "@/services/api";
 import { useApp } from "@/store/app-store";
 import { colors } from "@/tokens";
-import { rupiah } from "@/lib/format";
+import {
+  rupiah,
+  formatDecimalId,
+  parseDecimalId,
+  unitPriceFromSubtotal,
+} from "@/lib/format";
 import {
   PPH_MODE_OPTIONS,
   calcItemPph,
@@ -356,7 +361,7 @@ function CreateSalesOrderForm({
         unit: selectedProduct.satuan || selectedProduct.unit || "unit",
         hasSerial: Boolean(selectedProduct.berSN ?? selectedProduct.hasSerial),
         qty,
-        price: toNum(masterPrice),
+        price: parseDecimalId(masterPrice),
         itemType: "BARANG",
         pphMode: "none",
         tipePph: "Tanpa PPh",
@@ -382,7 +387,7 @@ function CreateSalesOrderForm({
         unit: customUnit.trim() || (isJasa ? "paket" : "unit"),
         hasSerial: false,
         qty,
-        price: toNum(customPrice),
+        price: parseDecimalId(customPrice),
         itemType: isJasa ? "JASA" : "BARANG",
         isNonInventory: true,
         pphMode: pph,
@@ -788,19 +793,37 @@ function CreateSalesOrderForm({
                       onChange={(p) => {
                         setSelectedProductId(p ? String(p.id) : "");
                         const sell = Number(p?.hargaJual ?? p?.price ?? 0);
-                        setMasterPrice(sell > 0 ? formatThousands(sell) : "");
+                        setMasterPrice(sell > 0 ? formatDecimalId(sell) : "");
                       }}
                       placeholder="Cari barang di master stok..."
                     />
-                    <View className="flex-row gap-2 items-end">
+                    <View className="flex-row flex-wrap gap-2 items-end">
                       <View className="w-20">
                         <FormField label="Qty">
                           <Input value={masterQty} onChangeText={(v) => setMasterQty(formatThousands(v))} keyboardType="numeric" />
                         </FormField>
                       </View>
-                      <View className="flex-1">
+                      <View className="flex-1 min-w-[130px]">
                         <FormField label="Harga jual / satuan">
-                          <Input value={masterPrice} onChangeText={(v) => setMasterPrice(formatThousands(v))} keyboardType="numeric" placeholder="0" />
+                          <Input value={masterPrice} onChangeText={(v) => setMasterPrice(formatDecimalId(v))} keyboardType="decimal-pad" placeholder="0" />
+                        </FormField>
+                      </View>
+                      <View className="flex-1 min-w-[120px]">
+                        <FormField label="Total Baris (Rp)">
+                          <Input
+                            value={
+                              parseDecimalId(masterPrice) > 0 && toNum(masterQty) > 0
+                                ? formatThousands(Math.round(toNum(masterQty) * parseDecimalId(masterPrice)))
+                                : ""
+                            }
+                            onChangeText={(v) => {
+                              const sub = Number(v.replace(/\D/g, "")) || 0;
+                              const q = toNum(masterQty) || 1;
+                              setMasterPrice(sub > 0 ? formatDecimalId(unitPriceFromSubtotal(sub, q)) : "");
+                            }}
+                            keyboardType="numeric"
+                            placeholder="Atau isi total"
+                          />
                         </FormField>
                       </View>
                       <Button onPress={addMasterItem} className="h-11 px-4">
@@ -846,9 +869,27 @@ function CreateSalesOrderForm({
                           <Input value={customUnit} onChangeText={setCustomUnit} />
                         </FormField>
                       </View>
-                      <View className="flex-1">
+                      <View className="flex-1 min-w-[130px]">
                         <FormField label="Harga / satuan">
-                          <Input value={customPrice} onChangeText={(v) => setCustomPrice(formatThousands(v))} keyboardType="numeric" placeholder="0" />
+                          <Input value={customPrice} onChangeText={(v) => setCustomPrice(formatDecimalId(v))} keyboardType="decimal-pad" placeholder="0" />
+                        </FormField>
+                      </View>
+                      <View className="flex-1 min-w-[120px]">
+                        <FormField label="Total Baris (Rp)">
+                          <Input
+                            value={
+                              parseDecimalId(customPrice) > 0 && toNum(customQty) > 0
+                                ? formatThousands(Math.round(toNum(customQty) * parseDecimalId(customPrice)))
+                                : ""
+                            }
+                            onChangeText={(v) => {
+                              const sub = Number(v.replace(/\D/g, "")) || 0;
+                              const q = toNum(customQty) || 1;
+                              setCustomPrice(sub > 0 ? formatDecimalId(unitPriceFromSubtotal(sub, q)) : "");
+                            }}
+                            keyboardType="numeric"
+                            placeholder="Atau isi total"
+                          />
                         </FormField>
                       </View>
                     </View>

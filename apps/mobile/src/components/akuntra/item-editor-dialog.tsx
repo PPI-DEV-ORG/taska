@@ -20,7 +20,13 @@ import { FormField } from "@/components/akuntra/basics";
 import { SearchableSelect, ProductSelect } from "@/components/akuntra/dialogs";
 import { useApp } from "@/store/app-store";
 import { colors } from "@/tokens";
-import { rupiah, formatThousands } from "@/lib/format";
+import {
+  rupiah,
+  formatThousands,
+  formatDecimalId,
+  parseDecimalId,
+  unitPriceFromSubtotal,
+} from "@/lib/format";
 import {
   PPH_MODE_OPTIONS,
   pphModeToTipe,
@@ -138,7 +144,7 @@ function ItemEditorInner({
   const [name, setName] = React.useState(() => (item?.item || item?.name || item?.productName || item?.customName || ""));
   const [qty, setQty] = React.useState(() => (item?.qty != null ? String(item.qty) : "1"));
   const [unit, setUnit] = React.useState(() => (item?.satuan || item?.unit || item?.customUnit || "Unit"));
-  const [price, setPrice] = React.useState(() => (Number(rawPriceInitial) > 0 ? formatThousands(Number(rawPriceInitial)) : ""));
+  const [price, setPrice] = React.useState(() => (Number(rawPriceInitial) > 0 ? formatDecimalId(Number(rawPriceInitial)) : ""));
   const [pphMode, setPphMode] = React.useState<PphMode>(() => ((item?.pphMode as PphMode) || "none"));
   const [sn, setSn] = React.useState(() => snStrInitial);
   const [notes, setNotes] = React.useState(() => (item?.notes || item?.keterangan || item?.note || ""));
@@ -203,14 +209,14 @@ function ItemEditorInner({
       ? (prod.hargaBeli ?? prod.purchasePrice ?? prod.harga ?? 0)
       : (prod.hargaJual ?? prod.price ?? prod.harga ?? 0);
     if (refPrice > 0) {
-      setPrice(formatThousands(refPrice));
+      setPrice(formatDecimalId(refPrice));
     }
   }
 
-  // Financial preview calculation
+  // Financial preview calculation (harga satuan presisi 4 desimal, total baris Rupiah utuh)
   const parsedQty = Math.max(0.001, parseFloat(qty.replace(/,/g, ".")) || 1);
-  const parsedPrice = parseFloat(String(price).replace(/\D/g, "")) || 0;
-  const grossLine = parsedQty * parsedPrice;
+  const parsedPrice = parseDecimalId(price);
+  const grossLine = Math.round(parsedQty * parsedPrice);
   const discPct = allowDiscount && discType === "percent" ? Math.min(100, Math.max(0, parseFloat(discInput.replace(",", ".")) || 0)) : 0;
   const discAmount = !allowDiscount
     ? 0
@@ -461,19 +467,39 @@ function ItemEditorInner({
             ))}
           </View>
 
-          {/* Harga Satuan (Rp) */}
-          <FormField
-            label={isBuyPrice ? "Harga Satuan Beli (Rp)" : "Harga Satuan Jual (Rp)"}
-            hint={isBuyPrice ? "Harga acuan beli ke supplier" : "Harga jual per satuan barang/jasa"}
-            required
-          >
-            <Input
-              value={price ? formatThousands(price) : ""}
-              onChangeText={(v) => setPrice(formatThousands(v))}
-              keyboardType="numeric"
-              placeholder="0"
-            />
-          </FormField>
+          {/* Harga Satuan (presisi 4 desimal) <-> Subtotal Baris (Rupiah utuh) */}
+          <View className="flex-row flex-wrap gap-2.5">
+            <View className="flex-1 min-w-[160px]">
+              <FormField
+                label={isBuyPrice ? "Harga Satuan Beli (Rp)" : "Harga Satuan Jual (Rp)"}
+                hint="Boleh desimal koma, mis. 121.564,6667"
+                required
+              >
+                <Input
+                  value={price}
+                  onChangeText={(v) => setPrice(formatDecimalId(v))}
+                  keyboardType="decimal-pad"
+                  placeholder="0"
+                />
+              </FormField>
+            </View>
+            <View className="flex-1 min-w-[160px]">
+              <FormField
+                label="Subtotal Baris (Rp utuh)"
+                hint="Atau ketik total di sini — harga satuan otomatis dihitung"
+              >
+                <Input
+                  value={grossLine > 0 ? formatThousands(grossLine) : ""}
+                  onChangeText={(v) => {
+                    const sub = Number(v.replace(/\D/g, "")) || 0;
+                    setPrice(sub > 0 ? formatDecimalId(unitPriceFromSubtotal(sub, parsedQty)) : "");
+                  }}
+                  keyboardType="numeric"
+                  placeholder="Mis. 364.694"
+                />
+              </FormField>
+            </View>
+          </View>
 
           {/* Diskon per item (opsional) */}
           {allowDiscount ? (

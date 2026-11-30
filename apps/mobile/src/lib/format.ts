@@ -25,6 +25,92 @@ export function formatThousands(val: number | string | undefined | null): string
   return cleaned.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 }
 
+/**
+ * Format angka harga satuan dengan dukungan desimal Indonesia (koma `,`, maks 4 digit).
+ * Contoh: 121564.6667 → "121.564,6667", 100000 → "100.000", "121564," → "121.564,"
+ */
+export function formatDecimalId(val: number | string | undefined | null, maxDecimals = 4): string {
+  if (val == null || val === "") return "";
+  if (typeof val === "number") {
+    if (!Number.isFinite(val)) return "";
+    const rounded = Math.round((val + Number.EPSILON) * Math.pow(10, maxDecimals)) / Math.pow(10, maxDecimals);
+    const [intRaw = "0", decRaw = ""] = String(rounded).split(".");
+    const intFmt = intRaw.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return decRaw ? `${intFmt},${decRaw}` : intFmt;
+  }
+  const str = String(val).trim();
+  if (!str) return "";
+  // Jika sudah berisi koma (format Indonesia), pisahkan integer & desimal
+  const commaIdx = str.indexOf(",");
+  let intPart = "";
+  let decPart = "";
+  let hasDecimalSep = false;
+  if (commaIdx >= 0) {
+    hasDecimalSep = true;
+    intPart = str.slice(0, commaIdx).replace(/\D/g, "");
+    decPart = str.slice(commaIdx + 1).replace(/\D/g, "").slice(0, maxDecimals);
+  } else if (/^\d+\.\d{1,4}$/.test(str)) {
+    // Angka desimal JS murni seperti "121564.6667" (bukan pemisah ribuan)
+    hasDecimalSep = true;
+    const [i, d] = str.split(".");
+    intPart = (i || "0").replace(/\D/g, "");
+    decPart = (d || "").replace(/\D/g, "").slice(0, maxDecimals);
+  } else {
+    intPart = str.replace(/\D/g, "");
+  }
+  if (!intPart && !hasDecimalSep) return "";
+  const intFmt = (intPart || "0").replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return hasDecimalSep ? `${intFmt},${decPart}` : intFmt;
+}
+
+/**
+ * Parse input harga satuan Indonesia ("121.564,6667" atau "121564.6667") menjadi number presisi 4 desimal.
+ */
+export function parseDecimalId(val: number | string | undefined | null, maxDecimals = 4): number {
+  if (val == null || val === "") return 0;
+  if (typeof val === "number") {
+    if (!Number.isFinite(val)) return 0;
+    const factor = Math.pow(10, maxDecimals);
+    return Math.round((val + Number.EPSILON) * factor) / factor;
+  }
+  const str = String(val).trim();
+  if (!str) return 0;
+  let normalized = "";
+  if (str.includes(",")) {
+    const [intRaw = "", decRaw = ""] = str.split(",");
+    normalized = `${intRaw.replace(/\D/g, "") || "0"}.${decRaw.replace(/\D/g, "").slice(0, maxDecimals)}`;
+  } else if (/^\d+\.\d{1,4}$/.test(str)) {
+    normalized = str;
+  } else {
+    normalized = str.replace(/\D/g, "");
+  }
+  const n = Number(normalized);
+  if (!Number.isFinite(n)) return 0;
+  const factor = Math.pow(10, maxDecimals);
+  return Math.round((n + Number.EPSILON) * factor) / factor;
+}
+
+/** Hitung harga satuan dari subtotal baris (Rupiah utuh) dibagi qty dengan presisi 4 desimal. */
+export function unitPriceFromSubtotal(subtotal: number, qty: number): number {
+  const q = Number(qty);
+  const sub = Number(subtotal);
+  if (!Number.isFinite(q) || q <= 0 || !Number.isFinite(sub)) return 0;
+  return Math.round((sub / q + Number.EPSILON) * 10_000) / 10_000;
+}
+
+/** Format Rupiah untuk harga satuan: tampilkan maks 2 desimal hanya jika pecahan, tanpa ",00" jika bulat. */
+export function rupiahUnit(n: number | undefined | null): string {
+  const v = Number(n ?? 0);
+  if (!Number.isFinite(v)) return "Rp 0";
+  const rounded2 = Math.round((v + Number.EPSILON) * 100) / 100;
+  const isWhole = Math.abs(rounded2 - Math.round(rounded2)) < 0.001;
+  if (isWhole) return rupiah(Math.round(rounded2));
+  const [intRaw = "0", decRaw = ""] = Math.abs(rounded2).toFixed(2).split(".");
+  const intFmt = intRaw.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const trimDec = decRaw.replace(/0+$/, "");
+  return `${rounded2 < 0 ? "-" : ""}Rp ${intFmt}${trimDec ? `,${trimDec}` : ""}`;
+}
+
 /** "2026-10-08" -> "8 Okt 2026" */
 export function tanggal(iso?: string): string {
   if (!iso) return "-";
