@@ -616,7 +616,8 @@ export function buildPatchBody(
     }
   } else if (module === "users") {
     if (patch.roleLabel !== undefined || patch.role !== undefined) {
-      out.role = roleFromUi(patch.role ?? patch.roleLabel);
+      // Form edit pengguna mengubah field roleLabel; prioritaskan roleLabel agar tidak tertimpa role lama.
+      out.role = roleFromUi(patch.roleLabel ?? patch.role);
     }
     if (patch.gudang !== undefined)
       out.warehouseId = findId(db?.warehouses, patch.gudang);

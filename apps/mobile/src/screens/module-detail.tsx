@@ -541,7 +541,8 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
 
     setSaving(true);
     try {
-      await patchRow(moduleKey, id, patch);
+      const ok = await patchRow(moduleKey, id, patch);
+      if (!ok) return;
       setEdits({});
       toast(`${def.singular} berhasil disimpan`);
       const path = PATHS[moduleKey];
