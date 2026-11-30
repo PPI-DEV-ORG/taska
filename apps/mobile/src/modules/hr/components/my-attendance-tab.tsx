@@ -362,14 +362,14 @@ export function MyAttendanceTab({
             {/* Form Check-In / Check-Out dengan Live Foto & GPS Otomatis */}
             {needsAction ? (
               <View
-                className={`rounded-2xl border p-4 gap-4 ${
+                className={`rounded-2xl border p-3 sm:p-4 gap-3 sm:gap-4 ${
                   !todayAtt?.checkIn
                     ? "border-primary/25 bg-primary/5"
                     : "border-amber-500/25 bg-amber-500/5"
                 }`}
               >
                 {/* 1. Kartu GPS Otomatis */}
-                <View className="rounded-xl border border-border/80 bg-card p-3.5 gap-2.5 overflow-hidden">
+                <View className="rounded-xl border border-border/80 bg-card p-3 sm:p-3.5 gap-2.5 overflow-hidden">
                   <View className="flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 w-full">
                     <View className="flex-row items-center gap-2 flex-1 min-w-0">
                       <View className="rounded-lg p-1.5 bg-primary/10 shrink-0">
@@ -498,7 +498,7 @@ export function MyAttendanceTab({
                 </View>
 
                 {/* 2. Kartu Foto Langsung (Kamera Only — Tanpa Galeri) */}
-                <View className="rounded-xl border border-border/80 bg-card p-3.5 gap-3 overflow-hidden">
+                <View className="rounded-xl border border-border/80 bg-card p-3 sm:p-3.5 gap-3 overflow-hidden">
                   <View className="flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 w-full">
                     <View className="flex-row items-center gap-2 flex-1 min-w-0">
                       <View className="rounded-lg p-1.5 bg-primary/10 shrink-0">
@@ -611,14 +611,14 @@ export function MyAttendanceTab({
                     <Button
                       disabled={submittingAtt}
                       onPress={() => void submitAction("in")}
-                      className="w-full gap-2 h-11"
+                      className="w-full gap-2 min-h-11 h-auto py-2.5 px-3"
                     >
                       {submittingAtt ? (
                         <ActivityIndicator size="small" color="#FFFFFF" />
                       ) : (
                         <Clock size={16} color="#FFFFFF" />
                       )}
-                      <Text className="text-sm font-bold text-white">
+                      <Text className="text-sm font-bold text-white text-center shrink">
                         {submittingAtt ? "Mengunggah & Menyimpan..." : "Absen Masuk Sekarang (Check-In)"}
                       </Text>
                     </Button>
@@ -638,14 +638,14 @@ export function MyAttendanceTab({
                     <Button
                       disabled={submittingAtt}
                       onPress={() => void submitAction("out")}
-                      className="w-full gap-2 h-11 bg-amber-600 hover:bg-amber-700"
+                      className="w-full gap-2 min-h-11 h-auto py-2.5 px-3 bg-amber-600 hover:bg-amber-700"
                     >
                       {submittingAtt ? (
                         <ActivityIndicator size="small" color="#FFFFFF" />
                       ) : (
                         <CheckCircle2 size={16} color="#FFFFFF" />
                       )}
-                      <Text className="text-sm font-bold text-white">
+                      <Text className="text-sm font-bold text-white text-center shrink">
                         {submittingAtt ? "Mengunggah & Menyimpan..." : "Absen Pulang (Check-Out)"}
                       </Text>
                     </Button>
