@@ -36,7 +36,7 @@ import {
 import { InvoiceSelect } from "@/components/akuntra/document-select";
 import { FileUploader } from "@/components/akuntra/file-uploader";
 import { colors } from "@/tokens";
-import { api, apiBase } from "@/services/api";
+import { api, apiBase, appendAccessToken } from "@/services/api";
 import { hasUserPermission } from "@/constants/modules";
 import { useApp } from "@/store/app-store";
 import { formatThousands, tanggal, tanggalJam } from "@/lib/format";
@@ -77,7 +77,8 @@ function openFileUrl(rawUrl?: string | null) {
   const full = rawUrl.startsWith("http")
     ? rawUrl
     : `${baseUrl.replace(/\/api\/?$/, "")}${rawUrl.startsWith("/") ? rawUrl : `/${rawUrl}`}`;
-  void Linking.openURL(full);
+  const finalUrl = full.includes("/files/") ? appendAccessToken(full) : full;
+  void Linking.openURL(finalUrl);
 }
 
 export function ContractDetailDialog(props: Props) {
