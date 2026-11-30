@@ -8,6 +8,7 @@ import { Text } from "@/components/ui/text";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { PageHeader, FormField } from "@/components/akuntra/basics";
 import { SearchableSelect, formatThousands } from "@/components/akuntra/dialogs";
+import { formatDecimalId, parseDecimalId } from "@/lib/format";
 import { DataTable } from "@/components/akuntra/data-table";
 import { BatchSerialRegisterModal } from "@/components/akuntra/serial-item-picker";
 import { colors } from "@/tokens";
@@ -117,8 +118,8 @@ export function MasterBarangView({
     }
     setIsSavingPrice(true);
     try {
-      const cleanPrice = Number(editHargaVal.replace(/\D/g, "")) || 0;
-      const cleanSellPrice = Number(editHargaJualVal.replace(/\D/g, "")) || 0;
+      const cleanPrice = parseDecimalId(editHargaVal);
+      const cleanSellPrice = parseDecimalId(editHargaJualVal);
       const cleanMin = Number(editMinStokVal.replace(/\D/g, "")) || 0;
       const matchedCat = (data.productCategories || []).find(
         (c: any) => c.nama === editCategoryVal || c.name === editCategoryVal
@@ -174,9 +175,9 @@ export function MasterBarangView({
       satuanDasar: barangSatuan,
       ...(canPrice
         ? {
-            hargaBeli: Number(barangHargaBeli.replace(/\D/g, "")) || 0,
-            hargaJual: Number(barangHargaJual.replace(/\D/g, "")) || 0,
-            price: Number(barangHargaJual.replace(/\D/g, "")) || 0,
+            hargaBeli: parseDecimalId(barangHargaBeli),
+            hargaJual: parseDecimalId(barangHargaJual),
+            price: parseDecimalId(barangHargaJual),
           }
         : {}),
       min: isJasa ? 0 : (Number(barangMinStok) || 0),
@@ -357,9 +358,9 @@ export function MasterBarangView({
               <>
                 <FormField label="Estimasi Harga Beli (Rp)">
                   <Input
-                    value={barangHargaBeli ? formatThousands(barangHargaBeli) : ""}
-                    onChangeText={(v) => setBarangHargaBeli(v.replace(/\D/g, ""))}
-                    keyboardType="numeric"
+                    value={barangHargaBeli}
+                    onChangeText={(v) => setBarangHargaBeli(formatDecimalId(v))}
+                    keyboardType="decimal-pad"
                     placeholder="Contoh: 1.200.000"
                   />
                 </FormField>
@@ -484,9 +485,9 @@ export function MasterBarangView({
                 <View className="flex-1 min-w-[200px]">
                   <FormField label="Harga Beli / Acuan (Rp)" required>
                     <Input
-                      value={editHargaVal ? formatThousands(editHargaVal) : ""}
-                      onChangeText={(v) => setEditHargaVal(v.replace(/\D/g, ""))}
-                      keyboardType="numeric"
+                      value={editHargaVal}
+                      onChangeText={(v) => setEditHargaVal(formatDecimalId(v))}
+                      keyboardType="decimal-pad"
                       placeholder="Contoh: 1.500.000"
                     />
                   </FormField>

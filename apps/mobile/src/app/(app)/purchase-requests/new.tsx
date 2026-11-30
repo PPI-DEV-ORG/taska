@@ -29,7 +29,6 @@ import { evaluatePurchase, purchaseKind } from "@/lib/purchase-flow";
 import {
   SearchableSelect,
   MultiSelect,
-  formatThousands,
   QuickAddSupplierDialog,
   DatePicker,
   SupplierSelect,
@@ -41,7 +40,11 @@ import {
 import { FileUploader, type FileUploaderHandle } from "@/components/akuntra/file-uploader";
 import { useApp } from "@/store/app-store";
 import type { Row } from "@/constants/modules";
-import { rupiah } from "@/lib/format";
+import {
+  rupiah,
+  formatDecimalId,
+  parseDecimalId,
+} from "@/lib/format";
 import { colors } from "@/tokens";
 
 /**
@@ -261,7 +264,7 @@ export default function NewPurchaseRequestScreen() {
     const chosenSns = isStockTakeMode ? (itemSerials[name] ?? []) : [];
     const q = isStockTakeMode && prod?.berSN && chosenSns.length > 0 ? chosenSns.length : (Number(itemQuantities[name]) || 1);
     const defaultPrice = Number(prod?.hargaBeli ?? 0);
-    const unitPrice = itemPrices[name] !== undefined ? (Number(itemPrices[name]) || 0) : defaultPrice;
+    const unitPrice = itemPrices[name] !== undefined ? parseDecimalId(itemPrices[name]) : defaultPrice;
     const availSns = prod?.berSN
       ? serials
           .filter(
@@ -288,13 +291,13 @@ export default function NewPurchaseRequestScreen() {
       hargaBeli: unitPrice,
       qty: q,
       stock: stockAvailable,
-      subtotal: q * unitPrice,
+      subtotal: Math.round(q * unitPrice),
     };
   });
 
   const mappedCustomItems: SelectedItemRow[] = customItems.map((ci) => {
     const q = Math.max(1, Number(ci.qty) || 1);
-    const unitPrice = Math.max(0, Number(ci.hargaBeli) || 0);
+    const unitPrice = Math.max(0, parseDecimalId(ci.hargaBeli));
     return {
       isCustom: true,
       isProjectConsumable: !!ci.isProjectConsumable,
@@ -312,7 +315,7 @@ export default function NewPurchaseRequestScreen() {
       hargaBeli: unitPrice,
       qty: q,
       stock: 0,
-      subtotal: q * unitPrice,
+      subtotal: Math.round(q * unitPrice),
     };
   });
 
@@ -367,8 +370,8 @@ export default function NewPurchaseRequestScreen() {
         kategori: newCustomCategory.trim() || categoryOptions[0] || "Umum",
         satuan: newCustomUnit.trim() || "unit",
         qty: newCustomQty.replace(/\D/g, "") || "1",
-        hargaBeli: newCustomPrice.replace(/\D/g, "") || "0",
-        hargaJual: newCustomSellPrice.replace(/\D/g, "") || "0",
+        hargaBeli: newCustomPrice || "0",
+        hargaJual: newCustomSellPrice || "0",
         berSN: newCustomBerSN && !newCustomConsumable,
         isProjectConsumable: isProject && newCustomConsumable,
       },
@@ -389,9 +392,9 @@ export default function NewPurchaseRequestScreen() {
   }
 
   function setPrice(item: SelectedItemRow, v: string) {
-    const clean = v.replace(/\D/g, "") || "0";
-    if (item.isCustom) setCustomItems((prev) => prev.map((c) => (c.id === item.customId ? { ...c, hargaBeli: clean } : c)));
-    else setItemPrices((prev) => ({ ...prev, [item.nama]: clean }));
+    const formatted = formatDecimalId(v);
+    if (item.isCustom) setCustomItems((prev) => prev.map((c) => (c.id === item.customId ? { ...c, hargaBeli: formatted } : c)));
+    else setItemPrices((prev) => ({ ...prev, [item.nama]: formatted }));
   }
 
   async function submit() {
@@ -622,7 +625,7 @@ export default function NewPurchaseRequestScreen() {
                   <FormField label="Nama barang" required>
                     <Input value={newCustomName} onChangeText={setNewCustomName} placeholder="Contoh: Kabel UTP Cat6 1 roll" autoFocus />
                   </FormField>
-                  <View className="flex-row gap-2">
+                  <View className="flex-row flex-wrap gap-2">
                     <View className="w-24">
                       <FormField label="Jumlah">
                         <Input value={newCustomQty} onChangeText={(v) => setNewCustomQty(v.replace(/\D/g, ""))} keyboardType="numeric" placeholder="1" />
@@ -638,12 +641,12 @@ export default function NewPurchaseRequestScreen() {
                         />
                       </FormField>
                     </View>
-                    <View className="flex-1">
+                    <View className="flex-1 min-w-[140px]">
                       <FormField label="Perkiraan harga / satuan">
                         <Input
-                          value={formatThousands(newCustomPrice)}
-                          onChangeText={(v) => setNewCustomPrice(v.replace(/\D/g, ""))}
-                          keyboardType="numeric"
+                          value={newCustomPrice}
+                          onChangeText={(v) => setNewCustomPrice(formatDecimalId(v))}
+                          keyboardType="decimal-pad"
                           placeholder="Rp"
                         />
                       </FormField>
@@ -677,9 +680,9 @@ export default function NewPurchaseRequestScreen() {
                         <View className="flex-1 min-w-[140px]">
                           <FormField label="Perkiraan harga jual">
                             <Input
-                              value={formatThousands(newCustomSellPrice)}
-                              onChangeText={(v) => setNewCustomSellPrice(v.replace(/\D/g, ""))}
-                              keyboardType="numeric"
+                              value={newCustomSellPrice}
+                              onChangeText={(v) => setNewCustomSellPrice(formatDecimalId(v))}
+                              keyboardType="decimal-pad"
                               placeholder="Rp"
                             />
                           </FormField>
@@ -767,13 +770,15 @@ export default function NewPurchaseRequestScreen() {
                           <>
                             <Text className="text-xs text-muted-foreground">×</Text>
                             <Input
-                              value={formatThousands(item.hargaBeli)}
+                              value={item.isCustom ? (customItems.find((c) => c.id === item.customId)?.hargaBeli ?? formatDecimalId(item.hargaBeli)) : (itemPrices[item.nama] ?? formatDecimalId(item.hargaBeli))}
                               onChangeText={(v) => setPrice(item, v)}
-                              keyboardType="numeric"
-                              placeholder="Perkiraan harga"
+                              keyboardType="decimal-pad"
+                              placeholder="Harga satuan"
                               className="w-32 h-9 text-right text-sm"
                             />
-                            <Text className="ml-auto text-sm font-semibold text-foreground">{rupiah(item.subtotal)}</Text>
+                            <Text className="text-sm font-semibold text-foreground ml-auto">
+                              {rupiah(item.subtotal)}
+                            </Text>
                           </>
                         ) : null}
                       </View>

@@ -1,10 +1,21 @@
 import { Transform } from "class-transformer";
 import { IsEmail, IsIn, IsInt, IsOptional, IsString, MinLength } from "class-validator";
 import { Role } from "../../generated/prisma/client.js";
+import { getDynamicRoles } from "../../rbac/permissions.js";
 
 function normalizeRole(value: unknown) {
   if (typeof value !== "string") return value;
-  const v = value.toUpperCase().trim().replace(/[\s\-]/g, "_");
+  const trimmed = value.trim();
+  const v = trimmed.toUpperCase().replace(/[\s-]+/g, "_");
+  // Prioritaskan role dinamis (termasuk role kustom yang dibuat Super Admin)
+  const dyn = getDynamicRoles();
+  const matchedDyn = dyn.find(
+    (r) =>
+      r.code.toUpperCase() === v ||
+      r.name.trim().toLowerCase() === trimmed.toLowerCase() ||
+      r.name.trim().toUpperCase().replace(/[\s-]+/g, "_") === v,
+  );
+  if (matchedDyn) return matchedDyn.code;
   if (v === "SUPERADMIN" || v === "SUPER_ADMIN") return Role.SUPER_ADMIN;
   if (v === "ADMIN") return Role.ADMIN;
   if (v === "BOS" || v === "ADMIN_/_BOS") return Role.BOS;
@@ -14,7 +25,7 @@ function normalizeRole(value: unknown) {
   if (v === "PROCUREMENT" || v === "PURCHASING") return Role.PROCUREMENT;
   if (v === "FINANCE" || v === "KEUANGAN") return Role.FINANCE;
   if (v === "GUDANG" || v === "WAREHOUSE") return Role.GUDANG;
-  if (v === "SE" || v === "SOFTWARE_ENGINEER" || v === "ENGINEER") return Role.SE;
+  if (v === "SE" || v === "SYSTEM_ENGINEER" || v === "SYSTEM_ENGINEER_/_PRESALES" || v === "PRESALES" || v === "PRE_SALES") return Role.SE;
   if (v === "HR" || v === "HRD" || v === "HUMAN_RESOURCE" || v === "HUMAN_RESOURCES" || v === "HR_/_PERSONALIA") return Role.HR;
   if (v === "AUDITOR") return Role.AUDITOR;
   if (v === "LEGAL") return Role.LEGAL;

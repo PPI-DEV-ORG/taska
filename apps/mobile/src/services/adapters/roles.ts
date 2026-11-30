@@ -41,7 +41,8 @@ const ROLE_FROM_LABEL: Record<string, string> = {
   Procurement: "PROCUREMENT",
   Finance: "FINANCE",
   Gudang: "GUDANG",
-  "Software Engineer": "SE",
+  "System Engineer": "SE",
+  "System Engineer / Pre-Sales": "SE",
   Auditor: "AUDITOR",
   Legal: "LEGAL",
 };

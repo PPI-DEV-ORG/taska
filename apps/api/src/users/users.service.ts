@@ -1,8 +1,16 @@
-import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import bcrypt from "bcryptjs";
+import { Role } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { PageQuery, paginate } from "../common/dto/page-query.js";
 import { CreateUserDto, UpdateUserDto } from "./dto/user.dto.js";
+
+const BUILTIN_ROLES = new Set<string>(Object.values(Role));
+const CUSTOM_ROLE_RE = /^[A-Z0-9_]{1,64}$/;
+
+function isBuiltInRole(role: string): role is Role {
+  return BUILTIN_ROLES.has(role);
+}
 
 const SELECT = {
   id: true,
@@ -81,27 +89,74 @@ export class UsersService {
     const exists = await this.prisma.main.user.findUnique({ where: { email: dto.email } });
     if (exists) throw new ConflictException("Email sudah terdaftar");
     const { password, role, ...data } = dto;
-    return this.prisma.main.user.create({
-      data: {
-        ...data,
-        role: role ?? "SALES",
-        passwordHash: await bcrypt.hash(password || "akuntra123", 10),
-      },
-      select: SELECT,
+    const rawRole = String(role ?? "SALES").trim().toUpperCase();
+    const passwordHash = await bcrypt.hash(password || "akuntra123", 10);
+
+    if (isBuiltInRole(rawRole)) {
+      return this.prisma.main.user.create({
+        data: {
+          ...data,
+          role: rawRole,
+          passwordHash,
+        },
+        select: SELECT,
+      });
+    }
+
+    if (!CUSTOM_ROLE_RE.test(rawRole)) {
+      throw new BadRequestException("Kode role tidak valid.");
+    }
+
+    // Kolom MySQL User.role sudah VARCHAR(64), namun Prisma Client memvalidasi enum bawaan — tulis role kustom lewat SQL terparameter dalam satu transaksi.
+    return this.prisma.main.$transaction(async (tx) => {
+      const created = await tx.user.create({
+        data: {
+          ...data,
+          role: Role.SALES,
+          passwordHash,
+        },
+        select: SELECT,
+      });
+      await tx.$executeRaw`UPDATE \`User\` SET \`role\` = ${rawRole} WHERE \`id\` = ${created.id}`;
+      return { ...created, role: rawRole as Role };
     });
   }
 
   async update(id: number, dto: UpdateUserDto) {
     await this.get(id);
-    const { password, warehouseId, ...rest } = dto;
-    return this.prisma.main.user.update({
-      where: { id },
-      data: {
-        ...rest,
-        ...(warehouseId !== undefined ? { warehouseId } : {}),
-        ...(password ? { passwordHash: await bcrypt.hash(password, 10) } : {}),
-      },
-      select: SELECT,
+    const { password, warehouseId, role, ...rest } = dto;
+    const passwordHash = password ? await bcrypt.hash(password, 10) : undefined;
+    const rawRole = role !== undefined ? String(role).trim().toUpperCase() : undefined;
+
+    if (rawRole === undefined || isBuiltInRole(rawRole)) {
+      return this.prisma.main.user.update({
+        where: { id },
+        data: {
+          ...rest,
+          ...(rawRole !== undefined ? { role: rawRole } : {}),
+          ...(warehouseId !== undefined ? { warehouseId } : {}),
+          ...(passwordHash ? { passwordHash } : {}),
+        },
+        select: SELECT,
+      });
+    }
+
+    if (!CUSTOM_ROLE_RE.test(rawRole)) {
+      throw new BadRequestException("Kode role tidak valid.");
+    }
+
+    return this.prisma.main.$transaction(async (tx) => {
+      const updated = await tx.user.update({
+        where: { id },
+        data: {
+          ...rest,
+          ...(warehouseId !== undefined ? { warehouseId } : {}),
+          ...(passwordHash ? { passwordHash } : {}),
+        },
+        select: SELECT,
+      });
+      await tx.$executeRaw`UPDATE \`User\` SET \`role\` = ${rawRole} WHERE \`id\` = ${id}`;
+      return { ...updated, role: rawRole as Role };
     });
   }
 
