@@ -14,10 +14,12 @@ add("success", CheckCircle2, [
   "Lunas", "Disetujui", "Diterima", "Selesai", "Dibayar", "Aktif", "Won", "Sampai",
   "DONE", "Done", "Don", "Masuk", "PAID", "paid",
   "Completed", "completed", "COMPLETED", "Success", "success", "SUCCESS",
+  "APPROVED", "VERIFIED", "CLOSED",
 ]);
 add("warning", Clock, [
-  "Menunggu persetujuan", "Menunggu", "Menunggu penerimaan", "Dilaporkan", "Diajukan", "Cek stok", "Draft",
+  "Menunggu persetujuan", "Menunggu", "Menunggu penerimaan", "Dilaporkan", "Diajukan", "Cek stok", "Draft", "DRAFT",
   "Dibayar sebagian", "Lunas sebagian", "Diterima sebagian", "Pending", "PENDING", "Diminta", "Belum dikirim", "Belum lunas", "Dijadwalkan",
+  "Scheduled", "SCHEDULED", "PENDING_APPROVAL", "WAITING_FOR_PARTS", "WAITING_FOR_VENDOR",
   "Di Supplier", "TODO", "Diproses", "Revisi", "Prospecting", "Ditunda", "Reserved", "Menunggu Bos", "Planned",
   "UNPAID", "unpaid", "PARTIAL", "partial",
   "Diterima (Belum Lunas)", "Sampai (Belum Lunas)", "Belum Dibayar", "Belum dibayar", "Menunggu pengiriman", "Menunggu Pembayaran",
@@ -29,7 +31,7 @@ add("danger", XCircle, [
   "Failed", "failed", "FAILED", "Cancelled", "cancelled", "CANCELLED",
 ]);
 add("info", Send, ["Terkirim", "Dikirim", "Keluar"]);
-add("info", Play, ["Berjalan", "IN PROGRESS", "In Progress", "Inprogress", "TESTED", "Tested", "tested", "In Review", "Qualification", "Proposal", "Negotiation", "PO dibuat", "Preparation", "Ready"]);
+add("info", Play, ["Berjalan", "IN PROGRESS", "In Progress", "In_Progress", "IN_PROGRESS", "Inprogress", "ASSIGNED", "TESTED", "Tested", "tested", "In Review", "Qualification", "Proposal", "Negotiation", "PO dibuat", "Preparation", "Ready"]);
 add("info", Truck, ["Di gudang", "Terpasang"]);
 add("info", ArrowLeftRight, ["Transfer"]);
 add("neutral", Info, ["Kebutuhan", "Proforma", "Proforma (draft)"]);
