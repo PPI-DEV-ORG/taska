@@ -1,5 +1,5 @@
 import * as React from "react";
-import { View, Pressable, Linking } from "react-native";
+import { View, Pressable, Linking, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import {
   AlertTriangle,
@@ -55,6 +55,8 @@ export function QuotationExtras({
   onRefresh?: () => Promise<void> | void;
 }) {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isMobile = width < 768;
   const { user, patchRow, toast, reload, data, setStatus } = useApp();
   const apiVersions = React.useMemo((): {
     id: string;
@@ -512,7 +514,7 @@ export function QuotationExtras({
         {items.length > 0 ? (
           <View className="gap-2 pt-1">
             {selectedItemIndices.length > 0 && (
-              <View className="flex-row items-center justify-between p-2.5 bg-danger/10 border border-danger/30 rounded-lg">
+              <View className="flex-row flex-wrap items-center justify-between gap-2 p-2.5 bg-danger/10 border border-danger/30 rounded-lg">
                 <Text className="text-xs font-semibold text-danger">
                   {selectedItemIndices.length} barang dipilih
                 </Text>
@@ -537,37 +539,67 @@ export function QuotationExtras({
               </View>
             )}
             <View className="border border-border/80 rounded-xl overflow-hidden bg-card">
-              <View className="flex-row items-center bg-muted/60 p-2.5 border-b border-border/70">
-                <Pressable
-                  onPress={() => {
-                    if (selectedItemIndices.length === items.length) {
-                      setSelectedItemIndices([]);
-                    } else {
-                      setSelectedItemIndices(items.map((_, i) => i));
-                    }
-                  }}
-                  hitSlop={6}
-                  className="mr-2"
-                >
-                  <View
-                    className={`w-4 h-4 rounded border items-center justify-center ${
-                      selectedItemIndices.length === items.length && items.length > 0
-                        ? "bg-primary border-primary"
-                        : "border-border/80 bg-background"
-                    }`}
+              {isMobile ? (
+                <View className="flex-row items-center justify-between bg-muted/60 px-3 py-2.5 border-b border-border/70">
+                  <Pressable
+                    onPress={() => {
+                      if (selectedItemIndices.length === items.length) {
+                        setSelectedItemIndices([]);
+                      } else {
+                        setSelectedItemIndices(items.map((_, i) => i));
+                      }
+                    }}
+                    hitSlop={6}
+                    className="flex-row items-center gap-2"
                   >
-                    {selectedItemIndices.length === items.length && items.length > 0 && (
-                      <Check size={11} color="#ffffff" />
-                    )}
-                  </View>
-                </Pressable>
-                <Text className="text-[11px] font-bold text-muted-foreground w-8">No</Text>
-                <Text className="text-[11px] font-bold text-muted-foreground flex-1">Nama Barang / SKU</Text>
-                <Text className="text-[11px] font-bold text-muted-foreground w-16 text-center">Qty</Text>
-                <Text className="text-[11px] font-bold text-muted-foreground w-28 text-right">Harga (Rp)</Text>
-                <Text className="text-[11px] font-bold text-muted-foreground w-28 text-right">Subtotal (Rp)</Text>
-                <Text className="text-[11px] font-bold text-muted-foreground w-12 text-center">Aksi</Text>
-              </View>
+                    <View
+                      className={`w-4 h-4 rounded border items-center justify-center ${
+                        selectedItemIndices.length === items.length && items.length > 0
+                          ? "bg-primary border-primary"
+                          : "border-border/80 bg-background"
+                      }`}
+                    >
+                      {selectedItemIndices.length === items.length && items.length > 0 && (
+                        <Check size={11} color="#ffffff" />
+                      )}
+                    </View>
+                    <Text className="text-xs font-semibold text-foreground">Pilih Semua</Text>
+                  </Pressable>
+                  <Text className="text-[11px] font-medium text-muted-foreground">{items.length} item</Text>
+                </View>
+              ) : (
+                <View className="flex-row items-center bg-muted/60 p-2.5 border-b border-border/70">
+                  <Pressable
+                    onPress={() => {
+                      if (selectedItemIndices.length === items.length) {
+                        setSelectedItemIndices([]);
+                      } else {
+                        setSelectedItemIndices(items.map((_, i) => i));
+                      }
+                    }}
+                    hitSlop={6}
+                    className="mr-2"
+                  >
+                    <View
+                      className={`w-4 h-4 rounded border items-center justify-center ${
+                        selectedItemIndices.length === items.length && items.length > 0
+                          ? "bg-primary border-primary"
+                          : "border-border/80 bg-background"
+                      }`}
+                    >
+                      {selectedItemIndices.length === items.length && items.length > 0 && (
+                        <Check size={11} color="#ffffff" />
+                      )}
+                    </View>
+                  </Pressable>
+                  <Text className="text-[11px] font-bold text-muted-foreground w-8">No</Text>
+                  <Text className="text-[11px] font-bold text-muted-foreground flex-1 min-w-0">Nama Barang / SKU</Text>
+                  <Text className="text-[11px] font-bold text-muted-foreground w-16 text-center">Qty</Text>
+                  <Text className="text-[11px] font-bold text-muted-foreground w-28 text-right">Harga (Rp)</Text>
+                  <Text className="text-[11px] font-bold text-muted-foreground w-28 text-right">Subtotal (Rp)</Text>
+                  <Text className="text-[11px] font-bold text-muted-foreground w-16 text-center">Aksi</Text>
+                </View>
+              )}
               {(showAllItems ? items : items.slice(0, 10)).map((it, idx) => {
                 const itemPrice = Number(it.harga ?? it.price ?? 0);
                 const lineDisc = itemDiscount(it);
@@ -580,6 +612,122 @@ export function QuotationExtras({
                 const itemPph = calcItemPph(it);
                 const stockInfo = getItemAvailableStock(it, data.products, data.serials, data.stockSummary);
                 const isOutOfStock = stockInfo.isOutOfStock;
+                const pphChips = (
+                  <View className={`flex-row items-center gap-1.5 flex-wrap ${isMobile ? "" : "pl-8"}`}>
+                    <Text className="text-[10px] text-muted-foreground">Tarif PPh:</Text>
+                    {PPH_MODE_OPTIONS.map((opt) => {
+                      const active = (it.pphMode || "none") === opt.id;
+                      const shortLabel = opt.id === "none" ? "Non-PPh" : opt.label.replace(/\s*\(.*\)$/, "");
+                      return (
+                        <Pressable
+                          key={opt.id}
+                          onPress={() => handleUpdateItemPph(idx, opt.id)}
+                          className={`px-2 py-0.5 rounded border ${
+                            active ? "bg-primary/10 border-primary" : "bg-muted/40 border-border/60"
+                          }`}
+                        >
+                          <Text className={`text-[10px] ${active ? "text-primary font-bold" : "text-muted-foreground"}`}>
+                            {shortLabel}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                );
+
+                if (isMobile) {
+                  return (
+                    <View
+                      key={it.id || idx}
+                      className={`p-3 border-b border-border/40 last:border-b-0 gap-2.5 ${isSelected ? "bg-primary/10" : ""}`}
+                    >
+                      <View className="flex-row items-start gap-2">
+                        <Pressable
+                          onPress={() => {
+                            setSelectedItemIndices((prev) =>
+                              prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx]
+                            );
+                          }}
+                          hitSlop={6}
+                          className="pt-0.5"
+                        >
+                          <View
+                            className={`w-4 h-4 rounded border items-center justify-center ${
+                              isSelected ? "bg-primary border-primary" : "border-border/80 bg-background"
+                            }`}
+                          >
+                            {isSelected && <Check size={11} color="#ffffff" />}
+                          </View>
+                        </Pressable>
+                        <View className="flex-1 min-w-0">
+                          <Text
+                            className={`text-xs font-semibold leading-5 ${
+                              isOutOfStock ? "text-danger underline decoration-danger" : "text-foreground"
+                            }`}
+                          >
+                            {idx + 1}. {it.item}
+                          </Text>
+                          {isOutOfStock ? (
+                            <View className="flex-row items-start gap-1 mt-1">
+                              <AlertTriangle size={12} color={colors.danger} style={{ marginTop: 1 }} />
+                              <Text className="text-[11px] font-semibold text-danger flex-1">
+                                Stok gudang kosong (Sisa: {stockInfo.availableStock} unit)
+                              </Text>
+                            </View>
+                          ) : null}
+                          {snText ? (
+                            <Text className="text-[11px] text-primary font-mono mt-0.5">SN: {snText}</Text>
+                          ) : null}
+                        </View>
+                        <View className="flex-row items-center gap-0.5 shrink-0">
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="size-7"
+                            onPress={() => {
+                              setEditingIndex(idx);
+                              setItemDialogOpen(true);
+                            }}
+                          >
+                            <Edit2 size={14} color={colors.text} />
+                          </Button>
+                          <Button size="icon" variant="ghost" className="size-7" onPress={() => handleDeleteItem(idx)}>
+                            <Trash2 size={14} color={colors.danger} />
+                          </Button>
+                        </View>
+                      </View>
+
+                      <View className="bg-muted/30 rounded-lg px-2.5 py-2 flex-row items-start justify-between gap-2">
+                        <View className="flex-1 min-w-0">
+                          <Text className="text-[11px] text-muted-foreground">
+                            {it.qty} {it.satuan || it.unit || "unit"} × {rupiah(itemPrice)}
+                          </Text>
+                          {lineDisc > 0 ? (
+                            <Text className="text-[11px] text-danger font-medium mt-0.5">
+                              Diskon{Number(it.diskonPct) > 0 ? ` ${it.diskonPct}%` : ""}: -{rupiah(lineDisc)}
+                            </Text>
+                          ) : null}
+                          {itemPph > 0 ? (
+                            <Text className="text-[11px] text-muted-foreground mt-0.5">
+                              PPh: {rupiah(itemPph)}
+                            </Text>
+                          ) : null}
+                        </View>
+                        <View className="items-end shrink-0">
+                          {lineDisc > 0 ? (
+                            <Text className="text-[10px] text-muted-foreground line-through">
+                              {rupiah(itemGross(it))}
+                            </Text>
+                          ) : null}
+                          <Text className="text-xs font-bold text-foreground">{rupiah(sub)}</Text>
+                        </View>
+                      </View>
+
+                      {pphChips}
+                    </View>
+                  );
+                }
+
                 return (
                   <View key={it.id || idx} className={`p-2.5 border-b border-border/40 last:border-b-0 gap-1.5 ${isSelected ? "bg-primary/10" : ""}`}>
                     <View className="flex-row items-center">
@@ -601,7 +749,7 @@ export function QuotationExtras({
                         </View>
                       </Pressable>
                       <Text className="text-xs text-muted-foreground w-8 font-mono">{idx + 1}</Text>
-                      <View className="flex-1 mr-2">
+                      <View className="flex-1 min-w-0 mr-2">
                         <Text
                           className={`text-xs font-semibold ${
                             isOutOfStock ? "text-danger underline decoration-danger" : "text-foreground"
@@ -612,7 +760,7 @@ export function QuotationExtras({
                         {isOutOfStock ? (
                           <View className="flex-row items-center gap-1 mt-0.5">
                             <AlertTriangle size={11} color={colors.danger} />
-                            <Text className="text-[10px] font-bold text-danger">
+                            <Text className="text-[10px] font-bold text-danger flex-1">
                               Stok barang di gudang kosong (Sisa: {stockInfo.availableStock} unit)
                             </Text>
                           </View>
@@ -629,7 +777,7 @@ export function QuotationExtras({
                         ) : null}
                         <Text className="text-xs font-semibold text-foreground">{rupiah(sub)}</Text>
                         {lineDisc > 0 ? (
-                          <Text className="text-[10px] text-danger font-medium">
+                          <Text className="text-[10px] text-danger font-medium text-right">
                             Diskon{Number(it.diskonPct) > 0 ? ` ${it.diskonPct}%` : ""}: -{rupiah(lineDisc)}
                           </Text>
                         ) : null}
@@ -637,7 +785,7 @@ export function QuotationExtras({
                           <Text className="text-[10px] text-muted-foreground">PPh: {rupiah(itemPph)}</Text>
                         ) : null}
                       </View>
-                      <View className="flex-row items-center gap-1">
+                      <View className="flex-row items-center justify-center gap-1 w-16">
                         <Button
                           size="icon"
                           variant="ghost"
@@ -656,25 +804,7 @@ export function QuotationExtras({
                     </View>
 
                     {/* Selector PPh Per-Item */}
-                    <View className="flex-row items-center gap-1 flex-wrap pl-8">
-                      <Text className="text-[10px] text-muted-foreground mr-1">Tarif PPh:</Text>
-                      {PPH_MODE_OPTIONS.map((opt) => {
-                        const active = (it.pphMode || "none") === opt.id;
-                        return (
-                          <Pressable
-                            key={opt.id}
-                            onPress={() => handleUpdateItemPph(idx, opt.id)}
-                            className={`px-1.5 py-0.5 rounded border ${
-                              active ? "bg-primary/10 border-primary" : "bg-muted/40 border-border/60"
-                            }`}
-                          >
-                            <Text className={`text-[9px] ${active ? "text-primary font-bold" : "text-muted-foreground"}`}>
-                              {opt.id === "none" ? "Non-PPh" : opt.label.split(" ")[0]}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
+                    {pphChips}
                   </View>
                 );
               })}
@@ -696,54 +826,54 @@ export function QuotationExtras({
 
             {/* Ringkasan Kalkulasi Akumulasi Pajak & Total */}
             <View className="bg-panel/70 border border-border/80 rounded-xl p-3.5 gap-2 mt-1">
-              <View className="flex-row justify-between items-center">
-                <Text className="text-xs text-muted-foreground">Total Nilai Barang & Jasa (Sebelum Pajak):</Text>
-                <Text className="text-xs font-semibold">{rupiah(totNum)}</Text>
+              <View className="flex-row items-start justify-between gap-3">
+                <Text className="text-xs text-muted-foreground flex-1">Total Nilai Barang & Jasa (Sebelum Pajak):</Text>
+                <Text className="text-xs font-semibold shrink-0 text-right">{rupiah(totNum)}</Text>
               </View>
               {itemDiscTotal > 0 ? (
-                <View className="flex-row justify-between items-center">
-                  <Text className="text-xs text-muted-foreground">Diskon per item:</Text>
-                  <Text className="text-xs font-semibold text-danger">- {rupiah(itemDiscTotal)}</Text>
+                <View className="flex-row items-start justify-between gap-3">
+                  <Text className="text-xs text-muted-foreground flex-1">Diskon per item:</Text>
+                  <Text className="text-xs font-semibold text-danger shrink-0 text-right">- {rupiah(itemDiscTotal)}</Text>
                 </View>
               ) : null}
               {extraDisc > 0 ? (
-                <View className="flex-row justify-between items-center">
-                  <Text className="text-xs text-muted-foreground">{itemDiscTotal > 0 ? "Diskon tambahan:" : "Diskon Penawaran:"}</Text>
-                  <Text className="text-xs font-semibold text-danger">- {rupiah(extraDisc)}</Text>
+                <View className="flex-row items-start justify-between gap-3">
+                  <Text className="text-xs text-muted-foreground flex-1">{itemDiscTotal > 0 ? "Diskon tambahan:" : "Diskon Penawaran:"}</Text>
+                  <Text className="text-xs font-semibold text-danger shrink-0 text-right">- {rupiah(extraDisc)}</Text>
                 </View>
               ) : null}
               {ppnMode !== "none" ? (
-                <View className="flex-row justify-between items-center">
-                  <Text className="text-xs text-muted-foreground">{ppnMode === "include" ? "PPN 11% (Termasuk):" : "PPN 11% (Exclude):"}</Text>
-                  <Text className="text-xs font-semibold text-primary">{rupiah(calcPpn)}</Text>
+                <View className="flex-row items-start justify-between gap-3">
+                  <Text className="text-xs text-muted-foreground flex-1">{ppnMode === "include" ? "PPN 11% (Termasuk):" : "PPN 11% (Exclude):"}</Text>
+                  <Text className="text-xs font-semibold text-primary shrink-0 text-right">{rupiah(calcPpn)}</Text>
                 </View>
               ) : (
-                <View className="flex-row justify-between items-center">
-                  <Text className="text-xs text-muted-foreground">PPN:</Text>
-                  <Text className="text-xs font-semibold text-muted-foreground">Tanpa PPN (Rp 0)</Text>
+                <View className="flex-row items-start justify-between gap-3">
+                  <Text className="text-xs text-muted-foreground flex-1">PPN:</Text>
+                  <Text className="text-xs font-semibold text-muted-foreground shrink-0 text-right">Tanpa PPN (Rp 0)</Text>
                 </View>
               )}
               {totalItemsPph > 0 ? (
-                <View className="flex-row justify-between items-center">
-                  <Text className="text-xs text-muted-foreground font-medium">
+                <View className="flex-row items-start justify-between gap-3">
+                  <Text className="text-xs text-muted-foreground font-medium flex-1">
                     PPh dipotong customer saat bayar:
                   </Text>
-                  <Text className="text-xs font-semibold text-muted-foreground">{rupiah(totalItemsPph)}</Text>
+                  <Text className="text-xs font-semibold text-muted-foreground shrink-0 text-right">{rupiah(totalItemsPph)}</Text>
                 </View>
               ) : (
-                <View className="flex-row justify-between items-center">
-                  <Text className="text-xs text-muted-foreground">PPh dipotong customer:</Text>
-                  <Text className="text-xs text-muted-foreground">Rp 0 (Semua Non-PPh)</Text>
+                <View className="flex-row items-start justify-between gap-3">
+                  <Text className="text-xs text-muted-foreground flex-1">PPh dipotong customer:</Text>
+                  <Text className="text-xs text-muted-foreground shrink-0 text-right">Rp 0 (Semua Non-PPh)</Text>
                 </View>
               )}
-              <View className="border-t border-border/60 pt-2 flex-row justify-between items-center">
-                <Text className="text-xs font-bold text-foreground">Total Penawaran:</Text>
-                <Text className="text-sm font-bold text-primary">{rupiah(calcTotalAfterDisc)}</Text>
+              <View className="border-t border-border/60 pt-2 flex-row items-start justify-between gap-3">
+                <Text className="text-xs font-bold text-foreground flex-1">Total Penawaran:</Text>
+                <Text className="text-sm font-bold text-primary shrink-0 text-right">{rupiah(calcTotalAfterDisc)}</Text>
               </View>
               {totalItemsPph > 0 ? (
-                <View className="flex-row justify-between items-center">
-                  <Text className="text-[11px] text-muted-foreground">Estimasi transfer dari customer (setelah PPh dipotong):</Text>
-                  <Text className="text-[11px] font-semibold text-foreground">{rupiah(quoteFin.netReceived)}</Text>
+                <View className="flex-row items-start justify-between gap-3">
+                  <Text className="text-[11px] text-muted-foreground flex-1">Estimasi transfer dari customer (setelah PPh dipotong):</Text>
+                  <Text className="text-[11px] font-semibold text-foreground shrink-0 text-right">{rupiah(quoteFin.netReceived)}</Text>
                 </View>
               ) : null}
             </View>
@@ -832,13 +962,13 @@ export function QuotationExtras({
             subtitle="Upload dokumen file penawaran manual (.pdf / .xlsx / dokumen) untuk dilampirkan ke penawaran ini."
           >
             {activeManualFileId ? (
-              <View className="mb-3 p-3 bg-panel border border-border/80 rounded-xl flex-row items-center justify-between">
-                <View className="flex-row items-center gap-2.5 flex-1 mr-2">
-                  <View className="p-2 bg-primary/10 rounded-lg">
+              <View className="mb-3 p-3 bg-panel border border-border/80 rounded-xl flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <View className="flex-row items-center gap-2.5 flex-1 min-w-0">
+                  <View className="p-2 bg-primary/10 rounded-lg shrink-0">
                     <FileText size={20} color={colors.primary} />
                   </View>
-                  <View className="flex-1">
-                    <Text className="text-xs font-bold text-foreground" numberOfLines={1}>
+                  <View className="flex-1 min-w-0">
+                    <Text className="text-xs font-bold text-foreground" numberOfLines={2}>
                       {activeManualFileName || `Dokumen-Penawaran-${row.nomor}`}
                     </Text>
                     <Text className="text-[11px] text-muted-foreground mt-0.5">
@@ -846,7 +976,7 @@ export function QuotationExtras({
                     </Text>
                   </View>
                 </View>
-                <View className="flex-row items-center gap-1.5">
+                <View className="flex-row flex-wrap items-center gap-2 shrink-0">
                   <Button
                     variant="outline"
                     size="sm"
@@ -961,9 +1091,9 @@ export function QuotationExtras({
                 key={ver.id || ver.v}
                 className="bg-card border border-border/80 rounded-xl p-3 gap-2"
               >
-                <View className="flex-row items-center justify-between">
-                  <View className="flex-1 mr-2">
-                    <View className="flex-row items-center gap-2">
+                <View className="flex-row flex-wrap items-center justify-between gap-2">
+                  <View className="flex-1 min-w-[140px]">
+                    <View className="flex-row flex-wrap items-center gap-2">
                       <Text className="text-sm font-bold text-foreground">
                         Versi {ver.v}
                       </Text>
@@ -973,7 +1103,7 @@ export function QuotationExtras({
                       {ver.reason ? `${ver.reason} · ` : ""}{ver.date || "-"}
                     </Text>
                   </View>
-                  <View className="flex-row items-center gap-2">
+                  <View className="flex-row items-center gap-2 shrink-0">
                     <Text className="text-sm font-bold text-primary">
                       {rupiah(ver.totalAfterDisc || ver.total)}
                     </Text>
@@ -988,7 +1118,7 @@ export function QuotationExtras({
                   </View>
                 </View>
 
-              <View className="flex-row items-center gap-2 pt-1 border-t border-border/40">
+              <View className="flex-row flex-wrap items-center gap-2 pt-1 border-t border-border/40">
                 {ver.fileId ? (
                   <Button
                     size="sm"
@@ -1002,10 +1132,10 @@ export function QuotationExtras({
                       }
                       toast(`Membuka dokumen v${ver.v}`);
                     }}
-                    className="flex-row items-center gap-1.5 h-8 px-2.5 bg-primary/10 border-primary"
+                    className="flex-row items-center gap-1.5 h-8 px-2.5 max-w-full bg-primary/10 border-primary"
                   >
                     <FileDown size={13} color={colors.primary} />
-                    <Text className="text-xs font-semibold text-primary" numberOfLines={1}>
+                    <Text className="text-xs font-semibold text-primary shrink" numberOfLines={1}>
                       Buka Dokumen Revisi {ver.file ? `(${ver.file})` : `(v${ver.v})`}
                     </Text>
                   </Button>
