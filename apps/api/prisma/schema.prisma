@@ -375,7 +375,7 @@ model User {
   phone        String?
   position     String?
   department   String?
-  role         Role
+  role         String       @default("SALES") @db.VarChar(64)
   status       ActiveStatus @default(AKTIF)
   warehouseId  Int?
   warehouse    Warehouse?   @relation(fields: [warehouseId], references: [id])
@@ -597,7 +597,7 @@ model Notification {
   id         Int       @id @default(autoincrement())
   userId     Int?
   user       User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  targetRole Role?
+  targetRole String?   @db.VarChar(64)
   kind       NotifKind @default(LAINNYA)
   text       String
   href       String
@@ -665,7 +665,7 @@ model ApprovalStep {
   id           Int            @id @default(autoincrement())
   approvalId   Int
   approval     Approval       @relation(fields: [approvalId], references: [id], onDelete: Cascade)
-  approverRole Role
+  approverRole String         @db.VarChar(64)
   status       ApprovalStatus @default(MENUNGGU)
   decidedById  Int?
   decidedBy    User?          @relation("ApprovalStepDecider", fields: [decidedById], references: [id], onDelete: SetNull)
