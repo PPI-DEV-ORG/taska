@@ -15,12 +15,9 @@ export function Stepper({
 }) {
   return (
     <View className="bg-card border-border rounded-2xl border px-3 py-3.5 gap-3">
-      <View className="flex-row items-center justify-between px-1">
-        <Text className="text-xs font-semibold text-muted-foreground">
-          Langkah {current + 1} dari {steps.length}
-        </Text>
-        <Text className="text-xs font-bold text-primary">{steps[current]}</Text>
-      </View>
+      <Text className="text-xs font-semibold text-muted-foreground px-1">
+        Langkah {current + 1} dari {steps.length}
+      </Text>
 
       <View className="flex-row items-start w-full">
         {steps.map((label, idx) => {
