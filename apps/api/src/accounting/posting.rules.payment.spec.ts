@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { PostingRules, withheldTax } from "./posting.rules.js";
+import { PostingRules, advancePpnPortion, withheldTax } from "./posting.rules.js";
 import type { JournalLineSpec } from "./accounting.types.js";
 
 const map: Record<string, string> = {
@@ -87,6 +87,84 @@ describe("Pelepasan uang muka (DP) saat pelunasan", () => {
     expect(net(all, "4000.01")).toBe(-10_000_000);
     expect(net(all, "2100")).toBe(-1_100_000);
     expect(net(all, "110302")).toBe(11_100_000);
+  });
+});
+
+describe("Uang muka di proforma -> invoice resmi saat pelunasan", () => {
+  it("proforma tanpa PPN, invoice resmi ber-PPN: PPN penuh diakui di invoice, uang muka lunas, piutang = sisa", () => {
+    const adv = PostingRules.buildProformaAdvanceLines({ number: "PI/1", customerId: 1, cash: 50_000 }, map);
+    expect(sum(adv, "debit")).toBe(sum(adv, "credit"));
+    expect(net(adv, "1000.02")).toBe(50_000);
+    expect(net(adv, "210202")).toBe(-50_000);
+    expect(net(adv, "2100")).toBe(0);
+
+    const inv = PostingRules.buildInvoiceOutLines(
+      {
+        id: 2, number: "INV/1", type: "PELUNASAN", customerId: 1,
+        dpp: 100_000, ppn: 11_000, total: 111_000, dpApplied: 50_000, dpPpnApplied: 0,
+        items: [{ type: "SERVICE", amount: 100_000 }],
+      },
+      map,
+    );
+    expect(sum(inv, "debit")).toBe(sum(inv, "credit"));
+    expect(net(inv, "110302")).toBe(61_000);
+
+    const all = [...adv, ...inv];
+    expect(net(all, "210202")).toBe(0);
+    expect(net(all, "4000.02")).toBe(-100_000);
+    expect(net(all, "2100")).toBe(-11_000);
+  });
+
+  it("proforma ber-PPN: PPN diakui saat uang muka diterima dan tidak dobel di invoice resmi", () => {
+    const pf = { ppn: 11_000, total: 111_000 };
+    const ppnPortion = advancePpnPortion(55_500, pf);
+    expect(ppnPortion).toBe(5_500);
+
+    const adv = PostingRules.buildProformaAdvanceLines({ number: "PI/2", customerId: 1, cash: 55_500, ppn: ppnPortion }, map);
+    expect(sum(adv, "debit")).toBe(sum(adv, "credit"));
+    expect(net(adv, "210202")).toBe(-50_000);
+    expect(net(adv, "2100")).toBe(-5_500);
+
+    const inv = PostingRules.buildInvoiceOutLines(
+      {
+        id: 3, number: "INV/2", type: "PELUNASAN", customerId: 1,
+        dpp: 100_000, ppn: 11_000, total: 111_000, dpApplied: 55_500, dpPpnApplied: ppnPortion,
+        items: [{ type: "SERVICE", amount: 100_000 }],
+      },
+      map,
+    );
+    expect(sum(inv, "debit")).toBe(sum(inv, "credit"));
+    expect(net(inv, "110302")).toBe(55_500);
+
+    const all = [...adv, ...inv];
+    expect(net(all, "210202")).toBe(0);
+    expect(net(all, "2100")).toBe(-11_000);
+    expect(net(all, "4000.02")).toBe(-100_000);
+  });
+
+  it("uang muka dengan PPh 23 dipotong customer tetap seimbang dan uang muka tercatat bruto", () => {
+    const adv = PostingRules.buildProformaAdvanceLines({ number: "PI/3", customerId: 1, cash: 49_000, pph23: 1_000 }, map);
+    expect(sum(adv, "debit")).toBe(sum(adv, "credit"));
+    expect(net(adv, "1000.02")).toBe(49_000);
+    expect(net(adv, "1105.01")).toBe(1_000);
+    expect(net(adv, "210202")).toBe(-50_000);
+  });
+
+  it("uang muka penuh: piutang invoice resmi nol", () => {
+    const inv = PostingRules.buildInvoiceOutLines(
+      {
+        id: 4, number: "INV/3", type: "PELUNASAN", customerId: 1,
+        dpp: 100_000, ppn: 0, total: 100_000, dpApplied: 100_000,
+        items: [{ type: "SERVICE", amount: 100_000 }],
+      },
+      map,
+    );
+    expect(sum(inv, "debit")).toBe(sum(inv, "credit"));
+    expect(net(inv, "110302")).toBe(0);
+  });
+
+  it("advancePpnPortion: nol bila proforma tanpa PPN", () => {
+    expect(advancePpnPortion(50_000, { ppn: 0, total: 100_000 })).toBe(0);
   });
 });
 

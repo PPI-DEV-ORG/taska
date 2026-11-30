@@ -358,12 +358,14 @@ export class ClientPoService {
   }
 
   async create(dto: ClientPoDto, user: RequestUser) {
-    const isPoMode =
-      dto.docMode === "PO" ||
-      (/^PO[\-\/]/i.test(dto.number || dto.poClientNumber || "") && !dto.soNumber);
-    const isSoMode =
-      dto.docMode === "SO" ||
-      (/^SO[\-\/]/i.test(dto.number || dto.soNumber || "") && !dto.poClientNumber);
+    // docMode eksplisit menang; tebakan dari pola nomor hanya untuk klien lama yang tidak mengirim docMode.
+    // Tanpa ini, SO dengan nomor PO customer "PO-..." salah dianggap mode PO dan nomor PO jadi nomor SO.
+    const isPoMode = dto.docMode
+      ? dto.docMode === "PO"
+      : /^PO[\-\/]/i.test(dto.number || dto.poClientNumber || "") && !dto.soNumber;
+    const isSoMode = dto.docMode
+      ? dto.docMode === "SO"
+      : /^SO[\-\/]/i.test(dto.number || dto.soNumber || "") && !dto.poClientNumber;
 
     const date = dto.date ? new Date(dto.date) : new Date();
     const manualNumber = (

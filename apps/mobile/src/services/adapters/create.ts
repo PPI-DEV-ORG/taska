@@ -307,17 +307,12 @@ export function buildCreateBody(
         undefined;
       return {
         number: numVal,
+        // Nomor pendamping tetap dikirim apa pun mode-nya: SO kita bisa punya nomor PO customer, dan sebaliknya.
         soNumber:
-          mode !== "PO"
-            ? row.nomorSo && row.nomorSo !== "-"
-              ? row.nomorSo
-              : undefined
-            : undefined,
+          row.nomorSo && row.nomorSo !== "-" ? row.nomorSo : undefined,
         poClientNumber:
-          mode !== "SO"
-            ? row.nomorPoClient && row.nomorPoClient !== "-"
-              ? row.nomorPoClient
-              : undefined
+          row.nomorPoClient && row.nomorPoClient !== "-"
+            ? row.nomorPoClient
             : undefined,
         docMode: mode,
         customerId:
