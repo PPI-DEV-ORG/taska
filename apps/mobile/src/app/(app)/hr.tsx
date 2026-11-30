@@ -579,7 +579,14 @@ export default function HrScreen() {
   }, [selectedUserFilter, userOptions]);
 
   return (
-    <ScrollView className="flex-1 bg-background" contentContainerStyle={{ padding: 16, paddingBottom: 64 }}>
+    <ScrollView
+      className="flex-1 bg-background"
+      contentContainerStyle={{
+        paddingHorizontal: isMobile ? 4 : 16,
+        paddingTop: isMobile ? 8 : 16,
+        paddingBottom: 88,
+      }}
+    >
       <View className="gap-5 w-full">
         {/* Header Selaras PageHeader AKUNTRA */}
         <PageHeader
