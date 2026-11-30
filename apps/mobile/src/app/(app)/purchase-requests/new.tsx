@@ -482,7 +482,7 @@ export default function NewPurchaseRequestScreen() {
     <View className="w-full gap-5">
       <PageHeader back title="Minta Barang" subtitle="Isi 3 langkah singkat — tim terkait akan memprosesnya" />
 
-      <Stepper steps={STEPS} current={step} />
+      <Stepper steps={STEPS} current={step} onStepPress={(idx) => idx < step && setStep(idx)} />
 
       {/* ───────── Langkah 1: Untuk apa? ───────── */}
       {step === 0 && (
