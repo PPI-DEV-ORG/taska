@@ -27,6 +27,8 @@ import { connectSocket, type WsDataChange, type WsNotification } from "@/service
 import {
   JENIS_LABEL,
   ensureNotifPermission,
+  registerExpoPushToken,
+  unregisterExpoPushToken,
   initWebNotificationRuntime,
   playNotificationSound,
   showSystemNotification,
@@ -139,6 +141,15 @@ const STORAGE_CACHE_APPROVALS_KEY = "akuntra.offline.approvals.v1";
 const STORAGE_CACHE_COMPANY_KEY = "akuntra.offline.company.v1";
 const STORAGE_CACHE_DOC_FORMATS_KEY = "akuntra.offline.docFormats.v1";
 const STORAGE_CACHE_ROLES_KEY = "akuntra.offline.roles.v1";
+
+let cacheDbTimer: ReturnType<typeof setTimeout> | null = null;
+function scheduleCacheDbWrite(next: DB) {
+  if (cacheDbTimer) clearTimeout(cacheDbTimer);
+  cacheDbTimer = setTimeout(() => {
+    cacheDbTimer = null;
+    writeStorageJson(STORAGE_CACHE_DB_KEY, next);
+  }, 1500);
+}
 
 const STORAGE_KEY_MAP: Record<string, string> = {
   [STORAGE_QUEUE_KEY]: "taska.offline.queue.v1",
@@ -662,7 +673,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const next = { ...prev };
       for (const [m, rows] of pairs) (next as any)[m] = rows;
       if (stockRes?.items) next.stockSummary = stockRes.items;
-      writeStorageJson(STORAGE_CACHE_DB_KEY, next);
+      scheduleCacheDbWrite(next);
       withOfflineResult = overlayPendingAdds(next, offlineQueueRef.current);
       return withOfflineResult;
     });
@@ -696,13 +707,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       settingsLoadedRef.current = false;
       await loadAll(getModulesForPath(), u);
       // minta izin notifikasi saat masih dalam gestur tap login (iOS perlu gesture)
-      void ensureNotifPermission();
+      void ensureNotifPermission().then(() => registerExpoPushToken());
     },
     [loadAll],
   );
 
   const logout = React.useCallback(() => {
-    void clearTokens();
+    void unregisterExpoPushToken().finally(() => {
+      void clearTokens();
+    });
     writeStorageJson(STORAGE_CACHE_USER_KEY, null);
     writeStorageJson(STORAGE_CACHE_APPROVALS_KEY, []);
     seenNotifIdsRef.current.clear();
@@ -820,7 +833,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         writeStorageJson(STORAGE_CACHE_USER_KEY, u);
         setOffline(false);
         await loadAll(getModulesForPath(), u);
-        void ensureNotifPermission();
+        void ensureNotifPermission().then(() => registerExpoPushToken());
       } catch (err: any) {
         if (isNetworkError(err)) {
           // Server sedang mati/down, pertahankan sesi lokal & aktifkan mode offline
@@ -1020,7 +1033,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const taskRows = await fetchTasks(projects);
       setData((d) => {
         const next = overlayPendingAdds({ ...d, projects, tasks: taskRows }, offlineQueueRef.current);
-        writeStorageJson(STORAGE_CACHE_DB_KEY, next);
+        scheduleCacheDbWrite(next);
         return next;
       });
       return taskRows;
@@ -1046,7 +1059,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         [module]: rows,
         ...(extraStock ? { stockSummary: extraStock } : {}),
       }, offlineQueueRef.current);
-      writeStorageJson(STORAGE_CACHE_DB_KEY, next);
+      scheduleCacheDbWrite(next);
       return next;
     });
     return rows;

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { View, Pressable } from "react-native";
+import { View, Pressable, Platform } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import {
   Check,
@@ -247,11 +247,19 @@ export default function ProjectDetailScreen() {
       `Total Biaya & Beban,${totalCost},""`,
       `Laba Bersih Proyek,${netProfit},"Margin ${marginPct}%"`,
     ].join("\n");
+    const filename = `pnl-${(project?.nama || project?.name || "proyek").toLowerCase().replace(/[^a-z0-9]/g, "-")}-${new Date().toISOString().slice(0, 10)}.csv`;
+    if (Platform.OS !== "web" || typeof document === "undefined" || typeof URL === "undefined") {
+      void import("@/lib/native-download")
+        .then(({ saveAndShareTextFile }) => saveAndShareTextFile("\uFEFF" + header + summary, filename, "text/csv"))
+        .then(() => toast("Laporan Untung-Rugi (P&L) proyek siap disimpan/dibagikan"))
+        .catch((e: any) => toast(e?.message || "Gagal mengekspor P&L proyek", "danger"));
+      return;
+    }
     const blob = new Blob(["\uFEFF" + header + summary], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `pnl-${(project?.nama || project?.name || "proyek").toLowerCase().replace(/[^a-z0-9]/g, "-")}-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = filename;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -614,8 +622,8 @@ export default function ProjectDetailScreen() {
                     t.parent ? "ml-6 pl-3 border-l-2 border-primary/40" : ""
                   }`}
                 >
-                  <View className="flex-row items-center justify-between">
-                    <Pressable className="flex-1 pr-3" onPress={() => setDetailTask(t)}>
+                  <View className="flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                    <Pressable className="w-full sm:flex-1 sm:min-w-0 sm:pr-3" onPress={() => setDetailTask(t)}>
                       <Text className={cn("text-sm font-semibold", t.status === "DONE" && "line-through text-muted-foreground")}>{t.nama || t.name}</Text>
                       {t.deskripsi ? (
                         <Text className="text-muted-foreground text-xs mt-0.5" numberOfLines={2}>
@@ -627,20 +635,22 @@ export default function ProjectDetailScreen() {
                         {t.perluBarang ? " · perlu barang" : ""}
                       </Text>
                     </Pressable>
-                    <View className="flex-row items-center gap-2">
+                    <View className="flex-row flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0">
                       <StatusBadge status={t.status} />
-                      <Button variant={t.status === "DONE" ? "ghost" : "outline"} size="sm" onPress={() => toggleTask(t)}>
-                        {t.status === "DONE" ? null : <Check size={13} color={colors.success} />}
-                        <Text className="text-xs">{t.status === "DONE" ? "Buka lagi" : "Selesai"}</Text>
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-8"
-                        onPress={() => void deleteRow("tasks", t.id)}
-                      >
-                        <Trash2 size={14} color={colors.danger} />
-                      </Button>
+                      <View className="flex-row items-center gap-1.5">
+                        <Button variant={t.status === "DONE" ? "ghost" : "outline"} size="sm" onPress={() => toggleTask(t)}>
+                          {t.status === "DONE" ? null : <Check size={13} color={colors.success} />}
+                          <Text className="text-xs">{t.status === "DONE" ? "Buka lagi" : "Selesai"}</Text>
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-8"
+                          onPress={() => void deleteRow("tasks", t.id)}
+                        >
+                          <Trash2 size={14} color={colors.danger} />
+                        </Button>
+                      </View>
                     </View>
                   </View>
                 </View>

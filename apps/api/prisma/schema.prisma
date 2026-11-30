@@ -455,6 +455,7 @@ model User {
   maintApprovals         MaintApproval[]         @relation("MaintApprovalUser")
   maintNotifications     MaintNotification[]     @relation("MaintNotificationRecipient")
   aiChatSessions         AiChatSession[]
+  pushTokens             UserPushToken[]
 
   @@index([role, status])
   @@index([warehouseId])
@@ -558,6 +559,7 @@ model File {
   @@index([status])
   @@index([categoryId])
   @@index([createdAt])
+  @@index([deletedAt])
   @@unique([uploadedById, idempotencyKey])
 }
 
@@ -605,6 +607,20 @@ model Notification {
   @@index([userId, read])
   @@index([targetRole, read])
   @@index([createdAt])
+}
+
+model UserPushToken {
+  id         Int      @id @default(autoincrement())
+  userId     Int
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token      String   @unique @db.VarChar(255)
+  platform   String   @default("android") @db.VarChar(32)
+  deviceName String?  @db.VarChar(120)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([userId])
+  @@map("user_push_tokens")
 }
 
 model DocumentNumber {
@@ -994,6 +1010,7 @@ model Quotation {
   @@index([status])
   @@index([leadId])
   @@index([ownerId])
+  @@index([customerId])
 }
 
 model QuotationVersion {
@@ -1152,9 +1169,12 @@ model InvoiceOut {
 
   @@index([status])
   @@index([dueDate])
+  @@index([date])
+  @@index([createdAt])
   @@index([customerId])
   @@index([projectId])
   @@index([quotationId])
+  @@index([clientPoId])
   @@index([isProforma])
 }
 
@@ -1199,7 +1219,9 @@ model InvoiceIn {
   @@unique([supplierId, number])
   @@index([status])
   @@index([dueDate])
+  @@index([date])
   @@index([supplierId])
+  @@index([supplierPoId])
 }
 
 model Payment {
@@ -1424,6 +1446,7 @@ model Project {
   @@index([picId])
   @@index([customerId])
   @@index([leadId])
+  @@index([quotationId])
 }
 
 model ProjectMember {
@@ -1604,6 +1627,9 @@ model SupplierPO {
   @@index([status])
   @@index([shipmentStatus])
   @@index([supplierId])
+  @@index([projectId])
+  @@index([requestId])
+  @@index([date])
 }
 
 model SupplierPOItem {
@@ -1655,6 +1681,8 @@ model Receiving {
   @@index([supplierPoId])
   @@index([requestId])
   @@index([warehouseId])
+  @@index([projectId])
+  @@index([date])
 }
 
 model ReceivingItem {
@@ -1741,6 +1769,8 @@ model StockMovement {
   @@index([fromWarehouseId])
   @@index([toWarehouseId])
   @@index([deliveryNoteId])
+  @@index([projectId])
+  @@index([receivingId])
 }
 
 model SerialUnit {
@@ -1932,6 +1962,7 @@ model DeliveryNote {
   @@index([clientPoId])
   @@index([invoiceId])
   @@index([recipientUserId])
+  @@index([warehouseId])
 }
 
 model DeliveryNoteLocation {
@@ -2473,6 +2504,7 @@ model JournalEntry {
   @@unique([sourceType, sourceId, event, version])
   @@index([date])
   @@index([source])
+  @@index([status])
   @@index([projectId])
   @@index([periodId])
 }
@@ -4417,12 +4449,15 @@ model DrivePermission {
 // ─────────────────────────────── AI Assistant (LLM Agent) ───────────────────────────────
 
 model AiChatSession {
-  id        Int               @id @default(autoincrement())
-  userId    Int
-  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  title     String            @db.VarChar(191)
-  createdAt DateTime          @default(now())
-  updatedAt DateTime          @default(now()) @updatedAt
+  id                     Int               @id @default(autoincrement())
+  userId                 Int
+  user                   User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title                  String            @db.VarChar(191)
+  summary                String?           @db.LongText
+  compactedUpToMessageId Int?
+  compactedAt            DateTime?
+  createdAt              DateTime          @default(now())
+  updatedAt              DateTime          @default(now()) @updatedAt
 
   messages       AiChatMessage[]
   pendingActions AiPendingAction[]
@@ -4432,15 +4467,20 @@ model AiChatSession {
 }
 
 model AiChatMessage {
-  id            Int           @id @default(autoincrement())
-  sessionId     Int
-  session       AiChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  role          String        @db.VarChar(24) // user | assistant
-  content       String        @db.LongText
-  toolsUsedJson String?       @db.LongText
-  createdAt     DateTime      @default(now())
+  id               Int           @id @default(autoincrement())
+  sessionId        Int
+  session          AiChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role             String        @db.VarChar(24) // user | assistant
+  content          String        @db.LongText
+  toolsUsedJson    String?       @db.LongText
+  promptTokens     Int?
+  completionTokens Int?
+  totalTokens      Int?
+  modelUsed        String?       @db.VarChar(120)
+  createdAt        DateTime      @default(now())
 
   @@index([sessionId, createdAt])
+  @@index([createdAt])
   @@map("ai_chat_messages")
 }
 

@@ -29,7 +29,7 @@ import {
 import { SearchableSelect } from "@/components/akuntra/dialogs";
 import { FileUploader, type FileUploaderHandle } from "@/components/akuntra/file-uploader";
 import { colors } from "@/tokens";
-import { api, apiBase } from "@/services/api";
+import { api, apiBase, appendAccessToken } from "@/services/api";
 import { hasUserPermission } from "@/constants/modules";
 import { useApp } from "@/store/app-store";
 import { rupiah, tanggal } from "@/lib/format";
@@ -164,11 +164,11 @@ function DetailContent({
   }, [subscriptionId, toast]);
 
   React.useEffect(() => {
-    const timer = window.setTimeout(() => {
+    const timer = setTimeout(() => {
       void load();
     }, 0);
 
-    return () => window.clearTimeout(timer);
+    return () => clearTimeout(timer);
   }, [load]);
 
   async function runAction(key: string, fn: () => Promise<any>, successMessage: string) {
@@ -805,7 +805,8 @@ function DetailContent({
                     <TouchableOpacity
                       key={`${row.id}-title`}
                       onPress={() => {
-                        const url = row.fileUrl.startsWith("http") ? row.fileUrl : `${apiBase()}${row.fileUrl}`;
+                        const raw = row.fileUrl.startsWith("http") ? row.fileUrl : `${apiBase()}${row.fileUrl}`;
+                        const url = raw.includes("/files/") ? appendAccessToken(raw) : raw;
                         Linking.openURL(url).catch(() => null);
                       }}
                       className="flex-row items-center gap-1.5"
@@ -820,7 +821,8 @@ function DetailContent({
                     <View key={`${row.id}-actions`} className="flex-row items-center gap-1">
                       <TouchableOpacity
                         onPress={() => {
-                          const url = row.fileUrl.startsWith("http") ? row.fileUrl : `${apiBase()}${row.fileUrl}`;
+                          const raw = row.fileUrl.startsWith("http") ? row.fileUrl : `${apiBase()}${row.fileUrl}`;
+                          const url = raw.includes("/files/") ? appendAccessToken(raw) : raw;
                           Linking.openURL(url).catch(() => null);
                         }}
                         className="rounded-md p-1.5"
