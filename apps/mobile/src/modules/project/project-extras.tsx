@@ -16,7 +16,7 @@ import { useApp } from "@/store/app-store";
 import { api, apiBase, downloadDocumentationPdf, authFileUrl } from "@/services/api";
 import { FileUploader, type FileUploaderHandle } from "@/components/akuntra/file-uploader";
 import { colors } from "@/tokens";
-import { rupiah, formatThousands, tanggal } from "@/lib/format";
+import { rupiah, formatDecimalId, parseDecimalId, tanggal } from "@/lib/format";
 import { hasUserPermission, type Row } from "@/constants/modules";
 import { DocumentationPhotosPanel } from "@/modules/shared/documentation-photos-panel";
 import { Line } from "@/modules/shared/line";
@@ -453,8 +453,8 @@ export function ProjectExtras({ row, section }: { row: Row; section?: "boq" | "d
       return;
     }
     const q = Math.max(1, Math.round(Number(customBoqQty) || 1));
-    const costPriceNum = Number(customBoqCostPrice.replace(/\D/g, "")) || 0;
-    const priceNum = Number(customBoqPrice.replace(/\D/g, "")) || costPriceNum;
+    const costPriceNum = parseDecimalId(customBoqCostPrice) || 0;
+    const priceNum = parseDecimalId(customBoqPrice) || costPriceNum;
     try {
       await api("POST", `/projects/${row.id}/requirements`, {
         name: customBoqName.trim(),
@@ -527,8 +527,8 @@ export function ProjectExtras({ row, section }: { row: Row; section?: "boq" | "d
     setEditReqName(m.produk || "");
     setEditReqQty(String(m.neededQty || 1));
     setEditReqUnit(m.unit || "unit");
-    setEditReqCostPrice(m.costPrice ? formatThousands(m.costPrice) : "");
-    setEditReqPrice(m.unitPrice ? formatThousands(m.unitPrice) : "");
+    setEditReqCostPrice(Number(m.costPrice) > 0 ? formatDecimalId(Number(m.costPrice)) : "");
+    setEditReqPrice(Number(m.unitPrice) > 0 ? formatDecimalId(Number(m.unitPrice)) : "");
     setEditReqPphMode(m.pphMode || "none");
     setEditReqOpen(true);
   }
@@ -536,8 +536,8 @@ export function ProjectExtras({ row, section }: { row: Row; section?: "boq" | "d
   async function handleSaveEditRequirement() {
     if (!editingReq) return;
     const q = Math.max(1, Math.round(Number(editReqQty) || 1));
-    const costPriceNum = Number(String(editReqCostPrice).replace(/\D/g, "")) || 0;
-    const priceNum = Number(String(editReqPrice).replace(/\D/g, "")) || costPriceNum;
+    const costPriceNum = parseDecimalId(editReqCostPrice) || 0;
+    const priceNum = parseDecimalId(editReqPrice) || costPriceNum;
     try {
       await api("PUT", `/projects/${row.id}/requirements/${editingReq.id}`, {
         name: editReqName.trim() || undefined,
@@ -581,7 +581,7 @@ export function ProjectExtras({ row, section }: { row: Row; section?: "boq" | "d
     if (realIdx === -1) return;
 
     const q = Math.max(1, Math.round(Number(editServiceQty) || 1));
-    const priceNum = Number(String(editServicePrice).replace(/\D/g, "")) || 0;
+    const priceNum = parseDecimalId(editServicePrice) || 0;
 
     qItems[realIdx] = {
       ...qItems[realIdx],
@@ -1401,8 +1401,8 @@ export function ProjectExtras({ row, section }: { row: Row; section?: "boq" | "d
               <View className="gap-1">
                 <Text className="text-xs text-muted-foreground font-medium">Harga Modal / Beli (Rp)</Text>
                 <Input
-                  value={customBoqCostPrice ? formatThousands(customBoqCostPrice) : ""}
-                  onChangeText={(v) => setCustomBoqCostPrice(formatThousands(v))}
+                  value={customBoqCostPrice}
+                  onChangeText={(v) => setCustomBoqCostPrice(formatDecimalId(v))}
                   keyboardType="numeric"
                   placeholder="Contoh: 15.000"
                 />
@@ -1410,8 +1410,8 @@ export function ProjectExtras({ row, section }: { row: Row; section?: "boq" | "d
               <View className="gap-1">
                 <Text className="text-xs text-muted-foreground font-medium">Harga Jual ke Klien (Rp)</Text>
                 <Input
-                  value={customBoqPrice ? formatThousands(customBoqPrice) : ""}
-                  onChangeText={(v) => setCustomBoqPrice(formatThousands(v))}
+                  value={customBoqPrice}
+                  onChangeText={(v) => setCustomBoqPrice(formatDecimalId(v))}
                   keyboardType="numeric"
                   placeholder="Contoh: 25.000"
                 />
@@ -1491,8 +1491,8 @@ export function ProjectExtras({ row, section }: { row: Row; section?: "boq" | "d
               <View className="gap-1">
                 <Text className="text-xs text-muted-foreground font-medium">Harga Modal / Beli (Rp)</Text>
                 <Input
-                  value={editReqCostPrice ? formatThousands(editReqCostPrice) : ""}
-                  onChangeText={(v) => setEditReqCostPrice(formatThousands(v))}
+                  value={editReqCostPrice}
+                  onChangeText={(v) => setEditReqCostPrice(formatDecimalId(v))}
                   keyboardType="numeric"
                   placeholder="0"
                 />
@@ -1500,8 +1500,8 @@ export function ProjectExtras({ row, section }: { row: Row; section?: "boq" | "d
               <View className="gap-1">
                 <Text className="text-xs text-muted-foreground font-medium">Harga Jual ke Klien (Rp)</Text>
                 <Input
-                  value={editReqPrice ? formatThousands(editReqPrice) : ""}
-                  onChangeText={(v) => setEditReqPrice(formatThousands(v))}
+                  value={editReqPrice}
+                  onChangeText={(v) => setEditReqPrice(formatDecimalId(v))}
                   keyboardType="numeric"
                   placeholder="0"
                 />
@@ -1581,8 +1581,8 @@ export function ProjectExtras({ row, section }: { row: Row; section?: "boq" | "d
               <View className="flex-1 gap-1">
                 <Text className="text-xs text-muted-foreground font-medium">Harga / Biaya Jasa (Rp)</Text>
                 <Input
-                  value={editServicePrice ? formatThousands(editServicePrice) : ""}
-                  onChangeText={(v) => setEditServicePrice(formatThousands(v))}
+                  value={editServicePrice}
+                  onChangeText={(v) => setEditServicePrice(formatDecimalId(v))}
                   keyboardType="numeric"
                   placeholder="0"
                 />

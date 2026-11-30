@@ -152,7 +152,7 @@ export function buildCreateBody(
         name: row.name ?? row.nama,
         email: row.email,
         password: row.password || "akuntra123",
-        role: roleFromUi(row.role ?? row.roleLabel),
+        role: roleFromUi(row.roleLabel ?? row.role),
         phone: row.phone || row.telepon || undefined,
         position: row.position || row.jabatan || undefined,
         department: row.department || row.divisi || undefined,

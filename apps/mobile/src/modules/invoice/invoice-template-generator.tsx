@@ -11,7 +11,7 @@ import { StatusBadge } from "@/components/akuntra/status-badge";
 import { SearchableSelect } from "@/components/akuntra/dialogs";
 import { SerialItemPickerModal } from "@/components/akuntra/serial-item-picker";
 import { colors } from "@/tokens";
-import { rupiah, formatThousands } from "@/lib/format";
+import { rupiah, formatThousands, formatDecimalId, parseDecimalId } from "@/lib/format";
 import { type Row } from "@/constants/modules";
 import { type QuotationItem } from "@/modules/quotation/types";
 import { QuotationPreviewModal } from "@/modules/quotation/quotation-preview-modal";
@@ -94,6 +94,7 @@ export function InvoiceTemplateGenerator({
   );
   const [signerName, setSignerName] = React.useState<string>(row.signerName || companyProfile.signatoryName || "Finance");
   const [signerTitle, setSignerTitle] = React.useState<string>(row.signerTitle || companyProfile.signatoryTitle || "Finance & Accounting");
+  const [priceDrafts, setPriceDrafts] = React.useState<Record<string, string>>({});
 
   const DEFAULT_INVOICE_NOTES = React.useMemo(() => {
     if (companyProfile.bankName || companyProfile.bankAccount) {
@@ -139,7 +140,7 @@ export function InvoiceTemplateGenerator({
       setNewItemName(found.nama || clean);
       setNewItemSatuan(found.satuan || "Unit");
       const rawPrice = found.hargaBeli ?? found.purchasePrice ?? found.price ?? found.harga ?? 0;
-      setNewItemHarga(rawPrice > 0 ? formatThousands(rawPrice) : "");
+      setNewItemHarga(Number(rawPrice) > 0 ? formatDecimalId(Number(rawPrice)) : "");
       if (found.type === "JASA") {
         setNewItemPphMode("pph23");
       }
@@ -209,7 +210,7 @@ export function InvoiceTemplateGenerator({
       }
     }
     const q = Number(newItemQty) || 1;
-    const h = Number(newItemHarga.replace(/\D/g, "")) || 0;
+    const h = parseDecimalId(newItemHarga);
     const pphMode = newItemPphMode;
     const updated: QuotationItem[] = [
       ...items,
@@ -534,11 +535,13 @@ export function InvoiceTemplateGenerator({
                     </View>
                     <View className="flex-1">
                       <Input
-                        value={it.harga ? formatThousands(it.harga) : ""}
-                        keyboardType="numeric"
-                        onChangeText={(val) =>
-                          updateItemField(it.id, { harga: Number(val.replace(/\D/g, "")) || 0 })
-                        }
+                        value={priceDrafts[it.id] !== undefined ? priceDrafts[it.id] : (it.harga ? formatDecimalId(it.harga) : "")}
+                        keyboardType="decimal-pad"
+                        onChangeText={(val) => {
+                          const formatted = formatDecimalId(val);
+                          setPriceDrafts((prev) => ({ ...prev, [it.id]: formatted }));
+                          updateItemField(it.id, { harga: parseDecimalId(formatted) });
+                        }}
                         placeholder="Harga Satuan"
                       />
                     </View>
@@ -610,7 +613,7 @@ export function InvoiceTemplateGenerator({
                     <Input
                       value={newItemHarga}
                       keyboardType="numeric"
-                      onChangeText={(v) => setNewItemHarga(formatThousands(v))}
+                      onChangeText={(v) => setNewItemHarga(formatDecimalId(v))}
                       placeholder="Harga Satuan"
                     />
                   </View>
