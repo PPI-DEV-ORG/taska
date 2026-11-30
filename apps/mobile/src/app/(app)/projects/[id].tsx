@@ -622,8 +622,8 @@ export default function ProjectDetailScreen() {
                     t.parent ? "ml-6 pl-3 border-l-2 border-primary/40" : ""
                   }`}
                 >
-                  <View className="flex-row items-center justify-between">
-                    <Pressable className="flex-1 pr-3" onPress={() => setDetailTask(t)}>
+                  <View className="flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                    <Pressable className="w-full sm:flex-1 sm:min-w-0 sm:pr-3" onPress={() => setDetailTask(t)}>
                       <Text className={cn("text-sm font-semibold", t.status === "DONE" && "line-through text-muted-foreground")}>{t.nama || t.name}</Text>
                       {t.deskripsi ? (
                         <Text className="text-muted-foreground text-xs mt-0.5" numberOfLines={2}>
@@ -635,20 +635,22 @@ export default function ProjectDetailScreen() {
                         {t.perluBarang ? " · perlu barang" : ""}
                       </Text>
                     </Pressable>
-                    <View className="flex-row items-center gap-2">
+                    <View className="flex-row flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0">
                       <StatusBadge status={t.status} />
-                      <Button variant={t.status === "DONE" ? "ghost" : "outline"} size="sm" onPress={() => toggleTask(t)}>
-                        {t.status === "DONE" ? null : <Check size={13} color={colors.success} />}
-                        <Text className="text-xs">{t.status === "DONE" ? "Buka lagi" : "Selesai"}</Text>
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="size-8"
-                        onPress={() => void deleteRow("tasks", t.id)}
-                      >
-                        <Trash2 size={14} color={colors.danger} />
-                      </Button>
+                      <View className="flex-row items-center gap-1.5">
+                        <Button variant={t.status === "DONE" ? "ghost" : "outline"} size="sm" onPress={() => toggleTask(t)}>
+                          {t.status === "DONE" ? null : <Check size={13} color={colors.success} />}
+                          <Text className="text-xs">{t.status === "DONE" ? "Buka lagi" : "Selesai"}</Text>
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="size-8"
+                          onPress={() => void deleteRow("tasks", t.id)}
+                        >
+                          <Trash2 size={14} color={colors.danger} />
+                        </Button>
+                      </View>
                     </View>
                   </View>
                 </View>
