@@ -43,54 +43,61 @@ export function SalesChainPanel({ moduleKey, row }: { moduleKey: string; row: Ro
         subtitle="Rantai dokumen dari Penawaran Harga, Sales Order, Surat Jalan hingga Pelunasan Faktur"
       >
         {/* Stepper Row */}
-        <View className="flex-row items-center justify-between gap-1 py-1">
+        <View className="flex-row items-start py-1">
           {steps.map((st, idx) => {
+            const isFirst = idx === 0;
             const isLast = idx === steps.length - 1;
+            const prevDone = idx > 0 && steps[idx - 1]?.done && st.done;
+            const nextDone = !isLast && st.done && steps[idx + 1]?.done;
             return (
-              <React.Fragment key={st.key}>
-                <View className="items-center flex-1">
+              <View key={st.key} className="relative flex-1 items-center px-0.5">
+                {!isFirst ? (
                   <View
-                    className={`h-7 w-7 rounded-full items-center justify-center ${
-                      st.done
-                        ? "bg-emerald-600 border border-emerald-600"
-                        : st.current
-                        ? "bg-primary border border-primary"
-                        : "bg-muted border border-border"
-                    }`}
-                  >
-                    {st.done ? (
-                      <Check size={14} color="#fff" />
-                    ) : (
-                      <Text
-                        className={`text-[10px] font-bold ${
-                          st.current ? "text-white" : "text-muted-foreground"
-                        }`}
-                      >
-                        {idx + 1}
-                      </Text>
-                    )}
-                  </View>
-                  <Text
-                    className={`text-[11px] mt-1 text-center font-medium ${
-                      st.current
-                        ? "text-primary font-bold"
-                        : st.done
-                        ? "text-foreground font-semibold"
-                        : "text-muted-foreground"
-                    }`}
-                    numberOfLines={1}
-                  >
-                    {st.label}
-                  </Text>
-                </View>
-                {!isLast ? (
-                  <View
-                    className={`h-[2px] flex-1 -mt-3.5 ${
-                      st.done && steps[idx + 1]?.done ? "bg-emerald-600" : "bg-border"
+                    className={`absolute left-0 right-1/2 top-[13px] h-[2px] ${
+                      prevDone ? "bg-emerald-600" : "bg-border"
                     }`}
                   />
                 ) : null}
-              </React.Fragment>
+                {!isLast ? (
+                  <View
+                    className={`absolute left-1/2 right-0 top-[13px] h-[2px] ${
+                      nextDone ? "bg-emerald-600" : "bg-border"
+                    }`}
+                  />
+                ) : null}
+                <View
+                  className={`z-10 h-7 w-7 rounded-full items-center justify-center ${
+                    st.done
+                      ? "bg-emerald-600 border border-emerald-600"
+                      : st.current
+                      ? "bg-primary border border-primary"
+                      : "bg-muted border border-border"
+                  }`}
+                >
+                  {st.done ? (
+                    <Check size={14} color="#fff" />
+                  ) : (
+                    <Text
+                      className={`text-[10px] font-bold ${
+                        st.current ? "text-white" : "text-muted-foreground"
+                      }`}
+                    >
+                      {idx + 1}
+                    </Text>
+                  )}
+                </View>
+                <Text
+                  className={`text-[10px] leading-tight mt-1.5 text-center font-medium ${
+                    st.current
+                      ? "text-primary font-bold"
+                      : st.done
+                      ? "text-foreground font-semibold"
+                      : "text-muted-foreground"
+                  }`}
+                >
+                  {st.label}
+                </Text>
+              </View>
             );
           })}
         </View>

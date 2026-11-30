@@ -1522,6 +1522,7 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
                             value={getFieldValue(f)}
                             onChangeText={(v) => setFieldValue(f.key, v)}
                             placeholder={`Masukkan ${f.label.toLowerCase()}`}
+                            secureTextEntry={f.type === "password"}
                             className={cn(errs[f.key] && "border-danger")}
                           />
                         )}

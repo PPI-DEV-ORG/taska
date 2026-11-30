@@ -1,5 +1,5 @@
 import * as React from "react";
-import { View, Linking, Pressable } from "react-native";
+import { View, Linking, Pressable, useWindowDimensions } from "react-native";
 import { Plus, Send, Receipt, FileSpreadsheet, FileText, Paperclip, ExternalLink, CheckCircle2, Printer, RotateCcw, Trash2, Check, Truck, AlertTriangle, Package, Edit2 } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { Button } from "@/components/ui/button";
@@ -51,6 +51,8 @@ export function InvoiceExtras({
 }) {
   const { user, toast, reload, data, patchRow, setStatus, addRow } = useApp();
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isMobile = width < 768;
   const [receiptPreview, setReceiptPreview] = React.useState<{
     id: string;
     amount: number;
@@ -611,7 +613,7 @@ export function InvoiceExtras({
       <Panel
         title={row.isProforma ? "Ringkasan Proforma" : "Ringkasan Pembayaran Faktur"}
         right={
-          <View className="flex-row items-center gap-1.5">
+          <View className="flex-row flex-wrap items-center gap-1.5">
             {canExportEfaktur ? (
               <Button variant="outline" size="sm" onPress={handleDownloadEfaktur} className="flex-row items-center gap-1">
                 <FileSpreadsheet size={13} color={colors.success} />
@@ -819,7 +821,7 @@ export function InvoiceExtras({
         {items.length > 0 ? (
           <View className="gap-2 pt-1">
             {selectedItemIndices.length > 0 && (
-              <View className="flex-row items-center justify-between p-2.5 bg-danger/10 border border-danger/30 rounded-lg">
+              <View className="flex-row flex-wrap items-center justify-between gap-2 p-2.5 bg-danger/10 border border-danger/30 rounded-lg">
                 <Text className="text-xs font-semibold text-danger">
                   {selectedItemIndices.length} barang dipilih
                 </Text>
@@ -844,41 +846,72 @@ export function InvoiceExtras({
               </View>
             )}
             <View className="border border-border/80 rounded-xl overflow-hidden bg-card">
-              <View className="flex-row items-center bg-muted/60 p-2.5 border-b border-border/70">
-                <Pressable
-                  onPress={() => {
-                    if (selectedItemIndices.length === items.length) {
-                      setSelectedItemIndices([]);
-                    } else {
-                      setSelectedItemIndices(items.map((_, i) => i));
-                    }
-                  }}
-                  hitSlop={6}
-                  className="mr-2"
-                >
-                  <View
-                    className={`w-4 h-4 rounded border items-center justify-center ${
-                      selectedItemIndices.length === items.length && items.length > 0
-                        ? "bg-primary border-primary"
-                        : "border-border/80 bg-background"
-                    }`}
+              {isMobile ? (
+                <View className="flex-row items-center justify-between bg-muted/60 px-3 py-2.5 border-b border-border/70">
+                  <Pressable
+                    onPress={() => {
+                      if (selectedItemIndices.length === items.length) {
+                        setSelectedItemIndices([]);
+                      } else {
+                        setSelectedItemIndices(items.map((_, i) => i));
+                      }
+                    }}
+                    hitSlop={6}
+                    className="flex-row items-center gap-2"
                   >
-                    {selectedItemIndices.length === items.length && items.length > 0 && (
-                      <Check size={11} color="#ffffff" />
-                    )}
-                  </View>
-                </Pressable>
-                <Text className="text-[11px] font-bold text-muted-foreground w-8">No</Text>
-                <Text className="text-[11px] font-bold text-muted-foreground flex-1">Nama Barang / SKU</Text>
-                <Text className="text-[11px] font-bold text-muted-foreground w-16 text-center">Qty</Text>
-                <Text className="text-[11px] font-bold text-muted-foreground w-28 text-right">Harga (Rp)</Text>
-                <Text className="text-[11px] font-bold text-muted-foreground w-28 text-right">Subtotal (Rp)</Text>
-                <Text className="text-[11px] font-bold text-muted-foreground w-12 text-center">Aksi</Text>
-              </View>
+                    <View
+                      className={`w-4 h-4 rounded border items-center justify-center ${
+                        selectedItemIndices.length === items.length && items.length > 0
+                          ? "bg-primary border-primary"
+                          : "border-border/80 bg-background"
+                      }`}
+                    >
+                      {selectedItemIndices.length === items.length && items.length > 0 && (
+                        <Check size={11} color="#ffffff" />
+                      )}
+                    </View>
+                    <Text className="text-xs font-semibold text-foreground">Pilih Semua</Text>
+                  </Pressable>
+                  <Text className="text-[11px] font-medium text-muted-foreground">{items.length} item</Text>
+                </View>
+              ) : (
+                <View className="flex-row items-center bg-muted/60 p-2.5 border-b border-border/70">
+                  <Pressable
+                    onPress={() => {
+                      if (selectedItemIndices.length === items.length) {
+                        setSelectedItemIndices([]);
+                      } else {
+                        setSelectedItemIndices(items.map((_, i) => i));
+                      }
+                    }}
+                    hitSlop={6}
+                    className="mr-2"
+                  >
+                    <View
+                      className={`w-4 h-4 rounded border items-center justify-center ${
+                        selectedItemIndices.length === items.length && items.length > 0
+                          ? "bg-primary border-primary"
+                          : "border-border/80 bg-background"
+                      }`}
+                    >
+                      {selectedItemIndices.length === items.length && items.length > 0 && (
+                        <Check size={11} color="#ffffff" />
+                      )}
+                    </View>
+                  </Pressable>
+                  <Text className="text-[11px] font-bold text-muted-foreground w-8">No</Text>
+                  <Text className="text-[11px] font-bold text-muted-foreground flex-1 min-w-0">Nama Barang / SKU</Text>
+                  <Text className="text-[11px] font-bold text-muted-foreground w-16 text-center">Qty</Text>
+                  <Text className="text-[11px] font-bold text-muted-foreground w-28 text-right">Harga (Rp)</Text>
+                  <Text className="text-[11px] font-bold text-muted-foreground w-28 text-right">Subtotal (Rp)</Text>
+                  <Text className="text-[11px] font-bold text-muted-foreground w-16 text-center">Aksi</Text>
+                </View>
+              )}
               {(showAllItems ? items : items.slice(0, 10)).map((it, idx) => {
                 const itemPrice = Number(it.harga ?? it.price ?? 0);
                 const lineDisc = itemDiscount(it);
-                const sub = (Number(it.qty) || 1) * itemPrice - lineDisc;
+                const gross = (Number(it.qty) || 1) * itemPrice;
+                const sub = gross - lineDisc;
                 const snText = Array.isArray(it.serialNumbers) && it.serialNumbers.length > 0
                   ? it.serialNumbers.join(", ")
                   : (String(it.item).match(/\(SN:\s*([^\)]+)\)/i)?.[1] || null);
@@ -890,6 +923,122 @@ export function InvoiceExtras({
                     : 0;
                 const stockInfo = getItemAvailableStock(it, data.products, data.serials, data.stockSummary);
                 const isOutOfStock = stockInfo.isOutOfStock;
+                const pphChips = (
+                  <View className={`flex-row items-center gap-1.5 flex-wrap ${isMobile ? "" : "pl-8"}`}>
+                    <Text className="text-[10px] text-muted-foreground">Tarif PPh:</Text>
+                    {PPH_MODE_OPTIONS.map((opt) => {
+                      const active = (it.pphMode || "none") === opt.id;
+                      const shortLabel = opt.id === "none" ? "Non-PPh" : opt.label.replace(/\s*\(.*\)$/, "");
+                      return (
+                        <Pressable
+                          key={opt.id}
+                          onPress={() => handleUpdateItemPph(idx, opt.id)}
+                          className={`px-2 py-0.5 rounded border ${
+                            active ? "bg-primary/10 border-primary" : "bg-muted/40 border-border/60"
+                          }`}
+                        >
+                          <Text className={`text-[10px] ${active ? "text-primary font-bold" : "text-muted-foreground"}`}>
+                            {shortLabel}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                );
+
+                if (isMobile) {
+                  return (
+                    <View
+                      key={it.id || idx}
+                      className={`p-3 border-b border-border/40 last:border-b-0 gap-2.5 ${isSelected ? "bg-primary/10" : ""}`}
+                    >
+                      <View className="flex-row items-start gap-2">
+                        <Pressable
+                          onPress={() => {
+                            setSelectedItemIndices((prev) =>
+                              prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx]
+                            );
+                          }}
+                          hitSlop={6}
+                          className="pt-0.5"
+                        >
+                          <View
+                            className={`w-4 h-4 rounded border items-center justify-center ${
+                              isSelected ? "bg-primary border-primary" : "border-border/80 bg-background"
+                            }`}
+                          >
+                            {isSelected && <Check size={11} color="#ffffff" />}
+                          </View>
+                        </Pressable>
+                        <View className="flex-1 min-w-0">
+                          <Text
+                            className={`text-xs font-semibold leading-5 ${
+                              isOutOfStock ? "text-danger underline decoration-danger" : "text-foreground"
+                            }`}
+                          >
+                            {idx + 1}. {it.item}
+                          </Text>
+                          {isOutOfStock ? (
+                            <View className="flex-row items-start gap-1 mt-1">
+                              <AlertTriangle size={12} color={colors.danger} style={{ marginTop: 1 }} />
+                              <Text className="text-[11px] font-semibold text-danger flex-1">
+                                Stok gudang kosong (Sisa: {stockInfo.availableStock} unit)
+                              </Text>
+                            </View>
+                          ) : null}
+                          {snText ? (
+                            <Text className="text-[11px] text-primary font-mono mt-0.5">SN: {snText}</Text>
+                          ) : null}
+                        </View>
+                        <View className="flex-row items-center gap-0.5 shrink-0">
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="size-7"
+                            onPress={() => {
+                              setEditingIndex(idx);
+                              setItemDialogOpen(true);
+                            }}
+                          >
+                            <Edit2 size={14} color={colors.text} />
+                          </Button>
+                          <Button size="icon" variant="ghost" className="size-7" onPress={() => handleDeleteItem(idx)}>
+                            <Trash2 size={14} color={colors.danger} />
+                          </Button>
+                        </View>
+                      </View>
+
+                      <View className="bg-muted/30 rounded-lg px-2.5 py-2 flex-row items-start justify-between gap-2">
+                        <View className="flex-1 min-w-0">
+                          <Text className="text-[11px] text-muted-foreground">
+                            {it.qty} {it.satuan || it.unit || "unit"} × {rupiah(itemPrice)}
+                          </Text>
+                          {lineDisc > 0 ? (
+                            <Text className="text-[11px] text-danger font-medium mt-0.5">
+                              Diskon{Number(it.diskonPct) > 0 ? ` ${it.diskonPct}%` : ""}: -{rupiah(lineDisc)}
+                            </Text>
+                          ) : null}
+                          {itemPph > 0 ? (
+                            <Text className="text-[11px] text-danger font-medium mt-0.5">
+                              PPh: -{rupiah(itemPph)}
+                            </Text>
+                          ) : null}
+                        </View>
+                        <View className="items-end shrink-0">
+                          {lineDisc > 0 ? (
+                            <Text className="text-[10px] text-muted-foreground line-through">
+                              {rupiah(gross)}
+                            </Text>
+                          ) : null}
+                          <Text className="text-xs font-bold text-foreground">{rupiah(sub)}</Text>
+                        </View>
+                      </View>
+
+                      {pphChips}
+                    </View>
+                  );
+                }
+
                 return (
                   <View key={it.id || idx} className={`p-2.5 border-b border-border/40 last:border-b-0 gap-1.5 ${isSelected ? "bg-primary/10" : ""}`}>
                     <View className="flex-row items-center">
@@ -911,7 +1060,7 @@ export function InvoiceExtras({
                         </View>
                       </Pressable>
                       <Text className="text-xs text-muted-foreground w-8 font-mono">{idx + 1}</Text>
-                      <View className="flex-1 mr-2">
+                      <View className="flex-1 min-w-0 mr-2">
                         <Text
                           className={`text-xs font-semibold ${
                             isOutOfStock ? "text-danger underline decoration-danger" : "text-foreground"
@@ -922,7 +1071,7 @@ export function InvoiceExtras({
                         {isOutOfStock ? (
                           <View className="flex-row items-center gap-1 mt-0.5">
                             <AlertTriangle size={11} color={colors.danger} />
-                            <Text className="text-[10px] font-bold text-danger">
+                            <Text className="text-[10px] font-bold text-danger flex-1">
                               Stok barang di gudang kosong (Sisa: {stockInfo.availableStock} unit)
                             </Text>
                           </View>
@@ -936,7 +1085,7 @@ export function InvoiceExtras({
                       <View className="w-28 items-end">
                         <Text className="text-xs font-semibold text-foreground">{rupiah(sub)}</Text>
                         {lineDisc > 0 ? (
-                          <Text className="text-[10px] text-danger font-medium">
+                          <Text className="text-[10px] text-danger font-medium text-right">
                             Diskon{Number(it.diskonPct) > 0 ? ` ${it.diskonPct}%` : ""}: -{rupiah(lineDisc)}
                           </Text>
                         ) : null}
@@ -944,7 +1093,7 @@ export function InvoiceExtras({
                           <Text className="text-[10px] text-danger font-medium">PPh: -{rupiah(itemPph)}</Text>
                         ) : null}
                       </View>
-                      <View className="flex-row items-center gap-1">
+                      <View className="flex-row items-center justify-center gap-1 w-16">
                         <Button
                           size="icon"
                           variant="ghost"
@@ -963,25 +1112,7 @@ export function InvoiceExtras({
                     </View>
 
                     {/* Selector PPh Per-Item */}
-                    <View className="flex-row items-center gap-1 flex-wrap pl-8">
-                      <Text className="text-[10px] text-muted-foreground mr-1">Tarif PPh:</Text>
-                      {PPH_MODE_OPTIONS.map((opt) => {
-                        const active = (it.pphMode || "none") === opt.id;
-                        return (
-                          <Pressable
-                            key={opt.id}
-                            onPress={() => handleUpdateItemPph(idx, opt.id)}
-                            className={`px-1.5 py-0.5 rounded border ${
-                              active ? "bg-primary/10 border-primary" : "bg-muted/40 border-border/60"
-                            }`}
-                          >
-                            <Text className={`text-[9px] ${active ? "text-primary font-bold" : "text-muted-foreground"}`}>
-                              {opt.id === "none" ? "Non-PPh" : opt.label.split(" ")[0]}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
+                    {pphChips}
                   </View>
                 );
               })}
