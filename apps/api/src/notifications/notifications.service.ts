@@ -1,11 +1,11 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { NotificationsGateway } from "./notifications.gateway.js";
-import type { NotifKind, Role } from "../generated/prisma/client.js";
+import type { NotifKind } from "../generated/prisma/client.js";
 
 export type NotifyInput = {
   userIds?: number[];
-  roles?: Role[];
+  roles?: string[];
   kind?: NotifKind;
   title?: string;
   text: string;
@@ -39,7 +39,7 @@ export class NotificationsService {
     }
     if (input.roles?.length) {
       const targetRoles = Array.from(
-        new Set<Role>([...input.roles, "SUPER_ADMIN" as Role, "ADMIN" as Role]),
+        new Set<string>([...input.roles, "SUPER_ADMIN", "ADMIN"]),
       );
       const rows = await this.prisma.main.user.findMany({
         where: { status: "AKTIF", role: { in: targetRoles } },
