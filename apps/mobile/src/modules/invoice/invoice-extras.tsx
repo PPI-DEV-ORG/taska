@@ -440,7 +440,7 @@ export function InvoiceExtras({
       return;
     }
 
-    const willBePaid = amt + pphAmt >= sisa;
+    const willBePaid = amt + pphAmt >= sisa && !row.isProforma;
     if (willBePaid) {
       const outOfStockItems = items
         .map((it: any) => ({
@@ -480,10 +480,11 @@ export function InvoiceExtras({
         fileId: finalFileId,
         pph23Amount: pphAmt > 0 ? pphAmt : undefined,
       });
+      const label = row.isProforma ? "Uang muka" : "Pembayaran";
       toast(
         pphAmt > 0
-          ? `Pembayaran ${rupiah(amt)} + PPh dipotong ${rupiah(pphAmt)} berhasil dicatat`
-          : `Pembayaran ${rupiah(amt)} berhasil dicatat`,
+          ? `${label} ${rupiah(amt)} + PPh dipotong ${rupiah(pphAmt)} berhasil dicatat`
+          : `${label} ${rupiah(amt)} berhasil dicatat`,
       );
       setPayOpen(false);
       setPayAmount(null);
@@ -572,9 +573,21 @@ export function InvoiceExtras({
           ) : (
             <>
               <Text className="text-xs text-muted-foreground">
-                Dokumen penagihan awal untuk customer. Belum masuk piutang / jurnal dan belum bisa dibayar. Setelah
-                customer setuju atau membayar, terbitkan invoice resmi — semua item, pajak, dan diskon disalin otomatis.
+                Dokumen komitmen awal untuk customer. Belum masuk piutang dan pendapatan. Uang yang diterima di sini
+                dicatat sebagai uang muka dan otomatis dipotongkan saat invoice resmi diterbitkan (semua item, pajak,
+                dan diskon disalin otomatis).
               </Text>
+              {Number(row.terbayar || 0) > 0 ? (
+                <Text className="text-xs font-semibold text-success">
+                  Uang muka diterima {rupiah(row.terbayar || 0)} · sisa nilai proforma {rupiah(sisa)}
+                </Text>
+              ) : null}
+              {canManage && sisa > 0 && row.status !== "Dibatalkan" && row.status !== "Batal" ? (
+                <Button size="sm" variant="outline" onPress={openPayModal} className="self-start flex-row items-center gap-1">
+                  <Plus size={13} color={colors.text} />
+                  <Text className="text-xs">Catat Uang Muka</Text>
+                </Button>
+              ) : null}
               {canManage && row.status !== "Dibatalkan" && row.status !== "Batal" ? (
                 <Button size="sm" onPress={handleConvertProforma} disabled={converting} className="self-start flex-row items-center gap-1 bg-primary">
                   <Receipt size={13} color="#fff" />
@@ -725,9 +738,15 @@ export function InvoiceExtras({
             />
           </>
         ) : (
-          <Line left="Sudah Dibayar" right={<Text className="text-success text-sm font-medium">{rupiah(row.terbayar || 0)}</Text>} />
+          <Line
+            left={row.isProforma ? "Uang Muka Diterima" : row.proformaRef && Number(row.terbayar || 0) > 0 ? "Sudah Dibayar (termasuk uang muka proforma)" : "Sudah Dibayar"}
+            right={<Text className="text-success text-sm font-medium">{rupiah(row.terbayar || 0)}</Text>}
+          />
         )}
-        <Line left="Sisa Tagihan" right={<Text className="text-sm font-semibold">{rupiah(sisa)}</Text>} />
+        <Line
+          left={row.isProforma ? "Sisa Nilai Proforma" : "Sisa Tagihan"}
+          right={<Text className="text-sm font-semibold">{rupiah(sisa)}</Text>}
+        />
         {row.fileId ? (
           <Line
             left="Dokumen Faktur"
@@ -1676,7 +1695,9 @@ export function InvoiceExtras({
       <Dialog open={payOpen} onOpenChange={setPayOpen}>
         <DialogContent className="sm:max-w-xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Catat Pembayaran Invoice ({row.nomor})</DialogTitle>
+            <DialogTitle>
+              {row.isProforma ? `Catat Uang Muka Proforma (${row.nomor})` : `Catat Pembayaran Invoice (${row.nomor})`}
+            </DialogTitle>
           </DialogHeader>
           <View className="gap-3 py-1">
             <View className="flex-col sm:flex-row gap-3">

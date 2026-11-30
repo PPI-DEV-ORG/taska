@@ -11,6 +11,8 @@ export interface InvoiceOutContext {
   ppn: number;
   total: number;
   dpApplied?: number;
+  /** Porsi PPN dari `dpApplied` yang sudah diakui saat uang muka diterima (proforma ber-PPN); tidak diakui dua kali. */
+  dpPpnApplied?: number;
   retentionPercent?: number;
   retentionAmount?: number;
   /**
@@ -60,6 +62,17 @@ export function pphPayableAccount(mode: string | null | undefined, map: Record<s
   return map.PPH_PAYABLE_23 || map.PPH23_PAYABLE || "2106";
 }
 
+/**
+ * Porsi PPN dari uang muka yang diterima di proforma: pro-rata terhadap PPN proforma (0 bila proforma tanpa PPN).
+ * Dipakai sama persis saat menjurnal uang muka dan saat invoice resmi memotongkannya, supaya PPN tidak diakui dua kali.
+ */
+export function advancePpnPortion(amount: number, pf: { ppn: unknown; total: unknown }): number {
+  const ppn = Number(pf.ppn || 0);
+  const total = Number(pf.total || 0);
+  if (!(ppn > 0) || !(total > 0) || !(amount > 0)) return 0;
+  return Math.min(Math.round(amount), Math.round((amount * ppn) / total));
+}
+
 export class PostingRules {
   /**
    * E1: Penerbitan Invoice Penjualan
@@ -73,6 +86,7 @@ export class PostingRules {
   ): JournalLineSpec[] {
     const lines: JournalLineSpec[] = [];
     const dp = round(Number(inv.dpApplied || 0));
+    const dpPpn = Math.min(dp, round(Number(inv.dpPpnApplied || 0)));
     const retention = round(Number(inv.retentionAmount || 0));
     const pph = withheldTax({ dpp: inv.dpp, ppn: inv.ppn, total: inv.total, pph: inv.pph });
     const totalPiutang = round(Number(inv.total) - dp - retention);
@@ -101,10 +115,11 @@ export class PostingRules {
       });
     }
 
-    if (dp > 0) {
+    // Uang muka dari proforma ber-PPN: PPN-nya sudah masuk PPN Keluaran saat kas diterima, jadi hanya DPP-nya yang dilepas.
+    if (dp - dpPpn > 0) {
       lines.push({
         accountCode: map.ADV_SALES || map.CUSTOMER_DP || "210202",
-        debit: dp,
+        debit: round(dp - dpPpn),
         credit: 0,
         memo: `Pelepasan Uang Muka Inv ${inv.number}`,
         partyType: "CUSTOMER",
@@ -187,11 +202,11 @@ export class PostingRules {
       });
     }
 
-    if (ppn > 0) {
+    if (ppn - dpPpn > 0) {
       lines.push({
         accountCode: map.VAT_OUT || "2100",
         debit: 0,
-        credit: ppn,
+        credit: round(ppn - dpPpn),
         memo: `PPN Keluaran Inv ${inv.number}`,
         partyType: "CUSTOMER",
         partyId: inv.customerId,
@@ -255,6 +270,71 @@ export class PostingRules {
         partyType: "CUSTOMER",
         partyId: inv.customerId,
         projectId: inv.projectId,
+      });
+    }
+    return lines;
+  }
+
+  /**
+   * E2c: Uang muka diterima di Proforma Invoice (belum ada invoice resmi, belum ada piutang).
+   *   Dr Kas/Bank (kas diterima)  [+ Dr Uang Muka PPh jika dipotong customer]
+   *   Cr Uang Muka Penjualan (DPP)  [+ Cr PPN Keluaran jika proforma ber-PPN]
+   * Saat invoice resmi terbit, uang muka ini dipotongkan lewat `dpApplied` di buildInvoiceOutLines.
+   */
+  static buildProformaAdvanceLines(
+    adv: {
+      number: string;
+      customerId?: number | null;
+      projectId?: number | null;
+      cash: number;
+      pph23?: number;
+      /** Porsi PPN dari (cash + pph23). */
+      ppn?: number;
+      accountCode?: string;
+    },
+    map: Record<string, string>,
+  ): JournalLineSpec[] {
+    const cash = round(Number(adv.cash));
+    const pph23 = round(Number(adv.pph23 || 0));
+    const gross = round(cash + pph23);
+    const ppn = Math.min(gross, round(Number(adv.ppn || 0)));
+    const party = {
+      partyType: "CUSTOMER" as const,
+      partyId: adv.customerId ?? undefined,
+      projectId: adv.projectId,
+    };
+    const lines: JournalLineSpec[] = [
+      {
+        accountCode: adv.accountCode || map.CASH_DEFAULT || "1000.02",
+        debit: cash,
+        credit: 0,
+        memo: `Penerimaan Uang Muka via Proforma ${adv.number}`,
+        ...party,
+      },
+    ];
+    if (pph23 > 0) {
+      lines.push({
+        accountCode: map.PPH_PREPAID_CUSTOMER || map.PREPAID_PPH23 || "1105.01",
+        debit: pph23,
+        credit: 0,
+        memo: `PPh Dipotong Customer atas Uang Muka Proforma ${adv.number}`,
+        ...party,
+      });
+    }
+    lines.push({
+      accountCode: map.ADV_SALES || map.CUSTOMER_DP || "210202",
+      debit: 0,
+      credit: round(gross - ppn),
+      memo: `Uang Muka Penjualan Proforma ${adv.number}`,
+      ...party,
+    });
+    if (ppn > 0) {
+      lines.push({
+        accountCode: map.VAT_OUT || "2100",
+        debit: 0,
+        credit: ppn,
+        memo: `PPN Keluaran atas Uang Muka Proforma ${adv.number}`,
+        ...party,
       });
     }
     return lines;

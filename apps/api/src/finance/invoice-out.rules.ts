@@ -112,6 +112,8 @@ export function normalizeInvoiceItems(rawItems: any[]): any[] {
     });
 }
 
+export { advancePpnPortion } from '../accounting/posting.rules.js';
+
 /** Judul dokumen: proforma selalu berjudul PROFORMA INVOICE agar tidak tertukar dengan tagihan resmi. */
 export function exportInvoiceSubject(
   row: { isProforma?: boolean },
