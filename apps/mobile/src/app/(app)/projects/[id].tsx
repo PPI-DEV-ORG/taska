@@ -76,6 +76,16 @@ export default function ProjectDetailScreen() {
 
   const storeProject = data.projects.find((p) => String(p.id) === String(id));
   const [remoteDetail, setRemoteDetail] = React.useState<Row | null>(null);
+  const loadProjectDetail = React.useCallback(async () => {
+    if (!id) return;
+    try {
+      const raw = await api<any>("GET", `/projects/${id}`);
+      if (raw) setRemoteDetail(adaptRow("projects", raw));
+    } catch {
+      // Abaikan error sementara; tetap tampilkan data dari store
+    }
+  }, [id]);
+
   React.useEffect(() => {
     if (!id) return;
     let active = true;
@@ -96,6 +106,9 @@ export default function ProjectDetailScreen() {
     storeProject?.doFileId,
     storeProject?.progres,
     storeProject?.status,
+    storeProject?.tim,
+    storeProject?.pm,
+    storeProject?.nama,
   ]);
   const baseProject = storeProject ?? remoteDetail;
   const project = baseProject
@@ -367,7 +380,10 @@ export default function ProjectDetailScreen() {
         title={project.nama}
         subtitle={`${project.jenis} · Customer: ${project.customer}`}
         status={project.status}
-        onRefresh={loadRequirements}
+        onRefresh={() => {
+          void loadRequirements();
+          void loadProjectDetail();
+        }}
         action={
           <>
             <Button size="sm" variant="outline" onPress={() => setEditProjectOpen(true)}>
@@ -1155,7 +1171,12 @@ export default function ProjectDetailScreen() {
         }}
         mode="edit"
         submitLabel="Simpan Perubahan"
-        onSubmit={(patch) => patchRow("projects", project.id, patch)}
+        onSubmit={async (patch) => {
+          await patchRow("projects", project.id, patch);
+          // Perbarui remoteDetail langsung agar perubahan (tim pelaksana, PM, jadwal, dll.) segera tampil
+          setRemoteDetail((prev) => (prev ? { ...prev, ...patch } : prev));
+          await loadProjectDetail();
+        }}
       />
 
       <ConfirmDialog

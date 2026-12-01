@@ -30,6 +30,7 @@ import { useApp } from "@/store/app-store";
 import { api, downloadDocumentationPdf } from "@/services/api";
 import { colors } from "@/tokens";
 import { rupiah, tanggal } from "@/lib/format";
+import { statusText } from "@/lib/labels";
 import { type Row } from "@/constants/modules";
 import { DocumentationPhotosPanel } from "@/modules/shared/documentation-photos-panel";
 import { useRouter } from "expo-router";
@@ -164,7 +165,7 @@ export function MaintenanceExtras({ row, onRefresh }: { row: Row; onRefresh?: ()
   async function handleSetStatus(newStatus: "Scheduled" | "In_Progress" | "Completed" | "Cancelled") {
     try {
       await setStatus("maintenance-reports", String(row.id), newStatus);
-      toast(`Status maintenance berhasil diubah ke ${newStatus}`);
+      toast(`Status maintenance berhasil diubah ke ${statusText(newStatus)}`);
       reloadMaintenance();
       onRefresh?.();
     } catch {
