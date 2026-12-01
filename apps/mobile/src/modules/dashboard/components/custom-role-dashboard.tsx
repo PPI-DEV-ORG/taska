@@ -65,18 +65,19 @@ export function CustomRoleDashboard({ user, data, approvals, isMobile }: CustomR
 
   const roleTitle = user.roleLabel || ROLE_LABEL[user.role as Role] || user.role;
 
-  const canProjects = can("projects", "V");
-  const canTasks = can("tasks", "V");
-  const canSurveys = can("surveys", "V");
-  const canApprovals = can("approvals", "V");
-  const canPr = can("purchase-requests", "V");
-  const canLeads = can("leads", "V");
-  const canQuotations = can("quotations", "V");
-  const canPoc = can("poc-reports", "V");
-  const canVisit = can("visit-reports", "V");
-  const canMaintenance = can("maintenance-reports", "V");
-  const canInvoices = can("invoices", "V");
-  const canStock = can("stock", "V");
+  const hasAccess = (mod: string) => can(mod, "L") || can(mod, "M");
+  const canProjects = hasAccess("projects");
+  const canTasks = hasAccess("tasks");
+  const canSurveys = hasAccess("surveys");
+  const canApprovals = can("approvals", "V") || hasAccess("approvals");
+  const canPr = hasAccess("purchase-requests");
+  const canLeads = hasAccess("leads");
+  const canQuotations = hasAccess("quotations");
+  const canPoc = hasAccess("poc-reports");
+  const canVisit = hasAccess("visit-reports");
+  const canMaintenance = hasAccess("maintenance-reports");
+  const canInvoices = hasAccess("invoices");
+  const canStock = hasAccess("stock");
 
   const allProjects = React.useMemo(() => data.projects ?? [], [data.projects]);
   const activeProjects = React.useMemo(
