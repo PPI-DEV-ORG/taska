@@ -738,21 +738,25 @@ export class QuotationsService {
     if (!row) throw new NotFoundException("Penawaran tidak ditemukan");
 
     const meta = (await this.getMetaMap([id])).get(id);
-    const [lh, defaultNotes] = await Promise.all([
+    const [lh, tpl] = await Promise.all([
       this.letterhead.resolve(),
-      this.settings.getTemplateNotesLines("quotation"),
+      this.settings.getTemplateNotes(),
     ]);
+    const defaultNotes = tpl.quotation.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const contact = { phone: tpl.phone, whatsapp: tpl.whatsapp, email: tpl.email, website: tpl.website };
     const buffer = await buildQuotationXlsx({
       docType: "QUOTATION",
       quoteNo: row.number,
       date: row.createdAt,
-      city: meta?.city || lh.city || "Bekasi",
+      city: meta?.city || tpl.city || lh.city || "Bekasi",
       customerName: row.customer?.name || "-",
       customerAddress: meta?.customerAddress || row.customer?.address || "Di Tempat",
       leadName: row.lead?.name || "-",
       letterhead: lh,
-      subject: meta?.subject,
-      intro: meta?.intro,
+      contact,
+      subject: meta?.subject || tpl.quotationSubject || undefined,
+      intro: meta?.intro || tpl.quotationIntro || undefined,
+      closingText: tpl.quotationClosing || undefined,
       items: meta?.items ?? [],
       total: Number(row.total),
       ppn: Number(row.ppn),
@@ -760,8 +764,8 @@ export class QuotationsService {
       grandTotal: Number(row.grandTotal),
       ppnIncluded: quotationPpnIncluded(row),
       notes: meta?.notes?.length ? meta.notes : defaultNotes.length ? defaultNotes : DEFAULT_QUOTATION_NOTES,
-      signerName: meta?.signerName || row.owner?.name || lh.signatoryName || "Sales",
-      signerTitle: meta?.signerTitle || lh.signatoryTitle,
+      signerName: meta?.signerName || tpl.signerName || row.owner?.name || lh.signatoryName || "Sales",
+      signerTitle: meta?.signerTitle || tpl.signerTitle || lh.signatoryTitle,
     });
 
     const filename = `Penawaran-${row.number.replace(/\//g, "-")}.xlsx`;
@@ -781,21 +785,25 @@ export class QuotationsService {
     if (!row) throw new NotFoundException("Penawaran tidak ditemukan");
 
     const meta = (await this.getMetaMap([id])).get(id);
-    const [lh, defaultNotes] = await Promise.all([
+    const [lh, tpl] = await Promise.all([
       this.letterhead.resolve(),
-      this.settings.getTemplateNotesLines("quotation"),
+      this.settings.getTemplateNotes(),
     ]);
+    const defaultNotes = tpl.quotation.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const contact = { phone: tpl.phone, whatsapp: tpl.whatsapp, email: tpl.email, website: tpl.website };
     const buffer = await buildQuotationPdf({
       docType: "QUOTATION",
       quoteNo: row.number,
       date: row.createdAt,
-      city: meta?.city || lh.city || "Bekasi",
+      city: meta?.city || tpl.city || lh.city || "Bekasi",
       customerName: row.customer?.name || "-",
       customerAddress: meta?.customerAddress || row.customer?.address || "Di Tempat",
       leadName: row.lead?.name || "-",
       letterhead: lh,
-      subject: meta?.subject,
-      intro: meta?.intro,
+      contact,
+      subject: meta?.subject || tpl.quotationSubject || undefined,
+      intro: meta?.intro || tpl.quotationIntro || undefined,
+      closingText: tpl.quotationClosing || undefined,
       items: meta?.items ?? [],
       total: Number(row.total),
       ppn: Number(row.ppn),
@@ -803,8 +811,8 @@ export class QuotationsService {
       grandTotal: Number(row.grandTotal),
       ppnIncluded: quotationPpnIncluded(row),
       notes: meta?.notes?.length ? meta.notes : defaultNotes.length ? defaultNotes : DEFAULT_QUOTATION_NOTES,
-      signerName: meta?.signerName || row.owner?.name || lh.signatoryName || "Sales",
-      signerTitle: meta?.signerTitle || lh.signatoryTitle,
+      signerName: meta?.signerName || tpl.signerName || row.owner?.name || lh.signatoryName || "Sales",
+      signerTitle: meta?.signerTitle || tpl.signerTitle || lh.signatoryTitle,
     });
 
     const filename = `Penawaran-${row.number.replace(/\//g, "-")}.pdf`;
@@ -820,11 +828,13 @@ export class QuotationsService {
     signer?: string;
     blank?: boolean;
   }): Promise<{ buffer: Buffer; filename: string }> {
-    const [lh, templateNotes] = await Promise.all([
+    const [lh, tpl] = await Promise.all([
       this.letterhead.resolve(),
-      this.settings.getTemplateNotesLines("quotation"),
+      this.settings.getTemplateNotes(),
     ]);
+    const templateNotes = tpl.quotation.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     const notes = templateNotes.length ? templateNotes : DEFAULT_QUOTATION_NOTES;
+    const contact = { phone: tpl.phone, whatsapp: tpl.whatsapp, email: tpl.email, website: tpl.website };
 
     if (query.leadId && !query.blank) {
       const existing = await this.prisma.main.quotation.findFirst({
@@ -846,15 +856,19 @@ export class QuotationsService {
           docType: "QUOTATION",
           quoteNo: query.nomor || suggestedNo,
           date: new Date(),
-          city: lh.city || "Bekasi",
+          city: tpl.city || lh.city || "Bekasi",
           customerName: leadRow.customer?.name || query.customer || "",
           customerAddress: leadRow.customer?.address || "Di Tempat",
           leadName: leadRow.name,
           letterhead: lh,
+          contact,
+          subject: tpl.quotationSubject || undefined,
+          intro: tpl.quotationIntro || undefined,
+          closingText: tpl.quotationClosing || undefined,
           blankItems: true,
           notes,
-          signerName: leadRow.owner?.name || query.signer || lh.signatoryName || "Sales",
-          signerTitle: lh.signatoryTitle,
+          signerName: query.signer || tpl.signerName || leadRow.owner?.name || lh.signatoryName || "Sales",
+          signerTitle: tpl.signerTitle || lh.signatoryTitle,
         });
         const safeName = leadRow.name.replace(/[^a-zA-Z0-9_-]/g, "-");
         return { buffer, filename: `Template-Penawaran-${safeName}.xlsx` };
@@ -866,14 +880,18 @@ export class QuotationsService {
       docType: "QUOTATION",
       quoteNo: suggestedNo,
       date: new Date(),
-      city: lh.city || "Bekasi",
+      city: tpl.city || lh.city || "Bekasi",
       customerName: query.customer || "",
       leadName: query.lead || "Pekerjaan",
       letterhead: lh,
+      contact,
+      subject: tpl.quotationSubject || undefined,
+      intro: tpl.quotationIntro || undefined,
+      closingText: tpl.quotationClosing || undefined,
       blankItems: true,
       notes,
-      signerName: query.signer || lh.signatoryName || "Sales",
-      signerTitle: lh.signatoryTitle,
+      signerName: query.signer || tpl.signerName || lh.signatoryName || "Sales",
+      signerTitle: tpl.signerTitle || lh.signatoryTitle,
     });
     return {
       buffer,
@@ -890,11 +908,13 @@ export class QuotationsService {
     signer?: string;
     blank?: boolean;
   }): Promise<{ buffer: Buffer; filename: string }> {
-    const [lh, templateNotes] = await Promise.all([
+    const [lh, tpl] = await Promise.all([
       this.letterhead.resolve(),
-      this.settings.getTemplateNotesLines("quotation"),
+      this.settings.getTemplateNotes(),
     ]);
+    const templateNotes = tpl.quotation.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     const notes = templateNotes.length ? templateNotes : DEFAULT_QUOTATION_NOTES;
+    const contact = { phone: tpl.phone, whatsapp: tpl.whatsapp, email: tpl.email, website: tpl.website };
 
     if (query.leadId && !query.blank) {
       const existing = await this.prisma.main.quotation.findFirst({
@@ -916,15 +936,19 @@ export class QuotationsService {
           docType: "QUOTATION",
           quoteNo: query.nomor || suggestedNo,
           date: new Date(),
-          city: lh.city || "Bekasi",
+          city: tpl.city || lh.city || "Bekasi",
           customerName: leadRow.customer?.name || query.customer || "",
           customerAddress: leadRow.customer?.address || "Di Tempat",
           leadName: leadRow.name,
           letterhead: lh,
+          contact,
+          subject: tpl.quotationSubject || undefined,
+          intro: tpl.quotationIntro || undefined,
+          closingText: tpl.quotationClosing || undefined,
           blankItems: true,
           notes,
-          signerName: leadRow.owner?.name || query.signer || lh.signatoryName || "Sales",
-          signerTitle: lh.signatoryTitle,
+          signerName: query.signer || tpl.signerName || leadRow.owner?.name || lh.signatoryName || "Sales",
+          signerTitle: tpl.signerTitle || lh.signatoryTitle,
         });
         const safeName = leadRow.name.replace(/[^a-zA-Z0-9_-]/g, "-");
         return { buffer, filename: `Template-Penawaran-${safeName}.pdf` };
@@ -936,14 +960,18 @@ export class QuotationsService {
       docType: "QUOTATION",
       quoteNo: suggestedNo,
       date: new Date(),
-      city: lh.city || "Bekasi",
+      city: tpl.city || lh.city || "Bekasi",
       customerName: query.customer || "",
       leadName: query.lead || "Pekerjaan",
       letterhead: lh,
+      contact,
+      subject: tpl.quotationSubject || undefined,
+      intro: tpl.quotationIntro || undefined,
+      closingText: tpl.quotationClosing || undefined,
       blankItems: true,
       notes,
-      signerName: query.signer || lh.signatoryName || "Sales",
-      signerTitle: lh.signatoryTitle,
+      signerName: query.signer || tpl.signerName || lh.signatoryName || "Sales",
+      signerTitle: tpl.signerTitle || lh.signatoryTitle,
     });
     return {
       buffer,

@@ -87,6 +87,14 @@ describe("LetterheadService & unified document export", () => {
       quoteNo: "PO/2026/12/001",
       date: "2026-12-01T04:00:00.000Z",
       letterhead,
+      contact: {
+        phone: "021-9999-8888",
+        whatsapp: "0812-3456-7890",
+        email: "po@ghinamultiprima.co.id",
+        website: "erp.ghinamultiprima.co.id",
+      },
+      signerName: "Budi Santoso",
+      signerTitle: "Kepala Procurement",
       blankItems: true,
       notes: ["Barang dikirim sesuai jadwal", "Lampirkan surat jalan asli"],
     });
@@ -102,7 +110,7 @@ describe("LetterheadService & unified document export", () => {
     expect(ws!.getCell("C18").value).toBeNull();
     expect(ws!.getCell("E18").value).toBeNull();
     expect((ws!.getCell("F18").value as { formula?: string })?.formula).toContain("C18*E18");
-    // Notes tercetak di bawah tabel
+    // Notes, kontak kustom, dan penandatangan tercetak di bawah tabel
     const allTexts: string[] = [];
     ws!.eachRow((r) => {
       r.eachCell((c) => {
@@ -110,6 +118,10 @@ describe("LetterheadService & unified document export", () => {
       });
     });
     expect(allTexts.some((t) => t.includes("Barang dikirim sesuai jadwal"))).toBe(true);
+    expect(allTexts.some((t) => t.includes("021-9999-8888"))).toBe(true);
+    expect(allTexts.some((t) => t.includes("0812-3456-7890"))).toBe(true);
+    expect(allTexts.some((t) => t.includes("erp.ghinamultiprima.co.id"))).toBe(true);
+    expect(allTexts.some((t) => t.includes("Budi Santoso"))).toBe(true);
   });
 
   it("output XLSX Quotation aktual tetap kompatibel dengan parseQuotationXlsx & PDF dapat dirender", async () => {

@@ -39,6 +39,25 @@ class UpdateTemplateNotesDto implements Partial<TemplateNotes> {
   @IsOptional() @IsString() so?: string;
   @IsOptional() @IsString() invoice?: string;
   @IsOptional() @IsString() quotation?: string;
+  @IsOptional() @IsString() city?: string;
+  @IsOptional() @IsString() phone?: string;
+  @IsOptional() @IsString() whatsapp?: string;
+  @IsOptional() @IsString() email?: string;
+  @IsOptional() @IsString() website?: string;
+  @IsOptional() @IsString() signerName?: string;
+  @IsOptional() @IsString() signerTitle?: string;
+  @IsOptional() @IsString() poSubject?: string;
+  @IsOptional() @IsString() poIntro?: string;
+  @IsOptional() @IsString() poClosing?: string;
+  @IsOptional() @IsString() soSubject?: string;
+  @IsOptional() @IsString() soIntro?: string;
+  @IsOptional() @IsString() soClosing?: string;
+  @IsOptional() @IsString() invoiceSubject?: string;
+  @IsOptional() @IsString() invoiceIntro?: string;
+  @IsOptional() @IsString() invoiceClosing?: string;
+  @IsOptional() @IsString() quotationSubject?: string;
+  @IsOptional() @IsString() quotationIntro?: string;
+  @IsOptional() @IsString() quotationClosing?: string;
 }
 
 class SaveRoleDto {

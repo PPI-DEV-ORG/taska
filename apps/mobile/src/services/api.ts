@@ -553,6 +553,25 @@ export type TemplateNotesConfig = {
   so: string;
   invoice: string;
   quotation: string;
+  city: string;
+  phone: string;
+  whatsapp: string;
+  email: string;
+  website: string;
+  signerName: string;
+  signerTitle: string;
+  poSubject: string;
+  poIntro: string;
+  poClosing: string;
+  soSubject: string;
+  soIntro: string;
+  soClosing: string;
+  invoiceSubject: string;
+  invoiceIntro: string;
+  invoiceClosing: string;
+  quotationSubject: string;
+  quotationIntro: string;
+  quotationClosing: string;
 };
 
 export function getTemplateNotes(): Promise<TemplateNotesConfig> {

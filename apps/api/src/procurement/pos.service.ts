@@ -1078,23 +1078,29 @@ export class PosService {
   }
 
   async exportTemplateExcel(query?: { nomor?: string; supplier?: string; signer?: string }): Promise<{ buffer: Buffer; filename: string }> {
-    const [suggestedNo, lh, notes] = await Promise.all([
+    const [suggestedNo, lh, tpl] = await Promise.all([
       query?.nomor ? Promise.resolve(query.nomor) : this.docnum.suggest("pesanan"),
       this.letterhead?.resolve(),
-      this.settings?.getTemplateNotesLines("po") ?? Promise.resolve([]),
+      this.settings?.getTemplateNotes(),
     ]);
+    const notes = (tpl?.po || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const contact = tpl ? { phone: tpl.phone, whatsapp: tpl.whatsapp, email: tpl.email, website: tpl.website } : undefined;
     const buffer = await buildQuotationXlsx({
       docType: "PO",
       quoteNo: suggestedNo,
       date: new Date(),
-      city: lh?.city || "Bekasi",
+      city: tpl?.city || lh?.city || "Bekasi",
       customerName: query?.supplier || "",
       customerAddress: "Di Tempat",
       letterhead: lh,
+      contact,
+      subject: tpl?.poSubject || undefined,
+      intro: tpl?.poIntro || undefined,
+      closingText: tpl?.poClosing || undefined,
       blankItems: true,
       notes,
-      signerName: query?.signer || lh?.signatoryName || "Procurement",
-      signerTitle: lh?.signatoryTitle || "Purchasing",
+      signerName: query?.signer || tpl?.signerName || lh?.signatoryName || "Procurement",
+      signerTitle: tpl?.signerTitle || lh?.signatoryTitle || "Purchasing",
     });
     return {
       buffer,
@@ -1103,7 +1109,7 @@ export class PosService {
   }
 
   private async buildPoExportParams(id: number, signerName?: string) {
-    const [row, lh, notes] = await Promise.all([
+    const [row, lh, tpl] = await Promise.all([
       this.prisma.main.supplierPO.findUnique({
         where: { id },
         include: {
@@ -1114,10 +1120,12 @@ export class PosService {
         },
       }),
       this.letterhead?.resolve(),
-      this.settings?.getTemplateNotesLines("po") ?? Promise.resolve([]),
+      this.settings?.getTemplateNotes(),
     ]);
     if (!row) throw new NotFoundException("PO supplier tidak ditemukan");
 
+    const notes = (tpl?.po || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const contact = tpl ? { phone: tpl.phone, whatsapp: tpl.whatsapp, email: tpl.email, website: tpl.website } : undefined;
     const items: QuotationItemData[] = row.items.map((it, idx) => ({
       id: String(it.id ?? idx + 1),
       item: it.product?.name || it.customName || "Barang",
@@ -1143,11 +1151,15 @@ export class PosService {
         docType: "PO" as const,
         quoteNo: row.number,
         date: row.date ?? row.createdAt,
-        city: lh?.city || "Bekasi",
+        city: tpl?.city || lh?.city || "Bekasi",
         customerName: row.supplier?.name || "-",
         customerAddress: row.supplier?.city || "Di Tempat",
         leadName: row.project?.name || row.number,
         letterhead: lh,
+        contact,
+        subject: tpl?.poSubject || undefined,
+        intro: tpl?.poIntro || undefined,
+        closingText: tpl?.poClosing || undefined,
         items,
         total: Number(row.dpp ?? totalNum) || totalNum,
         ppn: ppnMode === "none" ? 0 : ppnNum,
@@ -1156,8 +1168,8 @@ export class PosService {
         tipePph: row.tipePph || undefined,
         grandTotal: totalNum,
         notes: poNotes,
-        signerName: signerName || row.creator?.name || lh?.signatoryName || "Procurement",
-        signerTitle: lh?.signatoryTitle || "Purchasing",
+        signerName: tpl?.signerName || signerName || row.creator?.name || lh?.signatoryName || "Procurement",
+        signerTitle: tpl?.signerTitle || lh?.signatoryTitle || "Purchasing",
       },
     };
   }

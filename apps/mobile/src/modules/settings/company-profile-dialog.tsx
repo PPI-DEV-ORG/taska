@@ -102,7 +102,27 @@ export function CompanyProfileDialog({
     so: "",
     invoice: "",
     quotation: "",
+    city: "",
+    phone: "",
+    whatsapp: "",
+    email: "",
+    website: "",
+    signerName: "",
+    signerTitle: "",
+    poSubject: "",
+    poIntro: "",
+    poClosing: "",
+    soSubject: "",
+    soIntro: "",
+    soClosing: "",
+    invoiceSubject: "",
+    invoiceIntro: "",
+    invoiceClosing: "",
+    quotationSubject: "",
+    quotationIntro: "",
+    quotationClosing: "",
   });
+  const [tplDocTab, setTplDocTab] = React.useState<"po" | "so" | "invoice" | "quotation">("po");
   const [previousInputs, setPreviousInputs] = React.useState({ open, initialTab, companyProfile, docFormats });
   const [saving, setSaving] = React.useState(false);
   const [uploadingLogo, setUploadingLogo] = React.useState(false);
@@ -172,7 +192,7 @@ export function CompanyProfileDialog({
         await updateCompanyProfile(form);
       } else if (tab === "notes") {
         await updateTemplateNotes(templateNotes);
-        toast("Catatan / footer template dokumen berhasil disimpan");
+        toast("Isi & catatan template dokumen berhasil disimpan");
       } else {
         await updateDocFormats(formats);
       }
@@ -246,7 +266,7 @@ export function CompanyProfileDialog({
             >
               <StickyNote size={15} color={tab === "notes" ? colors.primary : colors.textSecondary} />
               <Text className={cn("text-xs font-bold", tab === "notes" ? "text-primary" : "text-foreground")}>
-                Catatan Template (PO/SO/INV/QUO)
+                Isi & Catatan Template
               </Text>
             </Pressable>
           </View>
@@ -463,43 +483,158 @@ export function CompanyProfileDialog({
               <View className="bg-primary/10 border border-primary/30 rounded-xl p-3 flex-row items-start gap-2.5">
                 <CheckCircle2 size={16} color={colors.primary} />
                 <Text className="text-xs text-foreground flex-1 leading-relaxed">
-                  Catatan / footer di bawah otomatis dicetak pada bagian bawah{" "}
-                  <Text className="text-xs font-bold">Template Excel (.xlsx)</Text> dan ekspor dokumen yang diunduh berikutnya. Tulis satu poin per baris.
+                  Kontak, penandatangan, teks pembuka/penutup, dan catatan di bawah otomatis diterapkan pada{" "}
+                  <Text className="text-xs font-bold">Template Excel (.xlsx)</Text> dan ekspor PDF/Excel PO, SO, Invoice, serta Quotation.
                 </Text>
               </View>
-              {(
-                [
-                  {
-                    key: "po",
-                    label: "Catatan Purchase Order (PO)",
-                    placeholder: "Contoh: Barang dikirim sesuai jadwal. Lampirkan surat jalan & invoice asli saat pengiriman.",
-                  },
-                  {
-                    key: "so",
-                    label: "Catatan Sales Order (SO)",
-                    placeholder: "Contoh: Mohon konfirmasi kesesuaian pesanan sebelum pengiriman dilakukan.",
-                  },
-                  {
-                    key: "invoice",
-                    label: "Catatan Invoice / Faktur",
-                    placeholder: "Contoh: Pembayaran ditransfer ke rekening resmi perusahaan dengan mencantumkan nomor invoice.",
-                  },
-                  {
-                    key: "quotation",
-                    label: "Catatan Quotation / Penawaran",
-                    placeholder: "Contoh: Penawaran berlaku 1 bulan. Garansi perangkat 1 Tahun, instalasi 3 Bulan.",
-                  },
-                ] as const
-              ).map((item) => (
-                <FormField key={item.key} label={item.label}>
-                  <Textarea
-                    value={templateNotes[item.key]}
-                    onChangeText={(v) => setTemplateNotes((prev) => ({ ...prev, [item.key]: v }))}
-                    placeholder={item.placeholder}
-                    numberOfLines={3}
+
+              {/* Kontak & Penandatangan */}
+              <View className="bg-panel/50 border border-border rounded-xl p-4 gap-3">
+                <Text className="text-sm font-bold text-foreground">Kontak Footer, Kota & Penandatangan</Text>
+                <View className="flex-row flex-wrap gap-3">
+                  <View className="flex-1 min-w-[200px]">
+                    <FormField label="Kota Dokumen (Tanggal)">
+                      <Input
+                        value={templateNotes.city}
+                        onChangeText={(v) => setTemplateNotes((prev) => ({ ...prev, city: v }))}
+                        placeholder="Bekasi"
+                      />
+                    </FormField>
+                  </View>
+                  <View className="flex-1 min-w-[200px]">
+                    <FormField label="Nomor Telepon (Telp)">
+                      <Input
+                        value={templateNotes.phone}
+                        onChangeText={(v) => setTemplateNotes((prev) => ({ ...prev, phone: v }))}
+                        placeholder="021 2284 3608"
+                      />
+                    </FormField>
+                  </View>
+                </View>
+                <View className="flex-row flex-wrap gap-3">
+                  <View className="flex-1 min-w-[200px]">
+                    <FormField label="Nomor WhatsApp (WA)">
+                      <Input
+                        value={templateNotes.whatsapp}
+                        onChangeText={(v) => setTemplateNotes((prev) => ({ ...prev, whatsapp: v }))}
+                        placeholder="0859 5959 8852 / 0821 2345 9144"
+                      />
+                    </FormField>
+                  </View>
+                  <View className="flex-1 min-w-[200px]">
+                    <FormField label="Email">
+                      <Input
+                        value={templateNotes.email}
+                        onChangeText={(v) => setTemplateNotes((prev) => ({ ...prev, email: v }))}
+                        placeholder="cs@ghinamultiprima.co.id"
+                      />
+                    </FormField>
+                  </View>
+                </View>
+                <FormField label="Website">
+                  <Input
+                    value={templateNotes.website}
+                    onChangeText={(v) => setTemplateNotes((prev) => ({ ...prev, website: v }))}
+                    placeholder="www.ghinamultiprima.co.id"
                   />
                 </FormField>
-              ))}
+                <View className="flex-row flex-wrap gap-3">
+                  <View className="flex-1 min-w-[200px]">
+                    <FormField label="Nama Penandatangan (TTD)">
+                      <Input
+                        value={templateNotes.signerName}
+                        onChangeText={(v) => setTemplateNotes((prev) => ({ ...prev, signerName: v }))}
+                        placeholder="Contoh: Direktur Utama / Nama Lengkap"
+                      />
+                    </FormField>
+                  </View>
+                  <View className="flex-1 min-w-[200px]">
+                    <FormField label="Jabatan Penandatangan">
+                      <Input
+                        value={templateNotes.signerTitle}
+                        onChangeText={(v) => setTemplateNotes((prev) => ({ ...prev, signerTitle: v }))}
+                        placeholder="Contoh: Direktur / Procurement"
+                      />
+                    </FormField>
+                  </View>
+                </View>
+              </View>
+
+              {/* Teks & Catatan per Jenis Dokumen */}
+              <View className="bg-panel/50 border border-border rounded-xl p-4 gap-3">
+                <Text className="text-sm font-bold text-foreground">Teks & Catatan per Jenis Dokumen</Text>
+                <View className="flex-row flex-wrap gap-2">
+                  {(
+                    [
+                      { key: "po", label: "Purchase Order (PO)" },
+                      { key: "so", label: "Sales Order (SO)" },
+                      { key: "invoice", label: "Invoice / Faktur" },
+                      { key: "quotation", label: "Quotation / Penawaran" },
+                    ] as const
+                  ).map((d) => (
+                    <Pressable
+                      key={d.key}
+                      onPress={() => setTplDocTab(d.key)}
+                      className={cn(
+                        "px-3 py-1.5 rounded-lg border",
+                        tplDocTab === d.key
+                          ? "bg-primary/15 border-primary"
+                          : "bg-card border-border hover:bg-panel",
+                      )}
+                    >
+                      <Text
+                        className={cn(
+                          "text-xs font-semibold",
+                          tplDocTab === d.key ? "text-primary" : "text-foreground",
+                        )}
+                      >
+                        {d.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+
+                {(() => {
+                  const subjectKey = `${tplDocTab}Subject` as keyof TemplateNotesConfig;
+                  const introKey = `${tplDocTab}Intro` as keyof TemplateNotesConfig;
+                  const closingKey = `${tplDocTab}Closing` as keyof TemplateNotesConfig;
+                  return (
+                    <View className="gap-3 pt-1">
+                      <FormField label="Subject / Perihal Default">
+                        <Input
+                          value={templateNotes[subjectKey]}
+                          onChangeText={(v) => setTemplateNotes((prev) => ({ ...prev, [subjectKey]: v }))}
+                          placeholder="Judul / perihal surat"
+                        />
+                      </FormField>
+                      <FormField label="Kalimat Pembuka">
+                        <Textarea
+                          value={templateNotes[introKey]}
+                          onChangeText={(v) => setTemplateNotes((prev) => ({ ...prev, [introKey]: v }))}
+                          placeholder="Kalimat pembuka di atas tabel item"
+                          numberOfLines={2}
+                        />
+                      </FormField>
+                      <FormField label="Catatan / Notes (satu poin per baris)">
+                        <Textarea
+                          value={templateNotes[tplDocTab]}
+                          onChangeText={(v) => setTemplateNotes((prev) => ({ ...prev, [tplDocTab]: v }))}
+                          placeholder="Tulis catatan atau ketentuan (1 poin per baris)"
+                          numberOfLines={3}
+                        />
+                      </FormField>
+                      <FormField label="Kalimat Penutup">
+                        <Textarea
+                          value={templateNotes[closingKey]}
+                          onChangeText={(v) => setTemplateNotes((prev) => ({ ...prev, [closingKey]: v }))}
+                          placeholder="Kalimat penutup di atas tanda tangan"
+                          numberOfLines={2}
+                        />
+                      </FormField>
+                    </View>
+                  );
+                })()}
+              </View>
             </View>
           ) : (
             <View className="gap-4 py-2">
@@ -592,7 +727,7 @@ export function CompanyProfileDialog({
                 : tab === "company"
                   ? "Simpan Profil & Kop Perusahaan"
                   : tab === "notes"
-                    ? "Simpan Catatan Template"
+                    ? "Simpan Isi & Catatan Template"
                     : "Simpan Format Nomor Dokumen"}
             </Text>
           </Button>

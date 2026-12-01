@@ -141,6 +141,13 @@ export function formatTanggalIndo(dateInput?: Date | string | null): string {
   return `${wib.getUTCDate()} ${MONTHS_ID[wib.getUTCMonth()]} ${wib.getUTCFullYear()}`;
 }
 
+export type DocumentContactInfo = {
+  phone?: string;
+  whatsapp?: string;
+  email?: string;
+  website?: string;
+};
+
 export async function buildQuotationXlsx(params: {
   docType?: DocumentExportType;
   quoteNo: string;
@@ -150,6 +157,7 @@ export async function buildQuotationXlsx(params: {
   customerAddress?: string;
   leadName?: string;
   letterhead?: ResolvedLetterhead;
+  contact?: DocumentContactInfo;
   kopText?: string;
   kopLogoUrl?: string;
   kopLogoDataUrl?: string;
@@ -584,10 +592,17 @@ export async function buildQuotationXlsx(params: {
   // Blank row
   currRow++;
 
-  // 10. Contact Info Block (mengikuti Profil Perusahaan bila terisi, fallback PT Ghina Multi Prima)
+  // 10. Contact Info Block (mengikuti konfigurasi template / Profil Perusahaan)
   const lh = params.letterhead;
-  const contacts: Array<{ text: string; link?: boolean }> =
-    lh && (lh.phone || lh.email || lh.website)
+  const contactObj = params.contact;
+  const contacts: Array<{ text: string; link?: boolean }> = contactObj
+    ? [
+        ...(contactObj.phone?.trim() ? [{ text: `Telp : ${contactObj.phone.trim()}` }] : []),
+        ...(contactObj.whatsapp?.trim() ? [{ text: `WA   : ${contactObj.whatsapp.trim()}` }] : []),
+        ...(contactObj.email?.trim() ? [{ text: `Email : ${contactObj.email.trim()}`, link: true }] : []),
+        ...(contactObj.website?.trim() ? [{ text: contactObj.website.trim(), link: true }] : []),
+      ]
+    : lh && (lh.phone || lh.email || lh.website)
       ? [
           ...(lh.phone ? [{ text: `Telp : ${lh.phone}` }] : []),
           ...(lh.email ? [{ text: `Email : ${lh.email}`, link: true }] : []),
@@ -924,6 +939,7 @@ export async function buildQuotationPdf(params: {
   customerAddress?: string;
   leadName?: string;
   letterhead?: ResolvedLetterhead;
+  contact?: DocumentContactInfo;
   kopText?: string;
   kopLogoUrl?: string;
   kopLogoDataUrl?: string;
@@ -1172,8 +1188,18 @@ export async function buildQuotationPdf(params: {
       };
 
   const lh = params.letterhead;
-  const contactLines =
-    lh && (lh.phone || lh.email || lh.website)
+  const contactObj = params.contact;
+  const contactLines = contactObj
+    ? [
+        ...(contactObj.phone?.trim() || contactObj.whatsapp?.trim() || contactObj.email?.trim() || contactObj.website?.trim()
+          ? [{ text: "Untuk pertanyaan lebih lanjut bisa hubungi kami melalui :\n", fontSize: 9 }]
+          : []),
+        ...(contactObj.phone?.trim() ? [{ text: `Telp    : ${contactObj.phone.trim()}\n`, fontSize: 9 }] : []),
+        ...(contactObj.whatsapp?.trim() ? [{ text: `WA      : ${contactObj.whatsapp.trim()}\n`, fontSize: 9 }] : []),
+        ...(contactObj.email?.trim() ? [{ text: `Email  : ${contactObj.email.trim()}\n`, fontSize: 9, color: "#1d4ed8" }] : []),
+        ...(contactObj.website?.trim() ? [{ text: `${contactObj.website.trim()}\n\n`, fontSize: 9, bold: true, color: "#1d4ed8" }] : [{ text: "\n", fontSize: 9 }]),
+      ]
+    : lh && (lh.phone || lh.email || lh.website)
       ? [
           { text: "Untuk pertanyaan lebih lanjut bisa hubungi kami melalui :\n", fontSize: 9 },
           ...(lh.phone ? [{ text: `Telp    : ${lh.phone}\n`, fontSize: 9 }] : []),

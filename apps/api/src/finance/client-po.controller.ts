@@ -27,13 +27,12 @@ export class ClientPoController {
     @Query("nomor") nomor: string | undefined,
     @Query("customer") customer: string | undefined,
     @Query("signer") signer: string | undefined,
-    @CurrentUser() user: RequestUser,
     @Res() res: Response,
   ) {
     const { buffer, filename } = await this.service.exportTemplateExcel({
       nomor,
       customer,
-      signer: signer || user?.name,
+      signer,
     });
     res.setHeader(
       "Content-Type",

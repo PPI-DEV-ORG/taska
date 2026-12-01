@@ -37,6 +37,26 @@ export const DEFAULTS: Record<string, string> = {
     "Pembayaran harap ditransfer ke rekening resmi perusahaan dengan mencantumkan nomor invoice.\nMohon kirimkan bukti transfer setelah melakukan pembayaran.",
   "template.notes.quotation":
     "Penawaran ini berlaku 1 bulan\nPenambahan material/jasa dikenakan harga sesuai nilai jual material/jasa tersebut\nGaransi DVR dan Kamera 1 Tahun, Harddisk dan PSU 6 Bulan dan Instalasi 3 Bulan",
+  /** Pengaturan kontak, penandatangan & teks default template dokumen. */
+  "template.city": "Bekasi",
+  "template.phone": "021 2284 3608",
+  "template.whatsapp": "0859 5959 8852 / 0821 2345 9144",
+  "template.email": "cs@ghinamultiprima.co.id",
+  "template.website": "www.ghinamultiprima.co.id",
+  "template.signer_name": "",
+  "template.signer_title": "",
+  "template.po.subject": "Purchase Order Pengadaan Barang / Jasa",
+  "template.po.intro": "Bersama surat ini kami sampaikan pemesanan barang / jasa dengan rincian sebagai berikut :",
+  "template.po.closing": "Demikian Purchase Order ini kami sampaikan. Mohon konfirmasi ketersediaan dan jadwal pengiriman.",
+  "template.so.subject": "Sales Order Konfirmasi Pesanan",
+  "template.so.intro": "Bersama surat ini kami sampaikan konfirmasi pesanan (Sales Order) dengan rincian sebagai berikut :",
+  "template.so.closing": "Demikian Sales Order ini kami sampaikan sebagai acuan pemrosesan dan pengiriman pesanan.",
+  "template.invoice.subject": "Invoice Penagihan",
+  "template.invoice.intro": "Bersama surat ini kami sampaikan invoice penagihan untuk pekerjaan berikut :",
+  "template.invoice.closing": "Demikian invoice penagihan ini kami sampaikan. Atas perhatian dan kerjasamanya kami ucapkan terima kasih.",
+  "template.quotation.subject": "Penawaran Pengadaan Barang & Jasa Instalasi",
+  "template.quotation.intro": "Sesuai permintaan Bapak / Ibu sebelumnya, berikut penawaran dari kami terkait pengadaan Barang & Jasa Instalasi :",
+  "template.quotation.closing": "Sekian surat penawaran ini kami buat dengan harapan agar Bapak/Ibu bisa bekerjasama dengan perusahaan kami. Kami tunggu tanggapan dan kabar baik.",
   // Format Nomor Dokumen Default
   "nomor.penawaran": "PNW/YYYY/MM/NNN",
   "nomor.clientPO": "SO/YYYY/MM/NNN",
@@ -76,6 +96,25 @@ export interface TemplateNotes {
   so: string;
   invoice: string;
   quotation: string;
+  city: string;
+  phone: string;
+  whatsapp: string;
+  email: string;
+  website: string;
+  signerName: string;
+  signerTitle: string;
+  poSubject: string;
+  poIntro: string;
+  poClosing: string;
+  soSubject: string;
+  soIntro: string;
+  soClosing: string;
+  invoiceSubject: string;
+  invoiceIntro: string;
+  invoiceClosing: string;
+  quotationSubject: string;
+  quotationIntro: string;
+  quotationClosing: string;
 }
 
 @Injectable()
@@ -307,18 +346,93 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async getTemplateNotes(): Promise<TemplateNotes> {
-    const [poRaw, poTerms, so, invoice, quotation] = await Promise.all([
+    const [
+      poRaw,
+      poTerms,
+      so,
+      invoice,
+      quotation,
+      city,
+      companyCity,
+      phone,
+      companyPhone,
+      whatsapp,
+      email,
+      companyEmail,
+      website,
+      companyWebsite,
+      signerName,
+      companySignerName,
+      signerTitle,
+      companySignerTitle,
+      poSubject,
+      poIntro,
+      poClosing,
+      soSubject,
+      soIntro,
+      soClosing,
+      invoiceSubject,
+      invoiceIntro,
+      invoiceClosing,
+      quotationSubject,
+      quotationIntro,
+      quotationClosing,
+    ] = await Promise.all([
       this.getSafe("template.notes.po"),
       this.getSafe("company.po_terms"),
       this.getSafe("template.notes.so"),
       this.getSafe("template.notes.invoice"),
       this.getSafe("template.notes.quotation"),
+      this.getSafe("template.city"),
+      this.getSafe("company.city"),
+      this.getSafe("template.phone"),
+      this.getSafe("company.phone"),
+      this.getSafe("template.whatsapp"),
+      this.getSafe("template.email"),
+      this.getSafe("company.email"),
+      this.getSafe("template.website"),
+      this.getSafe("company.website"),
+      this.getSafe("template.signer_name"),
+      this.getSafe("company.signatory_name"),
+      this.getSafe("template.signer_title"),
+      this.getSafe("company.signatory_title"),
+      this.getSafe("template.po.subject"),
+      this.getSafe("template.po.intro"),
+      this.getSafe("template.po.closing"),
+      this.getSafe("template.so.subject"),
+      this.getSafe("template.so.intro"),
+      this.getSafe("template.so.closing"),
+      this.getSafe("template.invoice.subject"),
+      this.getSafe("template.invoice.intro"),
+      this.getSafe("template.invoice.closing"),
+      this.getSafe("template.quotation.subject"),
+      this.getSafe("template.quotation.intro"),
+      this.getSafe("template.quotation.closing"),
     ]);
     return {
       po: poRaw.trim() || poTerms.trim(),
       so,
       invoice,
       quotation,
+      city: city.trim() || companyCity.trim() || "Bekasi",
+      phone: phone.trim() || companyPhone.trim(),
+      whatsapp: whatsapp.trim(),
+      email: email.trim() || companyEmail.trim(),
+      website: website.trim() || companyWebsite.trim(),
+      signerName: signerName.trim() || companySignerName.trim(),
+      signerTitle: signerTitle.trim() || companySignerTitle.trim(),
+      poSubject,
+      poIntro,
+      poClosing,
+      soSubject,
+      soIntro,
+      soClosing,
+      invoiceSubject,
+      invoiceIntro,
+      invoiceClosing,
+      quotationSubject,
+      quotationIntro,
+      quotationClosing,
     };
   }
 
@@ -337,10 +451,29 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       ["so", "template.notes.so"],
       ["invoice", "template.notes.invoice"],
       ["quotation", "template.notes.quotation"],
+      ["city", "template.city"],
+      ["phone", "template.phone"],
+      ["whatsapp", "template.whatsapp"],
+      ["email", "template.email"],
+      ["website", "template.website"],
+      ["signerName", "template.signer_name"],
+      ["signerTitle", "template.signer_title"],
+      ["poSubject", "template.po.subject"],
+      ["poIntro", "template.po.intro"],
+      ["poClosing", "template.po.closing"],
+      ["soSubject", "template.so.subject"],
+      ["soIntro", "template.so.intro"],
+      ["soClosing", "template.so.closing"],
+      ["invoiceSubject", "template.invoice.subject"],
+      ["invoiceIntro", "template.invoice.intro"],
+      ["invoiceClosing", "template.invoice.closing"],
+      ["quotationSubject", "template.quotation.subject"],
+      ["quotationIntro", "template.quotation.intro"],
+      ["quotationClosing", "template.quotation.closing"],
     ];
     for (const [prop, key] of map) {
       if (dto[prop] !== undefined) {
-        await this.set(key, String(dto[prop] ?? ""), user, `Catatan Template Dokumen: ${prop.toUpperCase()}`);
+        await this.set(key, String(dto[prop] ?? ""), user, `Pengaturan Template Dokumen: ${prop}`);
       }
     }
     return this.getTemplateNotes();

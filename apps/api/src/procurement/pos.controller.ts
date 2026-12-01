@@ -37,13 +37,12 @@ export class PosController {
     @Query("nomor") nomor: string | undefined,
     @Query("supplier") supplier: string | undefined,
     @Query("signer") signer: string | undefined,
-    @CurrentUser() user: RequestUser,
     @Res() res: Response,
   ) {
     const { buffer, filename } = await this.service.exportTemplateExcel({
       nomor,
       supplier,
-      signer: signer || user?.name,
+      signer,
     });
     res.setHeader(
       "Content-Type",
