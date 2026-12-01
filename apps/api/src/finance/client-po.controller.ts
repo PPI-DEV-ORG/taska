@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put, Query, Res } from "@nestjs/common";
+import type { Response } from "express";
 import { ClientPoService } from "./client-po.service.js";
 import { ClientPoDirectSettlementDto, ClientPoDto, FinanceListQuery } from "./dto.js";
 import { Require } from "../common/decorators/require-permission.decorator.js";
@@ -18,6 +19,60 @@ export class ClientPoController {
   @Require("poClient", "L")
   suggestNumber() {
     return this.service.suggestNumber();
+  }
+
+  @Get("template-excel")
+  @Require("poClient", "L")
+  async downloadTemplateExcel(
+    @Query("nomor") nomor: string | undefined,
+    @Query("customer") customer: string | undefined,
+    @Query("signer") signer: string | undefined,
+    @CurrentUser() user: RequestUser,
+    @Res() res: Response,
+  ) {
+    const { buffer, filename } = await this.service.exportTemplateExcel({
+      nomor,
+      customer,
+      signer: signer || user?.name,
+    });
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    res.setHeader("Content-Length", buffer.length);
+    res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(filename)}"`);
+    res.end(buffer);
+  }
+
+  @Get(":id/excel")
+  @Require("poClient", "L")
+  async downloadExcel(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user: RequestUser,
+    @Res() res: Response,
+  ) {
+    const { buffer, filename } = await this.service.exportExcel(id, user?.name);
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    res.setHeader("Content-Length", buffer.length);
+    res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(filename)}"`);
+    res.end(buffer);
+  }
+
+  @Get(":id/pdf")
+  @Require("poClient", "L")
+  async downloadPdf(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user: RequestUser,
+    @Res() res: Response,
+  ) {
+    const { buffer, filename } = await this.service.exportPdf(id, user?.name);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Length", buffer.length);
+    res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(filename)}"`);
+    res.end(buffer);
   }
 
   @Get(":id")

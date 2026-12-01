@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { InvoiceOutService } from "./invoice-out.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { Prisma } from "../generated/prisma/client.js";
@@ -12,6 +12,9 @@ import { NotificationsService } from "../notifications/notifications.service.js"
 import { ClientPoDirectSettlementDto, ClientPoDto } from "./dto.js";
 import { withheldTax } from "../accounting/posting.rules.js";
 import { deriveQuotationTaxBreakdown, invoiceSettledGross } from "./settlement.js";
+import { SettingsService } from "../settings/settings.service.js";
+import { LetterheadService } from "../common/letterhead/letterhead.service.js";
+import { buildQuotationPdf, buildQuotationXlsx, type QuotationItemData } from "../crm/quotation-excel.js";
 
 type ClientPoMeta = {
   soNumber?: string | null;
@@ -43,6 +46,8 @@ export class ClientPoService {
     private readonly stock: StockService,
     private readonly notifications: NotificationsService,
     private readonly invoiceOut: InvoiceOutService,
+    @Optional() private readonly letterhead?: LetterheadService,
+    @Optional() private readonly settings?: SettingsService,
   ) {}
 
   private defaultSoNumber(id: number, date?: Date | null): string {
@@ -822,5 +827,108 @@ export class ClientPoService {
 
   suggestNumber() {
     return this.docnum.suggest("clientPO");
+  }
+
+  async exportTemplateExcel(query?: { nomor?: string; customer?: string; signer?: string }): Promise<{ buffer: Buffer; filename: string }> {
+    const [suggestedNo, lh, notes] = await Promise.all([
+      query?.nomor ? Promise.resolve(query.nomor) : this.docnum.suggest("clientPO"),
+      this.letterhead?.resolve(),
+      this.settings?.getTemplateNotesLines("so") ?? Promise.resolve([]),
+    ]);
+    const buffer = await buildQuotationXlsx({
+      docType: "SO",
+      quoteNo: suggestedNo,
+      date: new Date(),
+      city: lh?.city || "Bekasi",
+      customerName: query?.customer || "",
+      customerAddress: "Di Tempat",
+      letterhead: lh,
+      blankItems: true,
+      notes,
+      signerName: query?.signer || lh?.signatoryName || "Sales",
+      signerTitle: lh?.signatoryTitle || "Sales",
+    });
+    return {
+      buffer,
+      filename: `Template-SO-${suggestedNo.replace(/\//g, "-")}.xlsx`,
+    };
+  }
+
+  private async buildSoExportParams(id: number, signerName?: string) {
+    const [row, lh, notes] = await Promise.all([
+      this.prisma.main.clientPO.findUnique({
+        where: { id },
+        include: {
+          customer: true,
+          quotation: { select: { id: true, number: true, items: true } },
+        },
+      }),
+      this.letterhead?.resolve(),
+      this.settings?.getTemplateNotesLines("so") ?? Promise.resolve([]),
+    ]);
+    if (!row) throw new NotFoundException("Sales Order / PO client tidak ditemukan");
+
+    const meta = this.rowToMeta(row);
+    const soNo = meta.soNumber || row.number || this.defaultSoNumber(row.id, row.date);
+    const rawItems = Array.isArray(meta.items) && meta.items.length > 0
+      ? meta.items
+      : Array.isArray(row.quotation?.items)
+        ? (row.quotation.items as any[])
+        : [];
+    const items: QuotationItemData[] = rawItems.map((it: any, idx: number) => ({
+      id: String(it.id ?? idx + 1),
+      item: String(it.item || it.name || it.productName || "Barang / Jasa"),
+      qty: Number(it.qty) || 1,
+      satuan: String(it.satuan || it.unit || "Unit"),
+      harga: Number(it.harga ?? it.price ?? 0) || 0,
+      serialNumbers: Array.isArray(it.serialNumbers) ? it.serialNumbers : undefined,
+      diskon: Number(it.diskon ?? 0) || undefined,
+      diskonPct: Number(it.diskonPct ?? 0) || undefined,
+    }));
+
+    const soNotes = [
+      ...(row.notes ? [row.notes] : []),
+      ...notes,
+    ];
+    const ppnMode = String(meta.ppnMode || "").toLowerCase();
+    const totalNum = Number(row.amount) || 0;
+    const ppnNum = Number(meta.ppn ?? 0) || 0;
+    const pphNum = Number(meta.pph ?? 0) || 0;
+
+    return {
+      soNo,
+      params: {
+        docType: "SO" as const,
+        quoteNo: soNo,
+        date: row.date ?? row.createdAt,
+        city: lh?.city || "Bekasi",
+        customerName: row.customer?.name || "-",
+        customerAddress: row.customer?.address || "Di Tempat",
+        leadName: row.quotation?.number || soNo,
+        letterhead: lh,
+        items,
+        total: totalNum,
+        ppn: ppnMode === "none" ? 0 : ppnNum,
+        ppnIncluded: ppnMode === "include",
+        pph: pphNum,
+        tipePph: meta.tipePph || undefined,
+        grandTotal: totalNum,
+        notes: soNotes,
+        signerName: signerName || lh?.signatoryName || "Sales",
+        signerTitle: lh?.signatoryTitle || "Sales",
+      },
+    };
+  }
+
+  async exportExcel(id: number, signerName?: string): Promise<{ buffer: Buffer; filename: string }> {
+    const { soNo, params } = await this.buildSoExportParams(id, signerName);
+    const buffer = await buildQuotationXlsx(params);
+    return { buffer, filename: `SO-${soNo.replace(/\//g, "-")}.xlsx` };
+  }
+
+  async exportPdf(id: number, signerName?: string): Promise<{ buffer: Buffer; filename: string }> {
+    const { soNo, params } = await this.buildSoExportParams(id, signerName);
+    const buffer = await buildQuotationPdf(params);
+    return { buffer, filename: `SO-${soNo.replace(/\//g, "-")}.pdf` };
   }
 }

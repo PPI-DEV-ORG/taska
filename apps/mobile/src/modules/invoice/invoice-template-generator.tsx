@@ -420,34 +420,10 @@ export function InvoiceTemplateGenerator({
             {/* 1. KOP SURAT & LOKASI */}
             <View className="bg-panel/70 border-border/70 rounded-xl border p-3.5 gap-3">
               <Text className="text-xs font-bold text-primary uppercase tracking-wide">1. Kop Surat & Lokasi</Text>
-              <View className="gap-1.5">
-                <Text className="text-xs font-semibold">Teks Kop Surat (Perusahaan / Alamat / Header)</Text>
-                <Textarea
-                  value={kopText}
-                  onChangeText={setKopText}
-                  placeholder="Contoh: PT GHINA MULTI PRIMA | CCTV & IT Solutions | Telp: 021-22843608 (Kosongkan jika memakai header default)"
-                />
-              </View>
-              <View className="gap-1.5">
-                <Text className="text-xs font-semibold">Gambar / Logo Kop Surat (PNG / JPG)</Text>
-                <FileUploader
-                  label="Pilih File Gambar Logo Kop Surat"
-                  kind="foto"
-                  category="kop-logo"
-                  onUploaded={(fId) => {
-                    setKopLogoUrl(authFileUrl(fId));
-                  }}
-                  autoFlush
-                />
-                {kopLogoUrl ? (
-                  <View className="flex-row items-center gap-2 mt-1 p-2 bg-card rounded-lg border border-border">
-                    <Image source={{ uri: kopLogoUrl }} style={{ width: 80, height: 35, resizeMode: "contain" }} />
-                    <Text className="text-xs text-muted-foreground flex-1" numberOfLines={1}>Logo kop surat aktif</Text>
-                    <Button size="sm" variant="outline" onPress={() => setKopLogoUrl("")} className="h-7 px-2">
-                      <Text className="text-[11px] text-danger">Hapus</Text>
-                    </Button>
-                  </View>
-                ) : null}
+              <View className="bg-primary/10 border border-primary/25 rounded-lg p-2.5">
+                <Text className="text-xs text-foreground">
+                  Kop surat resmi <Text className="font-bold">{companyProfile.name || "PT Ghina Multi Prima"}</Text> diterapkan otomatis pada seluruh file PDF & Excel dari Pengaturan Profil Perusahaan.
+                </Text>
               </View>
               <View className="flex-row gap-2">
                 <View className="flex-1">

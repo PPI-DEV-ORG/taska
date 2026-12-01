@@ -478,6 +478,91 @@ export async function uploadMasterImport(
   return api("POST", `/imports?type=${type}`, undefined, { form });
 }
 
+export async function downloadAuthenticatedFile(
+  path: string,
+  fallbackFilename: string,
+  mimeType: string,
+): Promise<boolean> {
+  await hydrateTokens();
+  const token = getAccess();
+  const url = `${apiBase()}${path}`;
+  if (Platform.OS !== "web" || typeof window === "undefined" || typeof document === "undefined") {
+    const { downloadAndShareUrl } = await import("@/lib/native-download");
+    return downloadAndShareUrl(
+      url,
+      fallbackFilename,
+      token ? { Authorization: `Bearer ${token}` } : undefined,
+      mimeType,
+    );
+  }
+  const res = await fetch(url, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) return false;
+  const disp = res.headers.get("Content-Disposition") || "";
+  const match = disp.match(/filename="?([^"]+)"?/i);
+  const filename = match?.[1] ? decodeURIComponent(match[1]) : fallbackFilename;
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(objectUrl);
+  return true;
+}
+
+const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+/** Unduh template Excel (.xlsx) kosongan resmi dengan kop surat, nomor otomatis, tanggal WIB & notes. */
+export function downloadBlankTemplateExcel(docType: "po" | "so" | "invoice" | "quotation"): Promise<boolean> {
+  const map: Record<"po" | "so" | "invoice" | "quotation", { path: string; name: string }> = {
+    po: { path: "/supplier-pos/template-excel", name: "Template-PO.xlsx" },
+    so: { path: "/client-po/template-excel", name: "Template-SO.xlsx" },
+    invoice: { path: "/invoices/template-excel", name: "Template-Invoice.xlsx" },
+    quotation: { path: "/quotations/template-excel?blank=1", name: "Template-Penawaran.xlsx" },
+  };
+  const target = map[docType];
+  return downloadAuthenticatedFile(target.path, target.name, XLSX_MIME);
+}
+
+export function downloadSupplierPoExcel(id: string | number, number?: string): Promise<boolean> {
+  const safe = String(number || id).replace(/[^\w.-]+/g, "-");
+  return downloadAuthenticatedFile(`/supplier-pos/${id}/excel`, `PO-${safe}.xlsx`, XLSX_MIME);
+}
+
+export function downloadSupplierPoPdf(id: string | number, number?: string): Promise<boolean> {
+  const safe = String(number || id).replace(/[^\w.-]+/g, "-");
+  return downloadAuthenticatedFile(`/supplier-pos/${id}/pdf`, `PO-${safe}.pdf`, "application/pdf");
+}
+
+export function downloadClientPoExcel(id: string | number, number?: string): Promise<boolean> {
+  const safe = String(number || id).replace(/[^\w.-]+/g, "-");
+  return downloadAuthenticatedFile(`/client-po/${id}/excel`, `SO-${safe}.xlsx`, XLSX_MIME);
+}
+
+export function downloadClientPoPdf(id: string | number, number?: string): Promise<boolean> {
+  const safe = String(number || id).replace(/[^\w.-]+/g, "-");
+  return downloadAuthenticatedFile(`/client-po/${id}/pdf`, `SO-${safe}.pdf`, "application/pdf");
+}
+
+export type TemplateNotesConfig = {
+  po: string;
+  so: string;
+  invoice: string;
+  quotation: string;
+};
+
+export function getTemplateNotes(): Promise<TemplateNotesConfig> {
+  return api<TemplateNotesConfig>("GET", "/settings/template-notes");
+}
+
+export function updateTemplateNotes(dto: Partial<TemplateNotesConfig>): Promise<TemplateNotesConfig> {
+  return api<TemplateNotesConfig>("PUT", "/settings/template-notes", dto);
+}
+
 /** Unduh PDF kompilasi dokumentasi (survey, project, delivery-note, poc, visit, maintenance) dari server. */
 export async function downloadDocumentationPdf(
   kind: "survey" | "project" | "delivery-note" | "poc" | "visit" | "maintenance",

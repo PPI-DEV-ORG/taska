@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Alert, View } from "react-native";
 import { useRouter } from "expo-router";
-import { ChevronRight, Plus, Trash2, CreditCard, Shield, Building2 } from "lucide-react-native";
+import { ChevronRight, Plus, Trash2, CreditCard, Shield, Building2, FileSpreadsheet } from "lucide-react-native";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { EmptyState, PageHeader, Chip } from "@/components/akuntra/basics";
@@ -33,6 +33,7 @@ import { CreateSalesOrderDialog } from "@/modules/sales-order/create-so-dialog";
 import { CreateQuotationDialog } from "@/modules/quotation/create-quotation-dialog";
 import { ReturnTab } from "@/modules/accounting/components/return-tab";
 import { compareDesc } from "@/lib/format";
+import { downloadBlankTemplateExcel } from "@/services/api";
 
 const CREATE: Record<string, Role[]> = {
   leads: ["sales", "pm"],
@@ -397,9 +398,37 @@ export function ModuleList({ def, title, headerExtra }: { def: ModuleDef; title?
     def.key === "users" &&
     (["super_admin", "admin", "bos", "hr"].includes(user!.role) || hasUserPermission(user, "users", "U"));
 
+  const blankTemplateDocType: "po" | "so" | "invoice" | "quotation" | null =
+    def.key === "supplier-pos"
+      ? "po"
+      : def.key === "po-client"
+        ? "so"
+        : def.key === "invoices"
+          ? "invoice"
+          : def.key === "quotations"
+            ? "quotation"
+            : null;
+
   const action =
-    allowed || canManagePaymentTerms || canManageRolesAndCompany ? (
+    allowed || canManagePaymentTerms || canManageRolesAndCompany || blankTemplateDocType ? (
       <>
+        {blankTemplateDocType ? (
+          <Button
+            size="sm"
+            variant="outline"
+            onPress={() => {
+              void downloadBlankTemplateExcel(blankTemplateDocType).then((ok) => {
+                if (!ok) Alert.alert("Gagal", "Tidak dapat mengunduh template Excel. Coba lagi.");
+              });
+            }}
+            className="gap-1.5 h-9 px-2.5"
+          >
+            <FileSpreadsheet size={14} color={colors.primary} />
+            <Text className="text-xs font-semibold">
+              {isMobile ? "Template Excel" : "Download Template Excel"}
+            </Text>
+          </Button>
+        ) : null}
         {canManageRolesAndCompany ? (
           <>
             <Button

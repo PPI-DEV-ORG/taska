@@ -11,25 +11,32 @@ export const DEFAULTS: Record<string, string> = {
   "upload.maksimal.dokumen": "15728640",
   "upload.maksimal.video": "26214400",
   // Profil Perusahaan Default
-  "company.name": "PT Samudera Teknologi Solusi",
-  "company.address": "Jl. Jenderal Sudirman No. 88, Jakarta Selatan",
-  "company.phone": "021-555-0199",
-  "company.email": "info@samtek.co.id",
-  "company.website": "www.samtek.co.id",
-  "company.npwp": "01.234.567.8-901.000",
-  "company.bank_name": "BCA",
-  "company.bank_account": "1234567890",
-  "company.bank_holder": "PT Samudera Teknologi Solusi",
+  "company.name": "PT Ghina Multi Prima",
+  "company.address": "",
+  "company.phone": "",
+  "company.email": "",
+  "company.website": "",
+  "company.npwp": "",
+  "company.bank_name": "",
+  "company.bank_account": "",
+  "company.bank_holder": "PT Ghina Multi Prima",
   "company.signatory_name": "Direktur Utama",
   "company.signatory_title": "Direktur",
   "company.logo_file_id": "",
   "company.stamp_file_id": "",
   "company.tagline": "",
-  "company.city": "",
+  "company.city": "Bekasi",
   /** Gambar kop surat penuh (opsional) — bila diisi, dipakai sebagai kepala dokumen cetak. */
   "company.letterhead_file_id": "",
   /** Syarat & ketentuan bawaan yang tercetak di setiap PO ke supplier. */
   "company.po_terms": "",
+  /** Catatan / footer bawaan pada template & ekspor dokumen per jenis. */
+  "template.notes.po": "",
+  "template.notes.so": "Mohon konfirmasi kesesuaian pesanan sebelum pengiriman dilakukan.",
+  "template.notes.invoice":
+    "Pembayaran harap ditransfer ke rekening resmi perusahaan dengan mencantumkan nomor invoice.\nMohon kirimkan bukti transfer setelah melakukan pembayaran.",
+  "template.notes.quotation":
+    "Penawaran ini berlaku 1 bulan\nPenambahan material/jasa dikenakan harga sesuai nilai jual material/jasa tersebut\nGaransi DVR dan Kamera 1 Tahun, Harddisk dan PSU 6 Bulan dan Instalasi 3 Bulan",
   // Format Nomor Dokumen Default
   "nomor.penawaran": "PNW/YYYY/MM/NNN",
   "nomor.clientPO": "SO/YYYY/MM/NNN",
@@ -60,6 +67,15 @@ export interface CompanyProfile {
   city: string;
   letterheadFileId: string;
   poTerms: string;
+}
+
+export type TemplateNoteDocType = "po" | "so" | "invoice" | "quotation";
+
+export interface TemplateNotes {
+  po: string;
+  so: string;
+  invoice: string;
+  quotation: string;
 }
 
 @Injectable()
@@ -288,6 +304,46 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       }
     }
     return this.getCompanyProfile();
+  }
+
+  async getTemplateNotes(): Promise<TemplateNotes> {
+    const [poRaw, poTerms, so, invoice, quotation] = await Promise.all([
+      this.getSafe("template.notes.po"),
+      this.getSafe("company.po_terms"),
+      this.getSafe("template.notes.so"),
+      this.getSafe("template.notes.invoice"),
+      this.getSafe("template.notes.quotation"),
+    ]);
+    return {
+      po: poRaw.trim() || poTerms.trim(),
+      so,
+      invoice,
+      quotation,
+    };
+  }
+
+  async getTemplateNotesLines(docType: TemplateNoteDocType): Promise<string[]> {
+    const all = await this.getTemplateNotes();
+    const raw = all[docType] || "";
+    return raw
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+  }
+
+  async updateTemplateNotes(dto: Partial<TemplateNotes>, user: RequestUser): Promise<TemplateNotes> {
+    const map: Array<[keyof TemplateNotes, string]> = [
+      ["po", "template.notes.po"],
+      ["so", "template.notes.so"],
+      ["invoice", "template.notes.invoice"],
+      ["quotation", "template.notes.quotation"],
+    ];
+    for (const [prop, key] of map) {
+      if (dto[prop] !== undefined) {
+        await this.set(key, String(dto[prop] ?? ""), user, `Catatan Template Dokumen: ${prop.toUpperCase()}`);
+      }
+    }
+    return this.getTemplateNotes();
   }
 
   async getDocFormats(): Promise<Record<string, string>> {

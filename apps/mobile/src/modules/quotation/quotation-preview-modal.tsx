@@ -73,10 +73,17 @@ export function QuotationPreviewModal({
           "Garansi perangkat 1 Tahun Harddisk dan PSU 6 Bulan Instalasi 3 Bulan",
         ];
 
+  const letterheadUrl = companyProfile?.letterheadFileId ? authFileUrl(companyProfile.letterheadFileId) : "";
   const defaultLogo = companyProfile?.logoFileId ? authFileUrl(companyProfile.logoFileId) : "";
-  const defaultKop = [companyProfile?.name, companyProfile?.tagline, companyProfile?.address].filter(Boolean).join("\n");
-  const logoSource = kopLogoUrl || (row as any).kopLogoUrl || defaultLogo;
-  const effectiveKopText = kopText || row.kopText || defaultKop || "KOP SURAT";
+  const defaultKop = [
+    companyProfile?.name || "PT Ghina Multi Prima",
+    companyProfile?.tagline,
+    companyProfile?.address,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const logoSource = defaultLogo || kopLogoUrl || (row as any).kopLogoUrl || "";
+  const effectiveKopText = defaultKop || kopText || row.kopText || "PT GHINA MULTI PRIMA";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -86,16 +93,25 @@ export function QuotationPreviewModal({
         </DialogHeader>
         <ScrollView style={{ maxHeight: 580 }} contentContainerClassName="gap-3 p-4 bg-white rounded-xl text-black border border-zinc-300">
           {/* KOP SURAT Box */}
-          <View className="border border-black py-3 px-3 items-center justify-center bg-white min-h-[50px] gap-1.5">
-            {logoSource ? (
+          <View className="border-b-2 border-black py-2.5 px-3 items-center justify-center bg-white min-h-[50px] gap-1.5">
+            {letterheadUrl ? (
               <Image
-                source={{ uri: logoSource }}
-                style={{ width: 140, height: 50, resizeMode: "contain" }}
+                source={{ uri: letterheadUrl }}
+                style={{ width: "100%", height: 85, resizeMode: "contain" }}
               />
-            ) : null}
-            <Text className="text-sm font-bold text-black tracking-wide uppercase text-center leading-snug">
-              {effectiveKopText}
-            </Text>
+            ) : (
+              <>
+                {logoSource ? (
+                  <Image
+                    source={{ uri: logoSource }}
+                    style={{ width: 140, height: 50, resizeMode: "contain" }}
+                  />
+                ) : null}
+                <Text className="text-sm font-bold text-black tracking-wide uppercase text-center leading-snug">
+                  {effectiveKopText}
+                </Text>
+              </>
+            )}
           </View>
 
           {/* Tanggal Kanan */}

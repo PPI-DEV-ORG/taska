@@ -1,6 +1,6 @@
 import { Prisma } from "../generated/prisma/client.js";
 import { quotationMetaFromRow } from "../crm/quotation-meta.js";
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { DocumentNumberService } from "../document-number/document-number.service.js";
@@ -15,6 +15,8 @@ import type { RequestUser } from "../common/decorators/current-user.decorator.js
 import { ConvertProformaDto, InvoiceOutDto, PaymentDto } from "./dto.js";
 
 import { UploadService } from "../upload/upload.service.js";
+import { SettingsService } from "../settings/settings.service.js";
+import { LetterheadService } from "../common/letterhead/letterhead.service.js";
 import { PostingService } from "../accounting/posting.service.js";
 import { MappingService } from "../accounting/mapping.service.js";
 import { PostingRules, withheldTax } from "../accounting/posting.rules.js";
@@ -47,6 +49,8 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
     private readonly approvals: ApprovalsService,
     private readonly postingService: PostingService,
     private readonly mappingService: MappingService,
+    @Optional() private readonly letterhead?: LetterheadService,
+    @Optional() private readonly settings?: SettingsService,
   ) {}
 
   /**
@@ -2799,17 +2803,56 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
     return { row, meta, quoteMeta, items, discount, itemsGrossTotal, dpLabel, dpAmount, notes, ppnIncluded };
   }
 
-  async exportExcel(id: number): Promise<{ buffer: Buffer; filename: string }> {
-    const ctx = await this.resolveInvoiceExportContext(id);
+  async exportTemplateExcel(query?: { nomor?: string; customer?: string; signer?: string }): Promise<{ buffer: Buffer; filename: string }> {
+    const [suggestedNo, lh, templateNotes] = await Promise.all([
+      query?.nomor ? Promise.resolve(query.nomor) : this.docnum.suggest("invoiceOut"),
+      this.letterhead?.resolve(),
+      this.settings?.getTemplateNotesLines("invoice") ?? Promise.resolve([]),
+    ]);
+    const bankLines: string[] = [];
+    if (lh?.bankName && lh?.bankAccount) {
+      bankLines.push(`Pembayaran dapat ditransfer ke :`);
+      bankLines.push(`Bank : ${lh.bankName}`);
+      bankLines.push(`No. Rek : ${lh.bankAccount}`);
+      if (lh.bankHolder) bankLines.push(`Nama : ${lh.bankHolder}`);
+    }
+    const notes = [...templateNotes, ...bankLines];
     const { buildQuotationXlsx } = await import("../crm/quotation-excel.js");
     const buffer = await buildQuotationXlsx({
+      docType: "INVOICE",
+      quoteNo: suggestedNo,
+      date: new Date(),
+      city: lh?.city || "Bekasi",
+      customerName: query?.customer || "",
+      customerAddress: "Di Tempat",
+      letterhead: lh,
+      blankItems: true,
+      notes,
+      signerName: query?.signer || lh?.signatoryName || "Finance",
+      signerTitle: lh?.signatoryTitle || "Finance & Accounting",
+    });
+    return {
+      buffer,
+      filename: `Template-Invoice-${suggestedNo.replace(/\//g, "-")}.xlsx`,
+    };
+  }
+
+  async exportExcel(id: number): Promise<{ buffer: Buffer; filename: string }> {
+    const [ctx, lh, templateNotes] = await Promise.all([
+      this.resolveInvoiceExportContext(id),
+      this.letterhead?.resolve(),
+      this.settings?.getTemplateNotesLines("invoice") ?? Promise.resolve([]),
+    ]);
+    const { buildQuotationXlsx } = await import("../crm/quotation-excel.js");
+    const buffer = await buildQuotationXlsx({
+      docType: "INVOICE",
       quoteNo: ctx.row.number,
       date: ctx.row.date,
-      city: ctx.meta.city || ctx.quoteMeta?.city || "Bekasi",
+      city: ctx.meta.city || ctx.quoteMeta?.city || lh?.city || "Bekasi",
       customerName: ctx.row.customer?.name || "-",
       customerAddress: ctx.meta.customerAddress || ctx.quoteMeta?.customerAddress || ctx.row.customer?.address || "Di Tempat",
       leadName: ctx.row.project?.name || ctx.row.clientPo?.number || "Pekerjaan",
-      kopText: ctx.meta.kopText || ctx.quoteMeta?.kopText,
+      letterhead: lh,
       subject: this.exportSubject(ctx.row, ctx.meta.subject),
       intro: ctx.meta.intro || "Bersama surat ini kami sampaikan invoice penagihan untuk pekerjaan berikut :",
       items: ctx.items,
@@ -2821,9 +2864,9 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
       ppnIncluded: ctx.ppnIncluded,
       dpLabel: ctx.dpLabel,
       dpAmount: ctx.dpAmount,
-      notes: ctx.notes,
-      signerName: ctx.meta.signerName || "Finance",
-      signerTitle: ctx.meta.signerTitle || "Finance & Accounting",
+      notes: ctx.notes?.length ? ctx.notes : templateNotes,
+      signerName: ctx.meta.signerName || lh?.signatoryName || "Finance",
+      signerTitle: ctx.meta.signerTitle || lh?.signatoryTitle || "Finance & Accounting",
     });
 
     const filename = `${ctx.row.isProforma ? "Proforma" : "Invoice"}-${ctx.row.number.replace(/\//g, "-")}.xlsx`;
@@ -2831,17 +2874,21 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
   }
 
   async exportPdf(id: number): Promise<{ buffer: Buffer; filename: string }> {
-    const ctx = await this.resolveInvoiceExportContext(id);
+    const [ctx, lh, templateNotes] = await Promise.all([
+      this.resolveInvoiceExportContext(id),
+      this.letterhead?.resolve(),
+      this.settings?.getTemplateNotesLines("invoice") ?? Promise.resolve([]),
+    ]);
     const { buildQuotationPdf } = await import("../crm/quotation-excel.js");
     const buffer = await buildQuotationPdf({
+      docType: "INVOICE",
       quoteNo: ctx.row.number,
       date: ctx.row.date,
-      city: ctx.meta.city || ctx.quoteMeta?.city || "Bekasi",
+      city: ctx.meta.city || ctx.quoteMeta?.city || lh?.city || "Bekasi",
       customerName: ctx.row.customer?.name || "-",
       customerAddress: ctx.meta.customerAddress || ctx.quoteMeta?.customerAddress || ctx.row.customer?.address || "Di Tempat",
       leadName: ctx.row.project?.name || ctx.row.clientPo?.number || "Pekerjaan",
-      kopText: ctx.meta.kopText || ctx.quoteMeta?.kopText,
-      kopLogoUrl: ctx.meta.kopLogoUrl || ctx.quoteMeta?.kopLogoUrl,
+      letterhead: lh,
       subject: this.exportSubject(ctx.row, ctx.meta.subject),
       intro: ctx.meta.intro || "Bersama surat ini kami sampaikan invoice penagihan untuk pekerjaan berikut :",
       items: ctx.items,
@@ -2853,9 +2900,9 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
       ppnIncluded: ctx.ppnIncluded,
       dpLabel: ctx.dpLabel,
       dpAmount: ctx.dpAmount,
-      notes: ctx.notes,
-      signerName: ctx.meta.signerName || "Finance",
-      signerTitle: ctx.meta.signerTitle || "Finance & Accounting",
+      notes: ctx.notes?.length ? ctx.notes : templateNotes,
+      signerName: ctx.meta.signerName || lh?.signatoryName || "Finance",
+      signerTitle: ctx.meta.signerTitle || lh?.signatoryTitle || "Finance & Accounting",
     });
 
     const filename = `${ctx.row.isProforma ? "Proforma" : "Invoice"}-${ctx.row.number.replace(/\//g, "-")}.pdf`;

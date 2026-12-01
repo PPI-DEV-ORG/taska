@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, Res } from "@nestjs/common";
+import type { Response } from "express";
 import { IsOptional, IsString } from "class-validator";
 import { PosService } from "./pos.service.js";
 import { PoDto, PoListQuery, ShipmentDto } from "./dto.js";
@@ -28,6 +29,60 @@ export class PosController {
   @Require("procurement", "L")
   suggestNumber() {
     return this.service.suggestNumber();
+  }
+
+  @Get("template-excel")
+  @Require("procurement", "L")
+  async downloadTemplateExcel(
+    @Query("nomor") nomor: string | undefined,
+    @Query("supplier") supplier: string | undefined,
+    @Query("signer") signer: string | undefined,
+    @CurrentUser() user: RequestUser,
+    @Res() res: Response,
+  ) {
+    const { buffer, filename } = await this.service.exportTemplateExcel({
+      nomor,
+      supplier,
+      signer: signer || user?.name,
+    });
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    res.setHeader("Content-Length", buffer.length);
+    res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(filename)}"`);
+    res.end(buffer);
+  }
+
+  @Get(":id/excel")
+  @Require("procurement", "L")
+  async downloadExcel(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user: RequestUser,
+    @Res() res: Response,
+  ) {
+    const { buffer, filename } = await this.service.exportExcel(id, user?.name);
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    res.setHeader("Content-Length", buffer.length);
+    res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(filename)}"`);
+    res.end(buffer);
+  }
+
+  @Get(":id/pdf")
+  @Require("procurement", "L")
+  async downloadPdf(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user: RequestUser,
+    @Res() res: Response,
+  ) {
+    const { buffer, filename } = await this.service.exportPdf(id, user?.name);
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Length", buffer.length);
+    res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(filename)}"`);
+    res.end(buffer);
   }
 
   @Get(":id")

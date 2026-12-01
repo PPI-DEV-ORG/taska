@@ -1,5 +1,59 @@
 import ExcelJS from "exceljs";
 import { itemLineDiscount } from "./item-discount.js";
+import {
+  applyExcelLetterhead,
+  buildPdfLetterhead,
+  type ResolvedLetterhead,
+} from "../common/letterhead/letterhead.service.js";
+
+export type DocumentExportType = "QUOTATION" | "INVOICE" | "PO" | "SO";
+
+function getDocTypeConfig(docType: DocumentExportType = "QUOTATION", leadTitle?: string) {
+  const titleSuffix = leadTitle?.trim() || "Pekerjaan";
+  switch (docType) {
+    case "INVOICE":
+      return {
+        sheetName: "Invoice",
+        numberLabel: "Invoice No.",
+        recipientFallback: "Nama Customer",
+        defaultSubject: `Invoice Penagihan ${titleSuffix}`,
+        defaultIntro: "Bersama surat ini kami sampaikan invoice penagihan untuk pekerjaan berikut :",
+        defaultClosing:
+          "Demikian invoice penagihan ini kami sampaikan. Atas perhatian dan kerjasamanya kami ucapkan terima kasih.",
+      };
+    case "PO":
+      return {
+        sheetName: "Purchase Order",
+        numberLabel: "PO No.",
+        recipientFallback: "Nama Supplier",
+        defaultSubject: "Purchase Order Pengadaan Barang / Jasa",
+        defaultIntro: "Bersama surat ini kami sampaikan pemesanan barang / jasa dengan rincian sebagai berikut :",
+        defaultClosing:
+          "Demikian Purchase Order ini kami sampaikan. Mohon konfirmasi ketersediaan dan jadwal pengiriman.",
+      };
+    case "SO":
+      return {
+        sheetName: "Sales Order",
+        numberLabel: "SO No.",
+        recipientFallback: "Nama Customer",
+        defaultSubject: "Sales Order Konfirmasi Pesanan",
+        defaultIntro:
+          "Bersama surat ini kami sampaikan konfirmasi pesanan (Sales Order) dengan rincian sebagai berikut :",
+        defaultClosing:
+          "Demikian Sales Order ini kami sampaikan sebagai acuan pemrosesan dan pengiriman pesanan.",
+      };
+    default:
+      return {
+        sheetName: "Penawaran",
+        numberLabel: "Quote No.",
+        recipientFallback: "Nama Customer",
+        defaultSubject: `Penawaran Pengadaan Barang & Jasa Instalasi ${titleSuffix}`,
+        defaultIntro: `Sesuai permintaan Bapak / Ibu sebelumnya, berikut penawaran dari kami terkait pengadaan Barang & Jasa Instalasi ${titleSuffix}`,
+        defaultClosing:
+          "Sekian surat penawaran ini kami buat dengan harapan agar Bapak/Ibu bisa bekerjasama dengan perusahaan kami. Kami tunggu tanggapan dan kabar baik.",
+      };
+  }
+}
 
 export type QuotationItemData = {
   id: string;
@@ -78,28 +132,34 @@ const MONTHS_ID = [
   "Desember",
 ];
 
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+
 export function formatTanggalIndo(dateInput?: Date | string | null): string {
-  const d = dateInput ? new Date(dateInput) : new Date();
-  if (Number.isNaN(d.getTime())) {
-    const now = new Date();
-    return `${now.getDate()} ${MONTHS_ID[now.getMonth()]} ${now.getFullYear()}`;
-  }
-  return `${d.getDate()} ${MONTHS_ID[d.getMonth()]} ${d.getFullYear()}`;
+  const raw = dateInput ? new Date(dateInput) : new Date();
+  const base = Number.isNaN(raw.getTime()) ? new Date() : raw;
+  const wib = new Date(base.getTime() + WIB_OFFSET_MS);
+  return `${wib.getUTCDate()} ${MONTHS_ID[wib.getUTCMonth()]} ${wib.getUTCFullYear()}`;
 }
 
 export async function buildQuotationXlsx(params: {
+  docType?: DocumentExportType;
   quoteNo: string;
   date?: Date | string | null;
   city?: string;
   customerName?: string;
   customerAddress?: string;
   leadName?: string;
+  letterhead?: ResolvedLetterhead;
   kopText?: string;
   kopLogoUrl?: string;
   kopLogoDataUrl?: string;
   subject?: string;
   intro?: string;
+  closingText?: string;
   items?: QuotationItemData[];
+  /** Jika true, baris item dibiarkan kosong ber-rumus agar user mengisi manual di Excel. */
+  blankItems?: boolean;
+  blankRowCount?: number;
   total?: number;
   ppn?: number;
   pph?: number;
@@ -115,9 +175,12 @@ export async function buildQuotationXlsx(params: {
   signerName?: string;
   signerTitle?: string;
 }): Promise<Buffer> {
+  const docType = params.docType ?? "QUOTATION";
+  const cfg = getDocTypeConfig(docType, params.leadName);
   const wb = new ExcelJS.Workbook();
-  const ws = wb.addWorksheet("Penawaran", {
+  const ws = wb.addWorksheet(cfg.sheetName, {
     views: [{ showGridLines: true }],
+    pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
   });
 
   ws.columns = [
@@ -138,25 +201,29 @@ export async function buildQuotationXlsx(params: {
     right: { style: "thin", color: { argb: "FF000000" } },
   };
 
-  // 1. KOP SURAT (Rows 1-4, Merged A1:F4)
-  ws.mergeCells("A1:F4");
-  const kopCell = ws.getCell("A1");
-  kopCell.value = params.kopText?.trim() || "KOP SURAT";
-  kopCell.font = { name: "Calibri", size: 11, bold: true };
-  kopCell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-  for (let r = 1; r <= 4; r++) {
-    for (let c = 1; c <= 6; c++) {
-      ws.getCell(r, c).border = {
-        top: r === 1 ? { style: "thin", color: { argb: "FFBFBFBF" } } : undefined,
-        bottom: r === 4 ? { style: "thin", color: { argb: "FFBFBFBF" } } : undefined,
-        left: c === 1 ? { style: "thin", color: { argb: "FFBFBFBF" } } : undefined,
-        right: c === 6 ? { style: "thin", color: { argb: "FFBFBFBF" } } : undefined,
-      };
+  // 1. KOP SURAT (Rows 1-4, A1:F4)
+  if (params.letterhead) {
+    applyExcelLetterhead(wb, ws, params.letterhead, 6);
+  } else {
+    ws.mergeCells("A1:F4");
+    const kopCell = ws.getCell("A1");
+    kopCell.value = params.kopText?.trim() || "PT GHINA MULTI PRIMA";
+    kopCell.font = { name: "Calibri", size: 11, bold: true };
+    kopCell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    for (let r = 1; r <= 4; r++) {
+      for (let c = 1; c <= 6; c++) {
+        ws.getCell(r, c).border = {
+          top: r === 1 ? { style: "thin", color: { argb: "FFBFBFBF" } } : undefined,
+          bottom: r === 4 ? { style: "medium", color: { argb: "FF111827" } } : undefined,
+          left: c === 1 ? { style: "thin", color: { argb: "FFBFBFBF" } } : undefined,
+          right: c === 6 ? { style: "thin", color: { argb: "FFBFBFBF" } } : undefined,
+        };
+      }
     }
   }
 
-  // 2. Lokasi & Tanggal (Row 6, Right-aligned E6:F6)
-  const city = params.city?.trim() || "Bekasi";
+  // 2. Lokasi & Tanggal (Row 6, Right-aligned D6:F6)
+  const city = params.city?.trim() || params.letterhead?.city || "Bekasi";
   ws.mergeCells("D6:F6");
   const dateCell = ws.getCell("D6");
   dateCell.value = `${city}, ${formatTanggalIndo(params.date)}`;
@@ -169,23 +236,21 @@ export async function buildQuotationXlsx(params: {
   c7.font = serifFont;
 
   const c8 = ws.getCell("B8");
-  c8.value = params.customerName?.trim() || "-";
+  c8.value = params.customerName?.trim() || (params.blankItems ? "" : "-");
   c8.font = serifFont;
 
   const c9 = ws.getCell("B9");
   c9.value = params.customerAddress?.trim() || "Di Tempat";
   c9.font = serifBold;
 
-  // 4. Subject & Quote No (Rows 11-12)
-  const leadTitle = params.leadName?.trim() || "Pekerjaan";
-  const subjectText =
-    params.subject?.trim() || `Penawaran Pengadaan Barang & Jasa Instalasi ${leadTitle}`;
+  // 4. Subject & Document No (Rows 11-12)
+  const subjectText = params.subject?.trim() || cfg.defaultSubject;
   const c11 = ws.getCell("A11");
   c11.value = `Subject : ${subjectText}`;
   c11.font = serifFont;
 
   const c12 = ws.getCell("A12");
-  c12.value = `Quote No. : ${params.quoteNo}`;
+  c12.value = `${cfg.numberLabel} : ${params.quoteNo}`;
   c12.font = serifFont;
 
   // 5. Pembuka (Rows 14-15)
@@ -193,9 +258,7 @@ export async function buildQuotationXlsx(params: {
   c14.value = "Dengan hormat,";
   c14.font = serifFont;
 
-  const introText =
-    params.intro?.trim() ||
-    `Sesuai permintaan Bapak / Ibu sebelumnya, berikut penawaran dari kami terkait pengadaan Barang & Jasa Instalasi ${leadTitle}`;
+  const introText = params.intro?.trim() || cfg.defaultIntro;
   const c15 = ws.getCell("A15");
   c15.value = introText;
   c15.font = serifFont;
@@ -225,82 +288,132 @@ export async function buildQuotationXlsx(params: {
 
   // 7. Item Rows (Starting at Row 18)
   const rawItems = Array.isArray(params.items) ? params.items : [];
-  const effectiveItems: QuotationItemData[] =
-    rawItems.length > 0
-      ? rawItems
-      : [
-          {
-            id: "1",
-            item: params.leadName ? `Pengadaan & Instalasi ${params.leadName}` : "",
-            qty: 1,
-            satuan: "Lot",
-            harga: Number(params.total) || 0,
-          },
-        ];
-
+  const isBlankMode = Boolean(params.blankItems);
+  const blankCount = Math.max(1, params.blankRowCount ?? 8);
   const firstItemRow = 18;
   let calcSum = 0;
   let lineDiscSum = 0;
+  let lastItemRow = firstItemRow;
 
-  effectiveItems.forEach((it, idx) => {
-    const rIdx = firstItemRow + idx;
-    const row = ws.getRow(rIdx);
-    const qty = Number(it.qty) || 1;
-    const harga = Number(it.harga) || 0;
-    const lineDisc = itemLineDiscount({ ...it, qty });
-    const lineTotal = qty * harga - lineDisc;
-    calcSum += lineTotal;
-    lineDiscSum += lineDisc;
-    const discText = itemDiscountLabel(it, lineDisc);
+  if (isBlankMode) {
+    for (let idx = 0; idx < blankCount; idx++) {
+      const rIdx = firstItemRow + idx;
+      const row = ws.getRow(rIdx);
+      row.height = 20;
 
-    const cNo = row.getCell(1);
-    cNo.value = idx + 1;
-    cNo.alignment = { horizontal: "center", vertical: "middle" };
+      const cNo = row.getCell(1);
+      cNo.value = idx + 1;
+      cNo.alignment = { horizontal: "center", vertical: "middle" };
 
-    const cItem = row.getCell(2);
-    const snSuffix =
-      Array.isArray(it.serialNumbers) &&
-      it.serialNumbers.length > 0 &&
-      !it.serialNumbers.every((sn) => (it.item || "").includes(sn))
-        ? ` (SN: ${it.serialNumbers.join(", ")})`
-        : "";
-    cItem.value = `${it.item || ""}${snSuffix}${discText ? `\n${discText}` : ""}`;
-    cItem.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
+      const cItem = row.getCell(2);
+      cItem.value = null;
+      cItem.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
 
-    const cQty = row.getCell(3);
-    cQty.value = qty;
-    cQty.alignment = { horizontal: "center", vertical: "middle" };
+      const cQty = row.getCell(3);
+      cQty.value = null;
+      cQty.alignment = { horizontal: "center", vertical: "middle" };
 
-    const cSatuan = row.getCell(4);
-    cSatuan.value = it.satuan || "Unit";
-    cSatuan.alignment = { horizontal: "center", vertical: "middle" };
+      const cSatuan = row.getCell(4);
+      cSatuan.value = null;
+      cSatuan.alignment = { horizontal: "center", vertical: "middle" };
 
-    const cHarga = row.getCell(5);
-    cHarga.value = harga;
-    cHarga.numFmt = '"Rp"* #,##0';
-    cHarga.alignment = { horizontal: "right", vertical: "middle" };
+      const cHarga = row.getCell(5);
+      cHarga.value = null;
+      cHarga.numFmt = '"Rp"* #,##0';
+      cHarga.alignment = { horizontal: "right", vertical: "middle" };
 
-    const cTotal = row.getCell(6);
-    cTotal.value = { formula: lineDisc > 0 ? `C${rIdx}*E${rIdx}-${lineDisc}` : `C${rIdx}*E${rIdx}`, result: lineTotal };
-    cTotal.numFmt = '"Rp"* #,##0';
-    cTotal.alignment = { horizontal: "right", vertical: "middle" };
+      const cTotal = row.getCell(6);
+      cTotal.value = { formula: `IF(AND(C${rIdx}="",E${rIdx}=""),"",C${rIdx}*E${rIdx})`, result: 0 };
+      cTotal.numFmt = '"Rp"* #,##0';
+      cTotal.alignment = { horizontal: "right", vertical: "middle" };
 
-    for (let c = 1; c <= 6; c++) {
-      const cell = row.getCell(c);
-      cell.font = { name: "Calibri", size: 10 };
-      cell.border = thinBorder;
+      for (let c = 1; c <= 6; c++) {
+        const cell = row.getCell(c);
+        cell.font = { name: "Calibri", size: 10 };
+        cell.border = thinBorder;
+      }
     }
-  });
+    lastItemRow = firstItemRow + blankCount - 1;
+  } else {
+    const effectiveItems: QuotationItemData[] =
+      rawItems.length > 0
+        ? rawItems
+        : [
+            {
+              id: "1",
+              item: params.leadName ? `Pengadaan & Instalasi ${params.leadName}` : "",
+              qty: 1,
+              satuan: "Lot",
+              harga: Number(params.total) || 0,
+            },
+          ];
 
-  const lastItemRow = firstItemRow + effectiveItems.length - 1;
-  const finalTotal = rawItems.length > 0 ? calcSum : Number(params.total ?? calcSum) || 0;
-  const finalDisc = Math.max(0, (Number(params.discount ?? 0) || 0) - (rawItems.length > 0 ? lineDiscSum : 0));
+    effectiveItems.forEach((it, idx) => {
+      const rIdx = firstItemRow + idx;
+      const row = ws.getRow(rIdx);
+      const qty = Number(it.qty) || 1;
+      const harga = Number(it.harga) || 0;
+      const lineDisc = itemLineDiscount({ ...it, qty });
+      const lineTotal = qty * harga - lineDisc;
+      calcSum += lineTotal;
+      lineDiscSum += lineDisc;
+      const discText = itemDiscountLabel(it, lineDisc);
+
+      const cNo = row.getCell(1);
+      cNo.value = idx + 1;
+      cNo.alignment = { horizontal: "center", vertical: "middle" };
+
+      const cItem = row.getCell(2);
+      const snSuffix =
+        Array.isArray(it.serialNumbers) &&
+        it.serialNumbers.length > 0 &&
+        !it.serialNumbers.every((sn) => (it.item || "").includes(sn))
+          ? ` (SN: ${it.serialNumbers.join(", ")})`
+          : "";
+      cItem.value = `${it.item || ""}${snSuffix}${discText ? `\n${discText}` : ""}`;
+      cItem.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
+
+      const cQty = row.getCell(3);
+      cQty.value = qty;
+      cQty.alignment = { horizontal: "center", vertical: "middle" };
+
+      const cSatuan = row.getCell(4);
+      cSatuan.value = it.satuan || "Unit";
+      cSatuan.alignment = { horizontal: "center", vertical: "middle" };
+
+      const cHarga = row.getCell(5);
+      cHarga.value = harga;
+      cHarga.numFmt = '"Rp"* #,##0';
+      cHarga.alignment = { horizontal: "right", vertical: "middle" };
+
+      const cTotal = row.getCell(6);
+      cTotal.value = { formula: lineDisc > 0 ? `C${rIdx}*E${rIdx}-${lineDisc}` : `C${rIdx}*E${rIdx}`, result: lineTotal };
+      cTotal.numFmt = '"Rp"* #,##0';
+      cTotal.alignment = { horizontal: "right", vertical: "middle" };
+
+      for (let c = 1; c <= 6; c++) {
+        const cell = row.getCell(c);
+        cell.font = { name: "Calibri", size: 10 };
+        cell.border = thinBorder;
+      }
+    });
+    lastItemRow = firstItemRow + effectiveItems.length - 1;
+  }
+
+  const finalTotal = isBlankMode ? 0 : rawItems.length > 0 ? calcSum : Number(params.total ?? calcSum) || 0;
+  const finalDisc = isBlankMode
+    ? 0
+    : Math.max(0, (Number(params.discount ?? 0) || 0) - (rawItems.length > 0 ? lineDiscSum : 0));
   const netBeforeTax = Math.max(0, finalTotal - finalDisc);
-  const finalPpn =
-    params.ppn !== undefined ? Number(params.ppn) : Math.round(netBeforeTax * 0.11);
-  const finalPph = params.pph !== undefined ? Number(params.pph) : 0;
-  const finalGrandTotal =
-    params.grandTotal !== undefined && Number(params.grandTotal) > 0
+  const finalPpn = isBlankMode
+    ? 0
+    : params.ppn !== undefined
+      ? Number(params.ppn)
+      : Math.round(netBeforeTax * 0.11);
+  const finalPph = isBlankMode ? 0 : params.pph !== undefined ? Number(params.pph) : 0;
+  const finalGrandTotal = isBlankMode
+    ? 0
+    : params.grandTotal !== undefined && Number(params.grandTotal) > 0
       ? Number(params.grandTotal)
       : Math.max(0, netBeforeTax + (params.ppnIncluded ? 0 : finalPpn) - finalPph);
 
@@ -343,13 +456,21 @@ export async function buildQuotationXlsx(params: {
   // PPN (11%)
   const ppnRowIdx = currRow++;
   const lblPpn = ws.getCell(ppnRowIdx, 5);
-  lblPpn.value = finalPpn > 0 ? (params.ppnIncluded ? "PPN 11% (SUDAH TERMASUK)" : "PPN (11%)") : "PPN";
+  lblPpn.value = isBlankMode
+    ? "PPN (11%)"
+    : finalPpn > 0
+      ? params.ppnIncluded
+        ? "PPN 11% (SUDAH TERMASUK)"
+        : "PPN (11%)"
+      : "PPN";
   lblPpn.font = { name: "Calibri", size: 10, bold: true };
   lblPpn.alignment = { horizontal: "right", vertical: "middle" };
   lblPpn.border = thinBorder;
 
   const valPpn = ws.getCell(ppnRowIdx, 6);
-  if (finalPpn > 0 && params.ppnIncluded) {
+  if (isBlankMode) {
+    valPpn.value = { formula: `F${totalRowIdx}*0.11`, result: 0 };
+  } else if (finalPpn > 0 && params.ppnIncluded) {
     valPpn.value = finalPpn;
   } else if (finalPpn > 0) {
     const formulaStr = discRowIdx ? `(F${totalRowIdx}-F${discRowIdx})*0.11` : `F${totalRowIdx}*0.11`;
@@ -421,50 +542,63 @@ export async function buildQuotationXlsx(params: {
   }
 
   // 9. Notes Section
-  const notesRowIdx = currRow++;
-  const cNotes = ws.getCell(notesRowIdx, 1);
-  cNotes.value = "Notes:";
-  cNotes.font = serifFont;
-
   const notesList =
-    Array.isArray(params.notes) && params.notes.length > 0 ? params.notes : DEFAULT_QUOTATION_NOTES;
-  notesList.forEach((nText, idx) => {
-    const r = currRow++;
-    const isBankInfo = /^(pembayaran|bank|no\.\s*rek|nama|alamat|bekasi)/i.test(nText.trim());
-    if (!isBankInfo) {
-      const cNum = ws.getCell(r, 1);
-      cNum.value = idx + 1;
-      cNum.font = serifFont;
-      cNum.alignment = { horizontal: "center" };
-    }
+    params.notes !== undefined
+      ? params.notes
+      : docType === "QUOTATION"
+        ? DEFAULT_QUOTATION_NOTES
+        : [];
+  if (notesList.length > 0) {
+    const notesRowIdx = currRow++;
+    const cNotes = ws.getCell(notesRowIdx, 1);
+    cNotes.value = "Notes:";
+    cNotes.font = serifFont;
 
-    if (isBankInfo && nText.includes(" : ")) {
-      const parts = nText.split(" : ");
-      const cLabel = ws.getCell(r, 2);
-      cLabel.value = parts[0].trim();
-      cLabel.font = serifFont;
+    notesList.forEach((nText, idx) => {
+      const r = currRow++;
+      const isBankInfo = /^(pembayaran|bank|no\.\s*rek|nama|alamat|bekasi)/i.test(nText.trim());
+      if (!isBankInfo) {
+        const cNum = ws.getCell(r, 1);
+        cNum.value = idx + 1;
+        cNum.font = serifFont;
+        cNum.alignment = { horizontal: "center" };
+      }
 
-      const cVal = ws.getCell(r, 3);
-      cVal.value = `: ${parts.slice(1).join(" : ").trim()}`;
-      cVal.font = serifFont;
-    } else {
-      const cTxt = ws.getCell(r, 2);
-      cTxt.value = nText;
-      cTxt.font = serifFont;
-    }
-  });
+      if (isBankInfo && nText.includes(" : ")) {
+        const parts = nText.split(" : ");
+        const cLabel = ws.getCell(r, 2);
+        cLabel.value = parts[0].trim();
+        cLabel.font = serifFont;
+
+        const cVal = ws.getCell(r, 3);
+        cVal.value = `: ${parts.slice(1).join(" : ").trim()}`;
+        cVal.font = serifFont;
+      } else {
+        const cTxt = ws.getCell(r, 2);
+        cTxt.value = nText;
+        cTxt.font = serifFont;
+      }
+    });
+  }
 
   // Blank row
   currRow++;
 
-  // 10. Contact Info Block
-  const contacts: Array<{ text: string; link?: boolean }> = [
-    { text: "Telp : 021 2284 3608" },
-    { text: "WA   : 0859 5959 8852 / 0821 2345 9144" },
-    { text: "Email : cs@ghinamultiprima.co.id", link: true },
-    { text: "Email : iip.miftahullah@gmail.com", link: true },
-    { text: "www.ghinamultiprima.co.id", link: true },
-  ];
+  // 10. Contact Info Block (mengikuti Profil Perusahaan bila terisi, fallback PT Ghina Multi Prima)
+  const lh = params.letterhead;
+  const contacts: Array<{ text: string; link?: boolean }> =
+    lh && (lh.phone || lh.email || lh.website)
+      ? [
+          ...(lh.phone ? [{ text: `Telp : ${lh.phone}` }] : []),
+          ...(lh.email ? [{ text: `Email : ${lh.email}`, link: true }] : []),
+          ...(lh.website ? [{ text: lh.website, link: true }] : []),
+        ]
+      : [
+          { text: "Telp : 021 2284 3608" },
+          { text: "WA   : 0859 5959 8852 / 0821 2345 9144" },
+          { text: "Email : cs@ghinamultiprima.co.id", link: true },
+          { text: "www.ghinamultiprima.co.id", link: true },
+        ];
   contacts.forEach((ct) => {
     const r = currRow++;
     const cell = ws.getCell(r, 1);
@@ -485,8 +619,7 @@ export async function buildQuotationXlsx(params: {
   // 11. Closing Paragraph
   const closeRow = currRow++;
   const cClose = ws.getCell(closeRow, 1);
-  cClose.value =
-    "Sekian surat penawaran ini kami buat dengan harapan agar Bapak bisa bekerjasama dengan perusahaan kami. Kami tunggu tanggapan dan kabar baik";
+  cClose.value = params.closingText?.trim() || cfg.defaultClosing;
   cClose.font = serifFont;
 
   // Blank row
@@ -783,18 +916,23 @@ export async function parseQuotationXlsx(buffer: Buffer): Promise<{
 }
 
 export async function buildQuotationPdf(params: {
+  docType?: DocumentExportType;
   quoteNo: string;
   date?: Date | string | null;
   city?: string;
   customerName?: string;
   customerAddress?: string;
   leadName?: string;
+  letterhead?: ResolvedLetterhead;
   kopText?: string;
   kopLogoUrl?: string;
   kopLogoDataUrl?: string;
   subject?: string;
   intro?: string;
+  closingText?: string;
   items?: QuotationItemData[];
+  blankItems?: boolean;
+  blankRowCount?: number;
   total?: number;
   ppn?: number;
   pph?: number;
@@ -811,10 +949,15 @@ export async function buildQuotationPdf(params: {
   signerTitle?: string;
 }): Promise<Buffer> {
   const { renderPdf } = await import("../common/pdf.js");
+  const docType = params.docType ?? "QUOTATION";
+  const cfg = getDocTypeConfig(docType, params.leadName);
+  const isBlankMode = Boolean(params.blankItems);
+  const blankCount = Math.max(1, params.blankRowCount ?? 8);
 
   const rawItems = Array.isArray(params.items) ? params.items : [];
-  const effectiveItems: QuotationItemData[] =
-    rawItems.length > 0
+  const effectiveItems: QuotationItemData[] = isBlankMode
+    ? []
+    : rawItems.length > 0
       ? rawItems
       : [
           {
@@ -839,42 +982,59 @@ export async function buildQuotationPdf(params: {
     ],
   ];
 
-  effectiveItems.forEach((it, idx) => {
-    const qty = Number(it.qty) || 1;
-    const harga = Number(it.harga) || 0;
-    const lineDisc = itemLineDiscount({ ...it, qty });
-    const lineTotal = qty * harga - lineDisc;
-    calcSum += lineTotal;
-    lineDiscSum += lineDisc;
-    const discText = itemDiscountLabel(it, lineDisc);
+  if (isBlankMode) {
+    for (let idx = 0; idx < blankCount; idx++) {
+      tableBody.push([
+        { text: String(idx + 1), alignment: "center", fontSize: 9, margin: [0, 3, 0, 3] },
+        { text: " ", fontSize: 9 },
+        { text: " ", alignment: "center", fontSize: 9 },
+        { text: " ", alignment: "center", fontSize: 9 },
+        { text: " ", alignment: "right", fontSize: 9 },
+        { text: " ", alignment: "right", fontSize: 9 },
+      ]);
+    }
+  } else {
+    effectiveItems.forEach((it, idx) => {
+      const qty = Number(it.qty) || 1;
+      const harga = Number(it.harga) || 0;
+      const lineDisc = itemLineDiscount({ ...it, qty });
+      const lineTotal = qty * harga - lineDisc;
+      calcSum += lineTotal;
+      lineDiscSum += lineDisc;
+      const discText = itemDiscountLabel(it, lineDisc);
 
-    const snSuffix =
-      Array.isArray(it.serialNumbers) &&
-      it.serialNumbers.length > 0 &&
-      !it.serialNumbers.every((sn) => (it.item || "").includes(sn))
-        ? `\nSN: ${it.serialNumbers.join(", ")}`
-        : "";
+      const snSuffix =
+        Array.isArray(it.serialNumbers) &&
+        it.serialNumbers.length > 0 &&
+        !it.serialNumbers.every((sn) => (it.item || "").includes(sn))
+          ? `\nSN: ${it.serialNumbers.join(", ")}`
+          : "";
 
-    tableBody.push([
-      { text: String(idx + 1), alignment: "center", fontSize: 9 },
-      { text: `${it.item || "-"}${snSuffix}${discText ? `\n${discText}` : ""}`, fontSize: 9 },
-      { text: String(qty), alignment: "center", fontSize: 9 },
-      { text: it.satuan || "Unit", alignment: "center", fontSize: 9 },
-      { text: `Rp ${harga.toLocaleString("id-ID")}`, alignment: "right", fontSize: 9 },
-      { text: `Rp ${lineTotal.toLocaleString("id-ID")}`, alignment: "right", fontSize: 9 },
-    ]);
-  });
+      tableBody.push([
+        { text: String(idx + 1), alignment: "center", fontSize: 9 },
+        { text: `${it.item || "-"}${snSuffix}${discText ? `\n${discText}` : ""}`, fontSize: 9 },
+        { text: String(qty), alignment: "center", fontSize: 9 },
+        { text: it.satuan || "Unit", alignment: "center", fontSize: 9 },
+        { text: `Rp ${harga.toLocaleString("id-ID")}`, alignment: "right", fontSize: 9 },
+        { text: `Rp ${lineTotal.toLocaleString("id-ID")}`, alignment: "right", fontSize: 9 },
+      ]);
+    });
+  }
 
-  const finalTotal = rawItems.length > 0 ? calcSum : Number(params.total ?? calcSum) || 0;
-  const finalDisc = Math.max(0, (Number(params.discount ?? 0) || 0) - (rawItems.length > 0 ? lineDiscSum : 0));
+  const finalTotal = isBlankMode ? 0 : rawItems.length > 0 ? calcSum : Number(params.total ?? calcSum) || 0;
+  const finalDisc = isBlankMode
+    ? 0
+    : Math.max(0, (Number(params.discount ?? 0) || 0) - (rawItems.length > 0 ? lineDiscSum : 0));
   const netBeforeTax = Math.max(0, finalTotal - finalDisc);
-  const finalPpn =
-    params.ppn !== undefined
+  const finalPpn = isBlankMode
+    ? 0
+    : params.ppn !== undefined
       ? Number(params.ppn)
       : Math.round(netBeforeTax * 0.11);
-  const finalPph = params.pph !== undefined ? Number(params.pph) : 0;
-  const finalGrandTotal =
-    params.grandTotal !== undefined && Number(params.grandTotal) > 0
+  const finalPph = isBlankMode ? 0 : params.pph !== undefined ? Number(params.pph) : 0;
+  const finalGrandTotal = isBlankMode
+    ? 0
+    : params.grandTotal !== undefined && Number(params.grandTotal) > 0
       ? Number(params.grandTotal)
       : Math.max(0, netBeforeTax + (params.ppnIncluded ? 0 : finalPpn) - finalPph);
 
@@ -884,10 +1044,10 @@ export async function buildQuotationPdf(params: {
     {},
     {},
     { text: "TOTAL", bold: true, alignment: "right", fontSize: 9 },
-    { text: `Rp ${finalTotal.toLocaleString("id-ID")}`, bold: true, alignment: "right", fontSize: 9 },
+    { text: isBlankMode ? " " : `Rp ${finalTotal.toLocaleString("id-ID")}`, bold: true, alignment: "right", fontSize: 9 },
   ]);
 
-  if (finalDisc > 0) {
+  if (!isBlankMode && finalDisc > 0) {
     tableBody.push([
       { text: "", colSpan: 4, border: [false, false, false, false] },
       {},
@@ -903,11 +1063,22 @@ export async function buildQuotationPdf(params: {
     {},
     {},
     {},
-    { text: finalPpn > 0 ? (params.ppnIncluded ? "PPN 11% (SUDAH TERMASUK)" : "PPN (11%)") : "PPN", bold: true, alignment: "right", fontSize: 9 },
-    { text: `Rp ${finalPpn.toLocaleString("id-ID")}`, bold: true, alignment: "right", fontSize: 9 },
+    {
+      text: isBlankMode
+        ? "PPN (11%)"
+        : finalPpn > 0
+          ? params.ppnIncluded
+            ? "PPN 11% (SUDAH TERMASUK)"
+            : "PPN (11%)"
+          : "PPN",
+      bold: true,
+      alignment: "right",
+      fontSize: 9,
+    },
+    { text: isBlankMode ? " " : `Rp ${finalPpn.toLocaleString("id-ID")}`, bold: true, alignment: "right", fontSize: 9 },
   ]);
 
-  if (finalPph > 0) {
+  if (!isBlankMode && finalPph > 0) {
     tableBody.push([
       { text: "", colSpan: 4, border: [false, false, false, false] },
       {},
@@ -924,10 +1095,10 @@ export async function buildQuotationPdf(params: {
     {},
     {},
     { text: "GRAND TOTAL", bold: true, alignment: "right", fontSize: 9 },
-    { text: `Rp ${finalGrandTotal.toLocaleString("id-ID")}`, bold: true, alignment: "right", fontSize: 9 },
+    { text: isBlankMode ? " " : `Rp ${finalGrandTotal.toLocaleString("id-ID")}`, bold: true, alignment: "right", fontSize: 9 },
   ]);
 
-  if (params.dpLabel && params.dpAmount !== undefined) {
+  if (!isBlankMode && params.dpLabel && params.dpAmount !== undefined) {
     const formattedDpLabel = params.dpLabel.endsWith(":") ? params.dpLabel : `${params.dpLabel}    :`;
     tableBody.push([
       { text: "", colSpan: 4, border: [false, false, false, false] },
@@ -939,24 +1110,26 @@ export async function buildQuotationPdf(params: {
     ]);
   }
 
-  const city = params.city?.trim() || "Bekasi";
+  const city = params.city?.trim() || params.letterhead?.city || "Bekasi";
   const dateStr = `${city}, ${formatTanggalIndo(params.date)}`;
-  const leadTitle = params.leadName?.trim() || "Pekerjaan";
-  const subjectText =
-    params.subject?.trim() || `Penawaran Pengadaan Barang & Jasa Instalasi (${leadTitle})`;
-  const introText =
-    params.intro?.trim() ||
-    `Sesuai permintaan Bapak / Ibu sebelumnya, berikut penawaran dari kami terkait pengadaan Barang & Jasa Instalasi :`;
+  const subjectText = params.subject?.trim() || cfg.defaultSubject;
+  const introText = params.intro?.trim() || cfg.defaultIntro;
   const notesList =
-    Array.isArray(params.notes) && params.notes.length > 0 ? params.notes : DEFAULT_QUOTATION_NOTES;
+    params.notes !== undefined
+      ? params.notes
+      : docType === "QUOTATION"
+        ? DEFAULT_QUOTATION_NOTES
+        : [];
 
-  const docDefinition: Record<string, unknown> = {
-    pageSize: "A4",
-    pageMargins: [35, 30, 35, 30],
-    ...(params.kopLogoDataUrl ? { images: { kopLogo: params.kopLogoDataUrl } } : {}),
-    content: [
-      // KOP SURAT
-      {
+  const pdfKop = params.letterhead ? buildPdfLetterhead(params.letterhead) : null;
+  const images: Record<string, string> = {
+    ...(pdfKop?.images ?? {}),
+    ...(!pdfKop && params.kopLogoDataUrl ? { kopLogo: params.kopLogoDataUrl } : {}),
+  };
+
+  const kopBlock: Record<string, unknown> = pdfKop
+    ? pdfKop.block
+    : {
         table: {
           widths: params.kopLogoDataUrl ? [70, "*"] : ["*"],
           body: [
@@ -969,7 +1142,7 @@ export async function buildQuotationPdf(params: {
                     margin: [4, 6, 4, 6],
                   },
                   {
-                    text: params.kopText?.trim() || "KOP SURAT",
+                    text: params.kopText?.trim() || "PT GHINA MULTI PRIMA",
                     fontSize: params.kopText ? 10 : 14,
                     bold: true,
                     alignment: "center",
@@ -979,7 +1152,7 @@ export async function buildQuotationPdf(params: {
                 ]
               : [
                   {
-                    text: params.kopText?.trim() || "KOP SURAT",
+                    text: params.kopText?.trim() || "PT GHINA MULTI PRIMA",
                     fontSize: params.kopText ? 10 : 14,
                     bold: true,
                     alignment: "center",
@@ -996,7 +1169,31 @@ export async function buildQuotationPdf(params: {
           vLineColor: () => "#9ca3af",
         },
         margin: [0, 0, 0, 10],
-      },
+      };
+
+  const lh = params.letterhead;
+  const contactLines =
+    lh && (lh.phone || lh.email || lh.website)
+      ? [
+          { text: "Untuk pertanyaan lebih lanjut bisa hubungi kami melalui :\n", fontSize: 9 },
+          ...(lh.phone ? [{ text: `Telp    : ${lh.phone}\n`, fontSize: 9 }] : []),
+          ...(lh.email ? [{ text: `Email  : ${lh.email}\n`, fontSize: 9, color: "#1d4ed8" }] : []),
+          ...(lh.website ? [{ text: `${lh.website}\n\n`, fontSize: 9, bold: true, color: "#1d4ed8" }] : [{ text: "\n", fontSize: 9 }]),
+        ]
+      : [
+          { text: "Untuk pertanyaan lebih lanjut bisa hubungi kami melalui :\n", fontSize: 9 },
+          { text: "Telp    : 021 2284 3608\n", fontSize: 9 },
+          { text: "WA      : 0859 5959 8852 / 0821 2345 9144\n", fontSize: 9 },
+          { text: "Email  : cs@ghinamultiprima.co.id\n", fontSize: 9, color: "#1d4ed8" },
+          { text: "www.ghinamultiprima.co.id\n\n", fontSize: 9, bold: true, color: "#1d4ed8" },
+        ];
+
+  const docDefinition: Record<string, unknown> = {
+    pageSize: "A4",
+    pageMargins: [35, 30, 35, 30],
+    ...(Object.keys(images).length > 0 ? { images } : {}),
+    content: [
+      kopBlock,
       // Tanggal Kanan
       {
         text: dateStr,
@@ -1009,16 +1206,16 @@ export async function buildQuotationPdf(params: {
       {
         text: [
           { text: "Kepada Yth.\n", bold: true, fontSize: 10 },
-          { text: `${params.customerName || "Nama Customer"}\n`, bold: true, fontSize: 10 },
+          { text: `${params.customerName || cfg.recipientFallback}\n`, bold: true, fontSize: 10 },
           { text: `${params.customerAddress?.trim() || "Di Tempat"}\n\n`, bold: true, fontSize: 10 },
         ],
         margin: [0, 0, 0, 2],
       },
-      // Subject & Quote No
+      // Subject & Document No
       {
         text: [
           { text: `Subject : ${subjectText}\n`, bold: true, fontSize: 10 },
-          { text: `Quote No. : ${params.quoteNo}\n\n`, bold: true, fontSize: 10 },
+          { text: `${cfg.numberLabel} : ${params.quoteNo}\n\n`, bold: true, fontSize: 10 },
         ],
         margin: [0, 0, 0, 2],
       },
@@ -1047,35 +1244,33 @@ export async function buildQuotationPdf(params: {
         margin: [0, 0, 0, 10],
       },
       // Notes
-      {
-        text: "Notes:",
-        fontSize: 10,
-        bold: true,
-        margin: [0, 4, 0, 2],
-      },
-      ...notesList.map((n) => {
-        const isBankInfo = /^(pembayaran|bank|no\.\s*rek|nama|alamat|bekasi)/i.test(n.trim());
-        return {
-          text: isBankInfo ? n : `• ${n}`,
-          fontSize: 9,
-          margin: [isBankInfo ? 4 : 10, 1, 0, 1],
-          bold: /^(pembayaran|nama)/i.test(n.trim()),
-        };
-      }),
+      ...(notesList.length > 0
+        ? [
+            {
+              text: "Notes:",
+              fontSize: 10,
+              bold: true,
+              margin: [0, 4, 0, 2],
+            },
+            ...notesList.map((n) => {
+              const isBankInfo = /^(pembayaran|bank|no\.\s*rek|nama|alamat|bekasi)/i.test(n.trim());
+              return {
+                text: isBankInfo ? n : `• ${n}`,
+                fontSize: 9,
+                margin: [isBankInfo ? 4 : 10, 1, 0, 1],
+                bold: /^(pembayaran|nama)/i.test(n.trim()),
+              };
+            }),
+          ]
+        : []),
       // Kontak
       {
-        text: [
-          { text: "Untuk pertanyaan lebih lanjut bisa hubungi kami melalui :\n", fontSize: 9 },
-          { text: "Telp    : 021 2284 3608\n", fontSize: 9 },
-          { text: "WA      : 0859 5959 8852 / 0821 2345 9144\n", fontSize: 9 },
-          { text: "Email  : cs@ghinamultiprima.co.id\n", fontSize: 9, color: "#1d4ed8" },
-          { text: "www.ghinamultiprima.co.id\n\n", fontSize: 9, bold: true, color: "#1d4ed8" },
-        ],
-        margin: [0, 0, 0, 4],
+        text: contactLines,
+        margin: [0, 6, 0, 4],
       },
       // Penutup & TTD
       {
-        text: "Sekian surat penawaran ini kami buat dengan harapan agar Bapak/Ibu bisa bekerjasama dengan perusahaan kami. Kami tunggu tanggapan dan kabar baik.",
+        text: params.closingText?.trim() || cfg.defaultClosing,
         fontSize: 9,
         margin: [0, 0, 0, 10],
       },
@@ -1086,13 +1281,19 @@ export async function buildQuotationPdf(params: {
             stack: [
               { text: "TTD,\n\n\n\n", fontSize: 9 },
               {
-                text: params.signerName || "Nama Sales",
+                text: params.signerName || params.letterhead?.signatoryName || "Nama Penandatangan",
                 fontSize: 10,
                 bold: true,
                 decoration: "underline",
               },
-              ...(params.signerTitle?.trim()
-                ? [{ text: params.signerTitle.trim(), fontSize: 9, margin: [0, 2, 0, 0] }]
+              ...(params.signerTitle?.trim() || params.letterhead?.signatoryTitle
+                ? [
+                    {
+                      text: (params.signerTitle?.trim() || params.letterhead?.signatoryTitle) as string,
+                      fontSize: 9,
+                      margin: [0, 2, 0, 0],
+                    },
+                  ]
                 : []),
             ],
           },

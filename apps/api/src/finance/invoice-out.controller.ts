@@ -51,6 +51,24 @@ export class InvoiceOutController {
     return this.service.suggestNumber();
   }
 
+  @Get("template-excel")
+  @Require("financeOut", "L")
+  async downloadTemplateExcel(
+    @Query("nomor") nomor: string | undefined,
+    @Query("customer") customer: string | undefined,
+    @Query("signer") signer: string | undefined,
+    @Res() res: Response,
+  ) {
+    const { buffer, filename } = await this.service.exportTemplateExcel({ nomor, customer, signer });
+    res.setHeader(
+      "Content-Type",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    );
+    res.setHeader("Content-Length", buffer.length);
+    res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(filename)}"`);
+    res.end(buffer);
+  }
+
   @Get("efaktur/export")
   @Require("financeOut", "L")
   async exportEfaktur(

@@ -51,6 +51,7 @@ export class QuotationsController {
     @Query("lead") lead: string | undefined,
     @Query("nomor") nomor: string | undefined,
     @Query("signer") signer: string | undefined,
+    @Query("blank") blank: string | undefined,
     @Res() res: Response,
   ) {
     const { buffer, filename } = await this.service.exportTemplateExcel({
@@ -59,6 +60,7 @@ export class QuotationsController {
       lead,
       nomor,
       signer,
+      blank: blank === "1" || blank === "true",
     });
     res.setHeader(
       "Content-Type",

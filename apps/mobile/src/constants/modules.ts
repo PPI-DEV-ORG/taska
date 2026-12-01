@@ -115,7 +115,7 @@ export type CompanyProfile = {
 };
 
 export const DEFAULT_COMPANY_PROFILE: CompanyProfile = {
-  name: "PT Samtek",
+  name: "PT Ghina Multi Prima",
   tagline: "General Contractor, IT & Security System Integrator",
   address: "Bekasi, Jawa Barat",
   city: "Bekasi",
@@ -125,7 +125,7 @@ export const DEFAULT_COMPANY_PROFILE: CompanyProfile = {
   npwp: "",
   bankName: "",
   bankAccount: "",
-  bankHolder: "",
+  bankHolder: "PT Ghina Multi Prima",
   signatoryName: "Direktur Utama",
   signatoryTitle: "Direktur",
   logoFileId: "",

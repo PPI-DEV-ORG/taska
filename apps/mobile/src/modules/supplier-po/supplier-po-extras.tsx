@@ -1,7 +1,7 @@
 import * as React from "react";
 import { View, Linking, Pressable, ScrollView } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { CheckCircle2, ChevronDown, ChevronUp, Circle, PackageCheck, Plus, Printer, RotateCcw, Trash2, Check, Edit2 } from "lucide-react-native";
+import { CheckCircle2, ChevronDown, ChevronUp, Circle, FileDown, PackageCheck, Plus, Printer, RotateCcw, Trash2, Check, Edit2 } from "lucide-react-native";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { Input } from "@/components/ui/input";
@@ -12,7 +12,7 @@ import { statusText } from "@/lib/labels";
 import { DatePicker, SearchableSelect, formatThousands } from "@/components/akuntra/dialogs";
 import { FileUploader, FileUploaderHandle } from "@/components/akuntra/file-uploader";
 import { useApp } from "@/store/app-store";
-import { api, apiBase, authFileUrl } from "@/services/api";
+import { api, apiBase, authFileUrl, downloadSupplierPoExcel, downloadSupplierPoPdf } from "@/services/api";
 import { colors } from "@/tokens";
 import { rupiah, tanggal } from "@/lib/format";
 import { ROLE_LABEL, type Row } from "@/constants/modules";
@@ -666,10 +666,38 @@ export function SupplierPoExtras({ row, onRefresh }: { row: Row; onRefresh?: () 
       <Panel
         title="Status & Dokumen"
         right={
-          <Button size="sm" variant="outline" onPress={printPo} className="flex-row items-center gap-1.5">
-            <Printer size={14} color={colors.text} />
-            <Text className="text-xs">Cetak PO</Text>
-          </Button>
+          <View className="flex-row flex-wrap items-center gap-1.5">
+            <Button
+              size="sm"
+              variant="outline"
+              onPress={() => {
+                void downloadSupplierPoPdf(row.id, row.nomor).then((ok) => {
+                  if (!ok) toast("Gagal mengunduh PDF PO", "danger");
+                });
+              }}
+              className="flex-row items-center gap-1.5"
+            >
+              <FileDown size={14} color={colors.text} />
+              <Text className="text-xs">PDF</Text>
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onPress={() => {
+                void downloadSupplierPoExcel(row.id, row.nomor).then((ok) => {
+                  if (!ok) toast("Gagal mengunduh Excel PO", "danger");
+                });
+              }}
+              className="flex-row items-center gap-1.5"
+            >
+              <FileDown size={14} color={colors.text} />
+              <Text className="text-xs">Excel</Text>
+            </Button>
+            <Button size="sm" variant="outline" onPress={printPo} className="flex-row items-center gap-1.5">
+              <Printer size={14} color={colors.text} />
+              <Text className="text-xs">Cetak PO</Text>
+            </Button>
+          </View>
         }
       >
         <View className="gap-4">

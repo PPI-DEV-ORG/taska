@@ -1,6 +1,6 @@
 import * as React from "react";
 import { View, ScrollView, Image, Pressable } from "react-native";
-import { Building2, FileText, Trash2, RotateCcw, CheckCircle2 } from "lucide-react-native";
+import { Building2, FileText, StickyNote, Trash2, RotateCcw, CheckCircle2 } from "lucide-react-native";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,7 @@ import { Text } from "@/components/ui/text";
 import { FormField } from "@/components/akuntra/basics";
 import { FileUploader } from "@/components/akuntra/file-uploader";
 import { useApp } from "@/store/app-store";
-import { apiBase, uploadFile, authFileUrl } from "@/services/api";
+import { authFileUrl, getTemplateNotes, updateTemplateNotes, uploadFile, type TemplateNotesConfig } from "@/services/api";
 import { colors } from "@/tokens";
 import { cn } from "@/lib/utils";
 import type { CompanyProfile } from "@/constants/modules";
@@ -91,15 +91,34 @@ export function CompanyProfileDialog({
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  initialTab?: "company" | "formats";
+  initialTab?: "company" | "formats" | "notes";
 }) {
   const { companyProfile, updateCompanyProfile, docFormats, updateDocFormats, toast } = useApp();
-  const [tab, setTab] = React.useState<"company" | "formats">(initialTab);
+  const [tab, setTab] = React.useState<"company" | "formats" | "notes">(initialTab);
   const [form, setForm] = React.useState<CompanyProfile>(companyProfile);
   const [formats, setFormats] = React.useState<Record<string, string>>({});
+  const [templateNotes, setTemplateNotes] = React.useState<TemplateNotesConfig>({
+    po: "",
+    so: "",
+    invoice: "",
+    quotation: "",
+  });
   const [previousInputs, setPreviousInputs] = React.useState({ open, initialTab, companyProfile, docFormats });
   const [saving, setSaving] = React.useState(false);
   const [uploadingLogo, setUploadingLogo] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!open) return;
+    let active = true;
+    getTemplateNotes()
+      .then((res) => {
+        if (active && res) setTemplateNotes(res);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [open]);
 
   if (
     open !== previousInputs.open ||
@@ -151,6 +170,9 @@ export function CompanyProfileDialog({
           return;
         }
         await updateCompanyProfile(form);
+      } else if (tab === "notes") {
+        await updateTemplateNotes(templateNotes);
+        toast("Catatan / footer template dokumen berhasil disimpan");
       } else {
         await updateDocFormats(formats);
       }
@@ -211,6 +233,20 @@ export function CompanyProfileDialog({
               <FileText size={15} color={tab === "formats" ? colors.primary : colors.textSecondary} />
               <Text className={cn("text-xs font-bold", tab === "formats" ? "text-primary" : "text-foreground")}>
                 Format Nomor Dokumen Kustom
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setTab("notes")}
+              className={cn(
+                "px-3.5 py-2 rounded-xl border flex-row items-center gap-2",
+                tab === "notes"
+                  ? "bg-primary/15 border-primary"
+                  : "bg-panel/60 border-border hover:bg-panel",
+              )}
+            >
+              <StickyNote size={15} color={tab === "notes" ? colors.primary : colors.textSecondary} />
+              <Text className={cn("text-xs font-bold", tab === "notes" ? "text-primary" : "text-foreground")}>
+                Catatan Template (PO/SO/INV/QUO)
               </Text>
             </Pressable>
           </View>
@@ -422,6 +458,49 @@ export function CompanyProfileDialog({
                 </View>
               </View>
             </View>
+          ) : tab === "notes" ? (
+            <View className="gap-4 py-2">
+              <View className="bg-primary/10 border border-primary/30 rounded-xl p-3 flex-row items-start gap-2.5">
+                <CheckCircle2 size={16} color={colors.primary} />
+                <Text className="text-xs text-foreground flex-1 leading-relaxed">
+                  Catatan / footer di bawah otomatis dicetak pada bagian bawah{" "}
+                  <Text className="text-xs font-bold">Template Excel (.xlsx)</Text> dan ekspor dokumen yang diunduh berikutnya. Tulis satu poin per baris.
+                </Text>
+              </View>
+              {(
+                [
+                  {
+                    key: "po",
+                    label: "Catatan Purchase Order (PO)",
+                    placeholder: "Contoh: Barang dikirim sesuai jadwal. Lampirkan surat jalan & invoice asli saat pengiriman.",
+                  },
+                  {
+                    key: "so",
+                    label: "Catatan Sales Order (SO)",
+                    placeholder: "Contoh: Mohon konfirmasi kesesuaian pesanan sebelum pengiriman dilakukan.",
+                  },
+                  {
+                    key: "invoice",
+                    label: "Catatan Invoice / Faktur",
+                    placeholder: "Contoh: Pembayaran ditransfer ke rekening resmi perusahaan dengan mencantumkan nomor invoice.",
+                  },
+                  {
+                    key: "quotation",
+                    label: "Catatan Quotation / Penawaran",
+                    placeholder: "Contoh: Penawaran berlaku 1 bulan. Garansi perangkat 1 Tahun, instalasi 3 Bulan.",
+                  },
+                ] as const
+              ).map((item) => (
+                <FormField key={item.key} label={item.label}>
+                  <Textarea
+                    value={templateNotes[item.key]}
+                    onChangeText={(v) => setTemplateNotes((prev) => ({ ...prev, [item.key]: v }))}
+                    placeholder={item.placeholder}
+                    numberOfLines={3}
+                  />
+                </FormField>
+              ))}
+            </View>
           ) : (
             <View className="gap-4 py-2">
               <View className="bg-panel/60 border border-border rounded-xl p-3.5 gap-2">
@@ -512,7 +591,9 @@ export function CompanyProfileDialog({
                 ? "Menyimpan..."
                 : tab === "company"
                   ? "Simpan Profil & Kop Perusahaan"
-                  : "Simpan Format Nomor Dokumen"}
+                  : tab === "notes"
+                    ? "Simpan Catatan Template"
+                    : "Simpan Format Nomor Dokumen"}
             </Text>
           </Button>
         </DialogFooter>

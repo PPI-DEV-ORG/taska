@@ -34,7 +34,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useApp } from "@/store/app-store";
-import { api, apiOrigin } from "@/services/api";
+import { api, apiOrigin, downloadClientPoExcel, downloadClientPoPdf } from "@/services/api";
 import { colors } from "@/tokens";
 import { rupiah, tanggal } from "@/lib/format";
 import {
@@ -883,7 +883,31 @@ export function ClientPoExtras({
                   }
                 >
                   <Printer size={12} color={colors.text} />
-                  <Text className="text-[11px]">Buat / Cetak PDF SO</Text>
+                  <Text className="text-[11px]">Cetak SO</Text>
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 px-2 flex-row items-center gap-1"
+                  onPress={() => {
+                    void downloadClientPoPdf(row.id, row.nomorSo || row.nomor).then((ok) => {
+                      if (!ok) toast("Gagal mengunduh PDF SO", "danger");
+                    });
+                  }}
+                >
+                  <Text className="text-[11px]">Unduh PDF</Text>
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 px-2 flex-row items-center gap-1"
+                  onPress={() => {
+                    void downloadClientPoExcel(row.id, row.nomorSo || row.nomor).then((ok) => {
+                      if (!ok) toast("Gagal mengunduh Excel SO", "danger");
+                    });
+                  }}
+                >
+                  <Text className="text-[11px]">Unduh Excel</Text>
                 </Button>
               </View>
             </View>

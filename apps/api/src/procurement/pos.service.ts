@@ -1,5 +1,5 @@
 import { splitPurchasePayment } from "../accounting/purchase-vat.js";
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
@@ -23,6 +23,9 @@ import {
 } from "./purchase-flow.js";
 import { cleanName } from "../common/utils/names.js";
 import { itemDiscountFields, itemLineDiscount } from "../crm/item-discount.js";
+import { SettingsService } from "../settings/settings.service.js";
+import { LetterheadService } from "../common/letterhead/letterhead.service.js";
+import { buildQuotationPdf, buildQuotationXlsx, type QuotationItemData } from "../crm/quotation-excel.js";
 
 type PoMeta = {
   supplierSoNumber?: string | null;
@@ -46,6 +49,8 @@ export class PosService {
     private readonly approvals: ApprovalsService,
     private readonly postingService: PostingService,
     private readonly mappingService: MappingService,
+    @Optional() private readonly letterhead?: LetterheadService,
+    @Optional() private readonly settings?: SettingsService,
   ) {
     this.approvals.onChange("SUPPLIER_PO", (entityId, status) => this.onApproval(entityId, status));
   }
@@ -1070,5 +1075,102 @@ export class PosService {
     });
     this.notifications.dataChange("supplier-pos", "delete", id);
     return { id, deleted: true };
+  }
+
+  async exportTemplateExcel(query?: { nomor?: string; supplier?: string; signer?: string }): Promise<{ buffer: Buffer; filename: string }> {
+    const [suggestedNo, lh, notes] = await Promise.all([
+      query?.nomor ? Promise.resolve(query.nomor) : this.docnum.suggest("pesanan"),
+      this.letterhead?.resolve(),
+      this.settings?.getTemplateNotesLines("po") ?? Promise.resolve([]),
+    ]);
+    const buffer = await buildQuotationXlsx({
+      docType: "PO",
+      quoteNo: suggestedNo,
+      date: new Date(),
+      city: lh?.city || "Bekasi",
+      customerName: query?.supplier || "",
+      customerAddress: "Di Tempat",
+      letterhead: lh,
+      blankItems: true,
+      notes,
+      signerName: query?.signer || lh?.signatoryName || "Procurement",
+      signerTitle: lh?.signatoryTitle || "Purchasing",
+    });
+    return {
+      buffer,
+      filename: `Template-PO-${suggestedNo.replace(/\//g, "-")}.xlsx`,
+    };
+  }
+
+  private async buildPoExportParams(id: number, signerName?: string) {
+    const [row, lh, notes] = await Promise.all([
+      this.prisma.main.supplierPO.findUnique({
+        where: { id },
+        include: {
+          supplier: true,
+          creator: { select: { id: true, name: true } },
+          project: { select: { id: true, name: true } },
+          items: { include: { product: { select: { id: true, sku: true, name: true, unit: true } } } },
+        },
+      }),
+      this.letterhead?.resolve(),
+      this.settings?.getTemplateNotesLines("po") ?? Promise.resolve([]),
+    ]);
+    if (!row) throw new NotFoundException("PO supplier tidak ditemukan");
+
+    const items: QuotationItemData[] = row.items.map((it, idx) => ({
+      id: String(it.id ?? idx + 1),
+      item: it.product?.name || it.customName || "Barang",
+      qty: Number(it.qty) || 1,
+      satuan: it.product?.unit || it.customUnit || "Unit",
+      harga: Number(it.price) || 0,
+      diskon: Number(it.diskon ?? 0) || undefined,
+      diskonPct: Number(it.diskonPct ?? 0) || undefined,
+    }));
+
+    const poNotes = [
+      ...(row.paymentTerms ? [`Syarat Pembayaran: ${row.paymentTerms}`] : []),
+      ...notes,
+    ];
+    const ppnMode = toPpnMode(row.ppnMode);
+    const totalNum = Number(row.total) || 0;
+    const ppnNum = Number(row.ppn ?? 0) || 0;
+    const pphNum = Number(row.pph ?? 0) || 0;
+
+    return {
+      row,
+      params: {
+        docType: "PO" as const,
+        quoteNo: row.number,
+        date: row.date ?? row.createdAt,
+        city: lh?.city || "Bekasi",
+        customerName: row.supplier?.name || "-",
+        customerAddress: row.supplier?.city || "Di Tempat",
+        leadName: row.project?.name || row.number,
+        letterhead: lh,
+        items,
+        total: Number(row.dpp ?? totalNum) || totalNum,
+        ppn: ppnMode === "none" ? 0 : ppnNum,
+        ppnIncluded: ppnMode === "include",
+        pph: pphNum,
+        tipePph: row.tipePph || undefined,
+        grandTotal: totalNum,
+        notes: poNotes,
+        signerName: signerName || row.creator?.name || lh?.signatoryName || "Procurement",
+        signerTitle: lh?.signatoryTitle || "Purchasing",
+      },
+    };
+  }
+
+  async exportExcel(id: number, signerName?: string): Promise<{ buffer: Buffer; filename: string }> {
+    const { row, params } = await this.buildPoExportParams(id, signerName);
+    const buffer = await buildQuotationXlsx(params);
+    return { buffer, filename: `PO-${row.number.replace(/\//g, "-")}.xlsx` };
+  }
+
+  async exportPdf(id: number, signerName?: string): Promise<{ buffer: Buffer; filename: string }> {
+    const { row, params } = await this.buildPoExportParams(id, signerName);
+    const buffer = await buildQuotationPdf(params);
+    return { buffer, filename: `PO-${row.number.replace(/\//g, "-")}.pdf` };
   }
 }

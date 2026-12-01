@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Post, Put } from "@nestjs/common";
 import { IsArray, IsObject, IsOptional, IsString, MinLength } from "class-validator";
-import { SettingsService, type CompanyProfile } from "./settings.service.js";
+import { SettingsService, type CompanyProfile, type TemplateNotes } from "./settings.service.js";
 import { Require } from "../common/decorators/require-permission.decorator.js";
 import { CurrentUser, type RequestUser } from "../common/decorators/current-user.decorator.js";
 
@@ -34,6 +34,13 @@ class UpdateCompanyDto implements Partial<CompanyProfile> {
   @IsOptional() @IsString() poTerms?: string;
 }
 
+class UpdateTemplateNotesDto implements Partial<TemplateNotes> {
+  @IsOptional() @IsString() po?: string;
+  @IsOptional() @IsString() so?: string;
+  @IsOptional() @IsString() invoice?: string;
+  @IsOptional() @IsString() quotation?: string;
+}
+
 class SaveRoleDto {
   @IsString() @MinLength(1) code!: string;
   @IsString() @MinLength(1) name!: string;
@@ -58,6 +65,17 @@ export class SettingsController {
   @Require("settings", "U")
   updateCompany(@Body() dto: UpdateCompanyDto, @CurrentUser() user: RequestUser) {
     return this.settings.updateCompanyProfile(dto, user);
+  }
+
+  @Get("template-notes")
+  getTemplateNotes() {
+    return this.settings.getTemplateNotes();
+  }
+
+  @Put("template-notes")
+  @Require("settings", "U")
+  updateTemplateNotes(@Body() dto: UpdateTemplateNotesDto, @CurrentUser() user: RequestUser) {
+    return this.settings.updateTemplateNotes(dto, user);
   }
 
   @Get("doc-formats")

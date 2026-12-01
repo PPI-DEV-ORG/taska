@@ -12,6 +12,7 @@ import { DocumentNumberService } from "../document-number/document-number.servic
 import { ApprovalsService } from "../approvals/approvals.service.js";
 import { UploadService } from "../upload/upload.service.js";
 import { SettingsService } from "../settings/settings.service.js";
+import { LetterheadService } from "../common/letterhead/letterhead.service.js";
 import { ReservationsService } from "../stock/reservations.service.js";
 import { paginate, type PageQuery } from "../common/dto/page-query.js";
 import { orderBy, pageSkip } from "../common/utils/query.js";
@@ -69,6 +70,7 @@ export class QuotationsService {
     private readonly upload: UploadService,
     private readonly reservations: ReservationsService,
     private readonly settings: SettingsService,
+    private readonly letterhead: LetterheadService,
   ) {}
 
   private async resolveKopDefaults(meta?: any): Promise<{ kopText?: string; kopLogoDataUrl?: string }> {
@@ -736,15 +738,19 @@ export class QuotationsService {
     if (!row) throw new NotFoundException("Penawaran tidak ditemukan");
 
     const meta = (await this.getMetaMap([id])).get(id);
-    const kop = await this.resolveKopDefaults(meta);
+    const [lh, defaultNotes] = await Promise.all([
+      this.letterhead.resolve(),
+      this.settings.getTemplateNotesLines("quotation"),
+    ]);
     const buffer = await buildQuotationXlsx({
+      docType: "QUOTATION",
       quoteNo: row.number,
       date: row.createdAt,
-      city: meta?.city || "Bekasi",
+      city: meta?.city || lh.city || "Bekasi",
       customerName: row.customer?.name || "-",
       customerAddress: meta?.customerAddress || row.customer?.address || "Di Tempat",
       leadName: row.lead?.name || "-",
-      kopText: kop.kopText,
+      letterhead: lh,
       subject: meta?.subject,
       intro: meta?.intro,
       items: meta?.items ?? [],
@@ -753,9 +759,9 @@ export class QuotationsService {
       discount: Number(row.discount),
       grandTotal: Number(row.grandTotal),
       ppnIncluded: quotationPpnIncluded(row),
-      notes: meta?.notes ?? DEFAULT_QUOTATION_NOTES,
-      signerName: meta?.signerName || row.owner?.name || "Sales",
-      signerTitle: meta?.signerTitle,
+      notes: meta?.notes?.length ? meta.notes : defaultNotes.length ? defaultNotes : DEFAULT_QUOTATION_NOTES,
+      signerName: meta?.signerName || row.owner?.name || lh.signatoryName || "Sales",
+      signerTitle: meta?.signerTitle || lh.signatoryTitle,
     });
 
     const filename = `Penawaran-${row.number.replace(/\//g, "-")}.xlsx`;
@@ -775,17 +781,19 @@ export class QuotationsService {
     if (!row) throw new NotFoundException("Penawaran tidak ditemukan");
 
     const meta = (await this.getMetaMap([id])).get(id);
-    const kop = await this.resolveKopDefaults(meta);
+    const [lh, defaultNotes] = await Promise.all([
+      this.letterhead.resolve(),
+      this.settings.getTemplateNotesLines("quotation"),
+    ]);
     const buffer = await buildQuotationPdf({
+      docType: "QUOTATION",
       quoteNo: row.number,
       date: row.createdAt,
-      city: meta?.city || "Bekasi",
+      city: meta?.city || lh.city || "Bekasi",
       customerName: row.customer?.name || "-",
       customerAddress: meta?.customerAddress || row.customer?.address || "Di Tempat",
       leadName: row.lead?.name || "-",
-      kopText: kop.kopText,
-      kopLogoUrl: (meta as any)?.kopLogoUrl,
-      kopLogoDataUrl: kop.kopLogoDataUrl,
+      letterhead: lh,
       subject: meta?.subject,
       intro: meta?.intro,
       items: meta?.items ?? [],
@@ -794,24 +802,31 @@ export class QuotationsService {
       discount: Number(row.discount),
       grandTotal: Number(row.grandTotal),
       ppnIncluded: quotationPpnIncluded(row),
-      notes: meta?.notes ?? DEFAULT_QUOTATION_NOTES,
-      signerName: meta?.signerName || row.owner?.name || "Sales",
-      signerTitle: meta?.signerTitle,
+      notes: meta?.notes?.length ? meta.notes : defaultNotes.length ? defaultNotes : DEFAULT_QUOTATION_NOTES,
+      signerName: meta?.signerName || row.owner?.name || lh.signatoryName || "Sales",
+      signerTitle: meta?.signerTitle || lh.signatoryTitle,
     });
 
     const filename = `Penawaran-${row.number.replace(/\//g, "-")}.pdf`;
     return { buffer, filename };
   }
 
-  /** Download template Excel (.xlsx) dari Lead / parameter sebelum atau saat penawaran dibuat. */
+  /** Download template Excel (.xlsx) kosongan atau dari Lead sebelum penawaran dibuat. */
   async exportTemplateExcel(query: {
     leadId?: number;
     customer?: string;
     lead?: string;
     nomor?: string;
     signer?: string;
+    blank?: boolean;
   }): Promise<{ buffer: Buffer; filename: string }> {
-    if (query.leadId) {
+    const [lh, templateNotes] = await Promise.all([
+      this.letterhead.resolve(),
+      this.settings.getTemplateNotesLines("quotation"),
+    ]);
+    const notes = templateNotes.length ? templateNotes : DEFAULT_QUOTATION_NOTES;
+
+    if (query.leadId && !query.blank) {
       const existing = await this.prisma.main.quotation.findFirst({
         where: { leadId: Number(query.leadId) },
       });
@@ -821,23 +836,25 @@ export class QuotationsService {
       const leadRow = await this.prisma.main.lead.findUnique({
         where: { id: Number(query.leadId) },
         include: {
-          customer: { select: { name: true } },
+          customer: { select: { name: true, address: true } },
           owner: { select: { name: true } },
         },
       });
       if (leadRow) {
         const suggestedNo = await this.docnum.suggest("penawaran");
-        const kop = await this.resolveKopDefaults();
         const buffer = await buildQuotationXlsx({
+          docType: "QUOTATION",
           quoteNo: query.nomor || suggestedNo,
           date: new Date(),
-          city: "Bekasi",
-          customerName: leadRow.customer?.name || query.customer || "-",
+          city: lh.city || "Bekasi",
+          customerName: leadRow.customer?.name || query.customer || "",
+          customerAddress: leadRow.customer?.address || "Di Tempat",
           leadName: leadRow.name,
-          total: Number(leadRow.estimatedValue) || 0,
-          signerName: leadRow.owner?.name || query.signer || "Sales",
-          kopText: kop.kopText,
-          kopLogoDataUrl: kop.kopLogoDataUrl,
+          letterhead: lh,
+          blankItems: true,
+          notes,
+          signerName: leadRow.owner?.name || query.signer || lh.signatoryName || "Sales",
+          signerTitle: lh.signatoryTitle,
         });
         const safeName = leadRow.name.replace(/[^a-zA-Z0-9_-]/g, "-");
         return { buffer, filename: `Template-Penawaran-${safeName}.xlsx` };
@@ -845,16 +862,18 @@ export class QuotationsService {
     }
 
     const suggestedNo = query.nomor || (await this.docnum.suggest("penawaran"));
-    const kop = await this.resolveKopDefaults();
     const buffer = await buildQuotationXlsx({
+      docType: "QUOTATION",
       quoteNo: suggestedNo,
       date: new Date(),
-      city: "Bekasi",
-      customerName: query.customer || "-",
+      city: lh.city || "Bekasi",
+      customerName: query.customer || "",
       leadName: query.lead || "Pekerjaan",
-      signerName: query.signer || "Sales",
-      kopText: kop.kopText,
-      kopLogoDataUrl: kop.kopLogoDataUrl,
+      letterhead: lh,
+      blankItems: true,
+      notes,
+      signerName: query.signer || lh.signatoryName || "Sales",
+      signerTitle: lh.signatoryTitle,
     });
     return {
       buffer,
@@ -862,15 +881,22 @@ export class QuotationsService {
     };
   }
 
-  /** Download template PDF dari Lead / parameter sebelum atau saat penawaran dibuat. */
+  /** Download template PDF kosongan atau dari Lead sebelum penawaran dibuat. */
   async exportTemplatePdf(query: {
     leadId?: number;
     customer?: string;
     lead?: string;
     nomor?: string;
     signer?: string;
+    blank?: boolean;
   }): Promise<{ buffer: Buffer; filename: string }> {
-    if (query.leadId) {
+    const [lh, templateNotes] = await Promise.all([
+      this.letterhead.resolve(),
+      this.settings.getTemplateNotesLines("quotation"),
+    ]);
+    const notes = templateNotes.length ? templateNotes : DEFAULT_QUOTATION_NOTES;
+
+    if (query.leadId && !query.blank) {
       const existing = await this.prisma.main.quotation.findFirst({
         where: { leadId: Number(query.leadId) },
       });
@@ -880,23 +906,25 @@ export class QuotationsService {
       const leadRow = await this.prisma.main.lead.findUnique({
         where: { id: Number(query.leadId) },
         include: {
-          customer: { select: { name: true } },
+          customer: { select: { name: true, address: true } },
           owner: { select: { name: true } },
         },
       });
       if (leadRow) {
         const suggestedNo = await this.docnum.suggest("penawaran");
-        const kop = await this.resolveKopDefaults();
         const buffer = await buildQuotationPdf({
+          docType: "QUOTATION",
           quoteNo: query.nomor || suggestedNo,
           date: new Date(),
-          city: "Bekasi",
-          customerName: leadRow.customer?.name || query.customer || "-",
+          city: lh.city || "Bekasi",
+          customerName: leadRow.customer?.name || query.customer || "",
+          customerAddress: leadRow.customer?.address || "Di Tempat",
           leadName: leadRow.name,
-          total: Number(leadRow.estimatedValue) || 0,
-          signerName: leadRow.owner?.name || query.signer || "Sales",
-          kopText: kop.kopText,
-          kopLogoDataUrl: kop.kopLogoDataUrl,
+          letterhead: lh,
+          blankItems: true,
+          notes,
+          signerName: leadRow.owner?.name || query.signer || lh.signatoryName || "Sales",
+          signerTitle: lh.signatoryTitle,
         });
         const safeName = leadRow.name.replace(/[^a-zA-Z0-9_-]/g, "-");
         return { buffer, filename: `Template-Penawaran-${safeName}.pdf` };
@@ -904,16 +932,18 @@ export class QuotationsService {
     }
 
     const suggestedNo = query.nomor || (await this.docnum.suggest("penawaran"));
-    const kop = await this.resolveKopDefaults();
     const buffer = await buildQuotationPdf({
+      docType: "QUOTATION",
       quoteNo: suggestedNo,
       date: new Date(),
-      city: "Bekasi",
-      customerName: query.customer || "-",
+      city: lh.city || "Bekasi",
+      customerName: query.customer || "",
       leadName: query.lead || "Pekerjaan",
-      signerName: query.signer || "Sales",
-      kopText: kop.kopText,
-      kopLogoDataUrl: kop.kopLogoDataUrl,
+      letterhead: lh,
+      blankItems: true,
+      notes,
+      signerName: query.signer || lh.signatoryName || "Sales",
+      signerTitle: lh.signatoryTitle,
     });
     return {
       buffer,
