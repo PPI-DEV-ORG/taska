@@ -10,6 +10,7 @@ import { ProcurementDashboard } from "@/modules/dashboard/components/procurement
 import { FinanceDashboard } from "@/modules/dashboard/components/finance-dashboard";
 import { GudangDashboard } from "@/modules/dashboard/components/gudang-dashboard";
 import { SeDashboard } from "@/modules/dashboard/components/se-dashboard";
+import { CustomRoleDashboard } from "@/modules/dashboard/components/custom-role-dashboard";
 
 export default function DashboardScreen() {
   const { user, data, approvals, decide } = useApp();
@@ -74,5 +75,12 @@ export default function DashboardScreen() {
     return <SeDashboard user={user} data={data} isMobile={isMobile} />;
   }
 
-  return null;
+  return (
+    <CustomRoleDashboard
+      user={user}
+      data={data}
+      approvals={approvals}
+      isMobile={isMobile}
+    />
+  );
 }

@@ -70,7 +70,17 @@ export function mapDeliveryNotes(raw: any, base: Row): Row {
       (raw.withGoods ? raw.reportText || "Membawa barang" : "-"),
     status: toLabel("delivery-notes", raw.status),
     persetujuan:
-      raw.status === "PENDING" ? "Menunggu persetujuan" : "Disetujui",
+      raw.approval?.status === "DISETUJUI"
+        ? "Disetujui"
+        : raw.approval?.status === "DITOLAK"
+          ? "Ditolak"
+          : raw.approval?.status === "MENUNGGU"
+            ? "Menunggu persetujuan"
+            : raw.status === "PENDING"
+              ? "Menunggu persetujuan"
+              : raw.status === "DIBATALKAN"
+                ? "Dibatalkan"
+                : "Disetujui",
     withGoods: !!raw.withGoods,
     reportText: raw.reportText ?? "",
     items: raw.items ?? [],
