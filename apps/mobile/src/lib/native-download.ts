@@ -1,4 +1,14 @@
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
+
+/** Buka URL file/dokumen secara aman di Web (tab baru) maupun Android/iOS (Linking.openURL). */
+export function openExternalUrl(url: string): void {
+  if (!url) return;
+  if (Platform.OS === "web" && typeof window !== "undefined" && typeof window.open === "function") {
+    window.open(url, "_blank");
+    return;
+  }
+  Linking.openURL(url).catch(() => {});
+}
 
 function uint8ToBase64(bytes: Uint8Array): string {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

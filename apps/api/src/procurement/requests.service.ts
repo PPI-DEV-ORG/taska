@@ -366,16 +366,11 @@ export class RequestsService {
     }
 
     if (projectId && items.length > 0) {
+      const seenProductIds = new Set<number>();
       for (const item of items) {
-        if (!item.productId) continue;
-        const existingReq = await this.prisma.main.projectRequirement.findFirst({
-          where: { projectId, productId: item.productId },
-        });
-        if (!existingReq) {
-          await this.prisma.main.projectRequirement.create({
-            data: { projectId, productId: item.productId, qty: item.qty },
-          }).catch(() => {});
-        }
+        if (!item.productId || seenProductIds.has(item.productId)) continue;
+        seenProductIds.add(item.productId);
+        await this.syncProjectRequirementFromRequests(projectId, item.productId);
       }
     }
 
@@ -693,27 +688,11 @@ export class RequestsService {
     }
 
     if ((dto.status === "DIKIRIM" || dto.status === "DITERIMA") && row.projectId) {
+      const seenProductIds = new Set<number>();
       for (const item of row.items) {
-        if (!item.productId) continue;
-        const existing = await this.prisma.main.projectRequirement.findFirst({
-          where: { projectId: row.projectId, productId: item.productId },
-        });
-        if (existing) {
-          await this.prisma.main.projectRequirement.update({
-            where: { id: existing.id },
-            data: { reservedQty: item.qty, status: "DIRESERVE" },
-          }).catch(() => {});
-        } else {
-          await this.prisma.main.projectRequirement.create({
-            data: {
-              projectId: row.projectId,
-              productId: item.productId,
-              qty: item.qty,
-              reservedQty: item.qty,
-              status: "DIRESERVE",
-            },
-          }).catch(() => {});
-        }
+        if (!item.productId || seenProductIds.has(item.productId)) continue;
+        seenProductIds.add(item.productId);
+        await this.syncProjectRequirementFromRequests(row.projectId, item.productId);
       }
     }
 
@@ -1195,5 +1174,69 @@ export class RequestsService {
       }),
     );
     return { requestId: id, number: row.number, items, allEnough: items.every((i) => i.enough) };
+  }
+
+  /**
+   * Sinkronkan ProjectRequirement dari seluruh PurchaseRequest proyek untuk (projectId, productId)
+   * secara kumulatif & idempotent (agar 2+ PR untuk barang sama tidak saling timpa reservedQty,
+   * dan transisi DIKIRIM -> DITERIMA tidak menghitung ganda).
+   */
+  private async syncProjectRequirementFromRequests(projectId: number, productId: number) {
+    const [deliveredAgg, activeAgg, existing] = await Promise.all([
+      this.prisma.main.purchaseRequestItem.aggregate({
+        where: {
+          productId,
+          purchaseRequest: { projectId, status: { in: ["DIKIRIM", "DITERIMA"] } },
+        },
+        _sum: { qty: true },
+      }),
+      this.prisma.main.purchaseRequestItem.aggregate({
+        where: {
+          productId,
+          purchaseRequest: { projectId, status: { notIn: ["DITOLAK", "DIBATALKAN"] } },
+        },
+        _sum: { qty: true },
+      }),
+      this.prisma.main.projectRequirement.findFirst({
+        where: { projectId, productId },
+      }),
+    ]);
+
+    const deliveredQty = Number(deliveredAgg._sum.qty ?? 0);
+    const activePrQty = Number(activeAgg._sum.qty ?? 0);
+
+    if (existing) {
+      const stockResAgg = await this.prisma.main.stockReservation.aggregate({
+        where: { requirementId: existing.id, releasedAt: null },
+        _sum: { qty: true },
+      });
+      const activeStockResQty = Number(stockResAgg._sum.qty ?? 0);
+      const nextQty = Math.max(existing.qty, activePrQty);
+      const nextReserved = Math.min(nextQty, Math.max(existing.reservedQty, activeStockResQty + deliveredQty));
+      const nextStatus = nextReserved > 0 ? "DIRESERVE" : existing.status;
+
+      if (nextQty !== existing.qty || nextReserved !== existing.reservedQty || nextStatus !== existing.status) {
+        await this.prisma.main.projectRequirement.update({
+          where: { id: existing.id },
+          data: {
+            qty: nextQty,
+            reservedQty: nextReserved,
+            status: nextStatus as never,
+          },
+        }).catch(() => {});
+      }
+    } else if (activePrQty > 0 || deliveredQty > 0) {
+      const nextQty = Math.max(activePrQty, deliveredQty);
+      const nextReserved = Math.min(nextQty, deliveredQty);
+      await this.prisma.main.projectRequirement.create({
+        data: {
+          projectId,
+          productId,
+          qty: nextQty,
+          reservedQty: nextReserved,
+          status: (nextReserved > 0 ? "DIRESERVE" : "DIBUTUHKAN") as never,
+        },
+      }).catch(() => {});
+    }
   }
 }

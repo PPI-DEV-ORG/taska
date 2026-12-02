@@ -4,6 +4,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
 import { colors } from "@/tokens";
+import { openExternalUrl } from "@/lib/native-download";
 import { api, apiBase, authFileUrl } from "@/services/api";
 import { useApp } from "@/store/app-store";
 import {
@@ -129,18 +130,13 @@ export function FileDetailModal({
 
   const handleOpenPreview = () => {
     if (!file) return;
-    const url = authFileUrl(file.id);
-    if (typeof window !== "undefined") {
-      window.open(url, "_blank");
-    } else {
-      Linking.openURL(url).catch(() => {});
-    }
+    openExternalUrl(authFileUrl(file.id));
   };
 
   const handleDownload = () => {
     if (!file) return;
     const url = authFileUrl(file.id);
-    if (typeof window !== "undefined") {
+    if (Platform.OS === "web" && typeof document !== "undefined") {
       const a = document.createElement("a");
       a.href = url;
       a.download = file.originalName || file.displayName || `file-${file.id}`;
@@ -148,7 +144,7 @@ export function FileDetailModal({
       a.click();
       document.body.removeChild(a);
     } else {
-      Linking.openURL(url).catch(() => {});
+      openExternalUrl(url);
     }
   };
 
