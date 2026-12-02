@@ -84,6 +84,8 @@
   "scripts": {
     "start": "expo start",
     "build": "expo export -p web -c",
+    "build:staging": "node ./scripts/build-with-env.mjs staging",
+    "build:prod": "node ./scripts/build-with-env.mjs production",
     "build:app": "npx eas-cli login && npx eas-cli build -p android --profile production",
     "build:app:staging": "npx eas-cli login && npx eas-cli build -p android --profile staging",
     "update:app": "node ./scripts/eas-update.mjs production",
