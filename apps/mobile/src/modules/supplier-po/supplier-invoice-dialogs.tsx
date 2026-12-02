@@ -3,6 +3,7 @@ import { View, Linking, Platform, ScrollView } from "react-native";
 import {
   FileText,
   Download,
+  Eye,
   Check,
   CreditCard,
   ExternalLink,
@@ -24,6 +25,7 @@ import { FormField } from "@/components/akuntra/basics";
 import { StatusBadge } from "@/components/akuntra/status-badge";
 import { DatePicker, formatThousands, SearchableSelect, SupplierSelect } from "@/components/akuntra/dialogs";
 import { FileUploader, type FileUploaderHandle } from "@/components/akuntra/file-uploader";
+import { openFilePreview } from "@/components/akuntra/file-preview-modal";
 import { useApp } from "@/store/app-store";
 import { api, authFileUrl } from "@/services/api";
 import { adaptRow } from "@/services/adapters";
@@ -32,13 +34,13 @@ import { colors } from "@/tokens";
 import { rupiah } from "@/lib/format";
 import { type Row } from "@/constants/modules";
 
-export function openDownloadFile(fileId: number | string) {
+export function openDownloadFile(
+  fileId: number | string,
+  fileName?: string | null,
+  mimeType?: string | null,
+) {
   const url = authFileUrl(fileId);
-  if (Platform.OS === "web" && typeof window !== "undefined") {
-    window.open(url, "_blank");
-  } else {
-    void Linking.openURL(url);
-  }
+  openFilePreview({ url, fileName, mimeType });
 }
 
 export function SupplierInvoiceDetailDialog({
@@ -260,10 +262,16 @@ export function SupplierInvoiceDetailDialog({
                   size="sm"
                   variant="outline"
                   className="h-7 px-2.5 flex-row items-center gap-1"
-                  onPress={() => openDownloadFile(displayInvoice.fileId)}
+                  onPress={() =>
+                    openDownloadFile(
+                      displayInvoice.fileId,
+                      displayInvoice.file?.originalName,
+                      displayInvoice.file?.mimeType,
+                    )
+                  }
                 >
-                  <Download size={13} color={colors.text} />
-                  <Text className="text-xs">Buka / Unduh</Text>
+                  <Eye size={13} color={colors.text} />
+                  <Text className="text-xs">Lihat</Text>
                 </Button>
               </View>
             ) : (
@@ -293,10 +301,16 @@ export function SupplierInvoiceDetailDialog({
                   size="sm"
                   variant="outline"
                   className="h-7 px-2.5 flex-row items-center gap-1"
-                  onPress={() => openDownloadFile(effectiveTransferFileId)}
+                  onPress={() =>
+                    openDownloadFile(
+                      effectiveTransferFileId,
+                      (displayInvoice as any).transferFile?.originalName,
+                      (displayInvoice as any).transferFile?.mimeType,
+                    )
+                  }
                 >
-                  <Download size={13} color={colors.text} />
-                  <Text className="text-xs">Buka / Unduh</Text>
+                  <Eye size={13} color={colors.text} />
+                  <Text className="text-xs">Lihat</Text>
                 </Button>
               </View>
             ) : (
@@ -329,7 +343,7 @@ export function SupplierInvoiceDetailDialog({
                       className="h-7 px-2 flex-row items-center gap-1"
                       onPress={() => openDownloadFile(p.fileId || effectiveTransferFileId)}
                     >
-                      <Download size={12} color={colors.primary} />
+                      <Eye size={12} color={colors.primary} />
                       <Text className="text-xs text-primary">Bukti Transfer</Text>
                     </Button>
                   ) : null}

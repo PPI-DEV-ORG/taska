@@ -22,7 +22,7 @@ import { Panel } from "@/components/akuntra/basics";
 import { StatusBadge } from "@/components/akuntra/status-badge";
 import { FileUploader } from "@/components/akuntra/file-uploader";
 import { useApp } from "@/store/app-store";
-import { openExternalUrl } from "@/lib/native-download";
+import { openFilePreview } from "@/components/akuntra/file-preview-modal";
 import { api, apiBase, uploadFile, authFileUrl } from "@/services/api";
 import { colors } from "@/tokens";
 import { rupiah } from "@/lib/format";
@@ -981,7 +981,7 @@ export function QuotationExtras({
                   <Button
                     variant="outline"
                     size="sm"
-                    onPress={() => openExternalUrl(authFileUrl(activeManualFileId))}
+                    onPress={() => openFilePreview({ url: authFileUrl(activeManualFileId), title: `Penawaran v${activeManualVersionNum}` })}
                     className="h-8 px-2.5 flex-row items-center gap-1"
                   >
                     <FileText size={12} color={colors.primary} />
@@ -1118,7 +1118,7 @@ export function QuotationExtras({
                     size="sm"
                     variant="outline"
                     onPress={() => {
-                      openExternalUrl(authFileUrl(ver.fileId));
+                      openFilePreview({ url: authFileUrl(ver.fileId), fileName: ver.file || undefined, title: `Revisi v${ver.v}` });
                       toast(`Membuka dokumen v${ver.v}`);
                     }}
                     className="flex-row items-center gap-1.5 h-8 px-2.5 max-w-full bg-primary/10 border-primary"
@@ -1246,7 +1246,7 @@ export function QuotationExtras({
                       <Button
                         size="sm"
                         variant="ghost"
-                        onPress={() => openExternalUrl(fileUrl)}
+                        onPress={() => openFilePreview({ url: fileUrl, fileName: f.originalName || f.name || undefined })}
                       >
                         <ExternalLink size={14} color={colors.primary} />
                         <Text className="text-xs text-primary font-medium">Buka</Text>

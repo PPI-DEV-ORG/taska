@@ -16,6 +16,7 @@ import {
 } from "lucide-react-native";
 import * as ImagePicker from "expo-image-picker";
 import { Button } from "@/components/ui/button";
+import { openFilePreview } from "@/components/akuntra/file-preview-modal";
 import { Text } from "@/components/ui/text";
 import { Input } from "@/components/ui/input";
 import { Panel } from "@/components/akuntra/basics";
@@ -267,7 +268,7 @@ export function DocumentationPhotosPanel({
 
     try {
       for (const [i, item] of stagedItems.entries()) {
-        setUploadProgress(`Mengunggah berkas ${i + 1} dari ${stagedItems.length}... (${item.name})`);
+        setUploadProgress(`Mengunggah ${i + 1}/${stagedItems.length}... (${item.name})`);
         const payload = item.blob ?? (item.uri ? { uri: item.uri, name: item.name, type: item.isPdf ? "application/pdf" : "image/jpeg" } : null);
         const fileKind = item.isPdf ? "dokumen" : "foto";
         const fileId = await uploadFile(payload, fileKind, category);
@@ -449,7 +450,7 @@ export function DocumentationPhotosPanel({
                     </View>
 
                     <Pressable
-                      onPress={() => Linking.openURL(fileUrl).catch(() => {})}
+                      onPress={() => openFilePreview({ url: fileUrl, fileName: p.originalName, mimeType: p.mimeType || "application/pdf" })}
                       className="bg-card/70 border border-border/60 rounded-lg p-3 flex-col items-center justify-center gap-1.5 cursor-pointer hover:bg-card active:opacity-80"
                     >
                       <View className="size-11 rounded-full bg-danger/10 items-center justify-center">
@@ -541,7 +542,7 @@ export function DocumentationPhotosPanel({
                 </Text>
               </View>
 
-              <View className="flex-row items-center gap-2">
+              <View className="flex-row items-center gap-2 max-w-full min-w-0">
                 <Button
                   size="sm"
                   variant="outline"
@@ -554,10 +555,14 @@ export function DocumentationPhotosPanel({
                   size="sm"
                   onPress={handleUploadAll}
                   disabled={uploading}
-                  className="bg-primary hover:bg-primary/90"
+                  className="bg-primary hover:bg-primary/90 shrink min-w-0 max-w-full overflow-hidden"
                 >
-                  <Upload size={14} color="#fff" className="mr-1.5" />
-                  <Text className="text-xs text-white font-semibold">
+                  <Upload size={14} color="#fff" className="shrink-0" />
+                  <Text
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                    className="text-xs text-white font-semibold shrink min-w-0 truncate"
+                  >
                     {uploading ? (uploadProgress || "Mengunggah...") : `Unggah ${stagedItems.length} Berkas Sekarang`}
                   </Text>
                 </Button>

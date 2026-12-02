@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/akuntra/basics";
 import { colors } from "@/tokens";
-import { openExternalUrl } from "@/lib/native-download";
+import { openFilePreview } from "@/components/akuntra/file-preview-modal";
 import { api, apiBase, authFileUrl } from "@/services/api";
 import { useApp } from "@/store/app-store";
 import {
@@ -201,7 +201,11 @@ export function FileManagementScreen() {
   };
 
   const handleQuickPreview = (fileItem: FileItem) => {
-    openExternalUrl(authFileUrl(fileItem.id));
+    openFilePreview({
+      url: authFileUrl(fileItem.id),
+      fileName: fileItem.originalName || fileItem.displayName,
+      mimeType: fileItem.mimeType,
+    });
   };
 
   const handleTabChange = (tab: "overview" | "drive" | "files" | "orphans" | "providers" | "migration") => {

@@ -13,6 +13,7 @@ import { configureReanimatedLogger, ReanimatedLogLevel } from "react-native-rean
 import { NAV_THEME } from "@/lib/theme";
 import { AppProvider, useApp } from "@/store/app-store";
 import { AppErrorBoundary } from "@/components/akuntra/error-boundary";
+import { FilePreviewHost } from "@/components/akuntra/file-preview-modal";
 
 try {
   configureReanimatedLogger({
@@ -55,6 +56,7 @@ function NavigationShell() {
         }}
       />
       <PortalHost />
+      <FilePreviewHost />
     </ThemeProvider>
   );
 }

@@ -13,7 +13,7 @@ import { SupplierInvoiceDetailDialog } from "@/modules/supplier-po/supplier-invo
 import { RecordClientPoDialog } from "@/modules/project/record-client-po-dialog";
 import { SerialItemPickerModal } from "@/components/akuntra/serial-item-picker";
 import { useApp } from "@/store/app-store";
-import { openExternalUrl } from "@/lib/native-download";
+import { openFilePreview } from "@/components/akuntra/file-preview-modal";
 import { api, apiBase, downloadDocumentationPdf, authFileUrl } from "@/services/api";
 import { FileUploader, type FileUploaderHandle } from "@/components/akuntra/file-uploader";
 import { colors } from "@/tokens";
@@ -689,7 +689,7 @@ export function ProjectExtras({ row, section }: { row: Row; section?: "boq" | "d
       if (res?.fileId) {
         toast("Dokumen BAST resmi berhasil dibuat & tersimpan di Tab Dokumen!");
         setBastOpen(false);
-        openExternalUrl(authFileUrl(res.fileId));
+        openFilePreview({ url: authFileUrl(res.fileId), title: "Dokumen BAST", mimeType: "application/pdf" });
         await reload();
       }
     } catch (err: any) {
