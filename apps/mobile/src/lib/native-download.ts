@@ -1,4 +1,17 @@
-import { Platform } from "react-native";
+import { Linking, Platform } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+const ANDROID_DOWNLOAD_DIR_KEY = "akuntra_android_download_dir";
+
+/** Buka URL file/dokumen secara aman di Web (tab baru) maupun Android/iOS (Linking.openURL). */
+export function openExternalUrl(url: string): void {
+  if (!url) return;
+  if (Platform.OS === "web" && typeof window !== "undefined" && typeof window.open === "function") {
+    window.open(url, "_blank");
+    return;
+  }
+  Linking.openURL(url).catch(() => {});
+}
 
 function uint8ToBase64(bytes: Uint8Array): string {
   const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -47,6 +60,86 @@ export async function downloadAndShareUrl(
     throw new Error(`Gagal mengunduh berkas (HTTP ${res.status})`);
   }
   return shareUri(res.uri, mimeType, filename);
+}
+
+/**
+ * Simpan file dari URL API langsung ke penyimpanan perangkat Android (via Storage Access Framework)
+ * tanpa membuka menu Share. Pada iOS tetap membuka Share Sheet ("Save to Files").
+ */
+export async function saveUrlToDevice(
+  url: string,
+  filename: string,
+  headers?: Record<string, string>,
+  mimeType?: string,
+): Promise<{ saved: boolean; cancelled?: boolean; filename: string }> {
+  const safeName = sanitizeFilename(filename);
+  if (Platform.OS === "web") {
+    return { saved: false, filename: safeName };
+  }
+  if (Platform.OS !== "android") {
+    const ok = await downloadAndShareUrl(url, safeName, headers, mimeType);
+    return { saved: ok, filename: safeName };
+  }
+
+  const FileSystem = await import("expo-file-system/legacy");
+  const dir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
+  if (!dir) throw new Error("Direktori cache perangkat tidak tersedia.");
+
+  const tempUri = `${dir}dl_${Date.now()}_${safeName}`;
+  try {
+    const res = await FileSystem.downloadAsync(url, tempUri, headers ? { headers } : undefined);
+    if (res.status < 200 || res.status >= 300) {
+      throw new Error(`Gagal mengunduh berkas (HTTP ${res.status})`);
+    }
+    const base64 = await FileSystem.readAsStringAsync(res.uri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    const resolvedMime =
+      mimeType ||
+      (safeName.toLowerCase().endsWith(".pdf")
+        ? "application/pdf"
+        : safeName.toLowerCase().endsWith(".png")
+          ? "image/png"
+          : /\.(jpe?g)$/i.test(safeName)
+            ? "image/jpeg"
+            : safeName.toLowerCase().endsWith(".xlsx")
+              ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              : safeName.toLowerCase().endsWith(".docx")
+                ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                : "application/octet-stream");
+
+    const writeToSafDir = async (dirUri: string) => {
+      const destUri = await FileSystem.StorageAccessFramework.createFileAsync(
+        dirUri,
+        safeName,
+        resolvedMime,
+      );
+      await FileSystem.writeAsStringAsync(destUri, base64, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+    };
+
+    const cachedDirUri = await AsyncStorage.getItem(ANDROID_DOWNLOAD_DIR_KEY);
+    if (cachedDirUri) {
+      try {
+        await writeToSafDir(cachedDirUri);
+        return { saved: true, filename: safeName };
+      } catch {
+        // Izin folder lama mungkin sudah dicabut -> minta ulang di bawah
+        await AsyncStorage.removeItem(ANDROID_DOWNLOAD_DIR_KEY).catch(() => {});
+      }
+    }
+
+    const perm = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+    if (!perm.granted || !perm.directoryUri) {
+      return { saved: false, cancelled: true, filename: safeName };
+    }
+    await AsyncStorage.setItem(ANDROID_DOWNLOAD_DIR_KEY, perm.directoryUri).catch(() => {});
+    await writeToSafDir(perm.directoryUri);
+    return { saved: true, filename: safeName };
+  } finally {
+    await FileSystem.deleteAsync(tempUri, { idempotent: true }).catch(() => {});
+  }
 }
 
 /** Simpan konten teks (CSV/HTML/DOC) ke cache perangkat native lalu buka Share Sheet. */

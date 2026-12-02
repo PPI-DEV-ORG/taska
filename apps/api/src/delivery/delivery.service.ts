@@ -151,7 +151,8 @@ export class DeliveryService implements OnModuleInit {
       creatorId: user.id,
       withGoods,
       date,
-      status: (dto.status ?? "PENDING") as any,
+      // Surat jalan baru selalu dimulai dari PENDING sampai disetujui Finance/Bos
+      status: "PENDING" as const,
       clientPoId: links.clientPoId ?? null,
       invoiceId: links.invoiceId ?? null,
       reportText: dto.reportText,
@@ -242,6 +243,10 @@ export class DeliveryService implements OnModuleInit {
     if (!row) throw new NotFoundException("Surat jalan tidak ditemukan");
     const links = this.takeLinks(dto);
     dto = { ...dto, locations: links.locations ?? dto.locations, reportText: links.reportText ?? dto.reportText };
+
+    if (dto.status === "DIKIRIM" && row.status !== "DIKIRIM" && row.status !== "DITERIMA") {
+      await this.assertApproved(id);
+    }
 
     if (dto.status === "DITERIMA") {
       const hasProof = dto.scanFileId ?? dto.fileId ?? row.scanFileId;
@@ -532,6 +537,9 @@ export class DeliveryService implements OnModuleInit {
     if (approval && approval.status === "DITOLAK") {
       throw new BadRequestException("Surat jalan ditolak Finance/Bos");
     }
+    if (approval && approval.status !== "DISETUJUI") {
+      throw new BadRequestException("Surat jalan belum disetujui Finance/Bos. Tunggu persetujuan sebelum mengirim barang.");
+    }
   }
 
   /** Siapkan dan keluarkan barang (Serial Number & Barang Curah) untuk Surat Jalan. */
@@ -803,6 +811,10 @@ export class DeliveryService implements OnModuleInit {
       if (!hasProof) {
         throw new BadRequestException("Bukti tanda terima / scan surat jalan bertanda tangan wajib dilampirkan sebelum status dapat diubah menjadi Diterima");
       }
+    }
+
+    if (dto.status === "DIKIRIM" && row.status !== "DIKIRIM" && row.status !== "DITERIMA") {
+      await this.assertApproved(id);
     }
 
     if (dto.status === "DIKIRIM" && (row.withGoods || (row.items && row.items.length > 0))) {

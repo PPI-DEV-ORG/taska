@@ -44,7 +44,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FFFFFF",
+          "backgroundColor": "#181716",
           "image": "./assets/akuntra-white.png",
           "imageWidth": 120
         }

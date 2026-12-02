@@ -73,7 +73,7 @@ export function AiFloatingDrawer() {
       </Pressable>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl" scrollable={false}>
           <DialogHeader>
             <View className="flex-row items-center justify-between gap-2 pr-8">
               <DialogTitle>Asisten AI ERP</DialogTitle>

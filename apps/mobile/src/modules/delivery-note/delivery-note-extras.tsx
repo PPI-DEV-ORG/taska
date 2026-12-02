@@ -12,6 +12,7 @@ import { FileUploader, type FileUploaderHandle } from "@/components/akuntra/file
 import { useApp } from "@/store/app-store";
 import { colors } from "@/tokens";
 import { tanggal } from "@/lib/format";
+import { openFilePreview } from "@/components/akuntra/file-preview-modal";
 import { apiBase, openDeliveryNotePdf, authFileUrl } from "@/services/api";
 import { type Row } from "@/constants/modules";
 import { DocumentationPhotosPanel } from "@/modules/shared/documentation-photos-panel";
@@ -387,8 +388,7 @@ export function DeliveryNotesExtras({ row, onRefresh }: { row: Row; onRefresh?: 
               const fileUrl = authFileUrl(fileId);
 
               const handleOpenFile = () => {
-                if (typeof window !== "undefined") window.open(fileUrl, "_blank");
-                else Linking.openURL(fileUrl).catch(() => {});
+                openFilePreview({ url: fileUrl, fileName: displayName, mimeType: mimeType || undefined });
               };
 
               return (
@@ -396,14 +396,17 @@ export function DeliveryNotesExtras({ row, onRefresh }: { row: Row; onRefresh?: 
                   <Text className="text-[11px] text-muted-foreground font-medium">Dokumen Bukti Tanda Terima / Scan Surat Jalan:</Text>
                   {isImage ? (
                     <View className="rounded-xl border border-border bg-panel overflow-hidden max-w-sm">
-                      <Pressable onPress={() => setPreviewOpen(true)} className="relative group bg-muted/10 items-center justify-center">
+                      <Pressable onPress={handleOpenFile} className="relative group bg-muted/10 items-center justify-center">
                         <Image
                           source={{ uri: fileUrl }}
                           style={{ width: "100%", height: 160 }}
                           resizeMode="contain"
                           onError={() => setImgError(true)}
                         />
-                        <View className="absolute inset-0 bg-black/0 hover:bg-black/10 items-center justify-center transition-colors">
+                        <View
+                          pointerEvents="none"
+                          className="absolute inset-0 bg-black/0 hover:bg-black/10 items-center justify-center transition-colors"
+                        >
                           <View className="bg-black/60 rounded-full px-2.5 py-1 flex-row items-center gap-1 opacity-90">
                             <Eye size={12} color="#ffffff" />
                             <Text className="text-white text-[11px] font-medium">Klik perbesar</Text>
@@ -568,8 +571,7 @@ export function DeliveryNotesExtras({ row, onRefresh }: { row: Row; onRefresh?: 
         const fileUrl = authFileUrl(fileId);
 
         const handleOpenFile = () => {
-          if (typeof window !== "undefined") window.open(fileUrl, "_blank");
-          else Linking.openURL(fileUrl).catch(() => {});
+          openFilePreview({ url: fileUrl, fileName: displayName, mimeType: mimeType || undefined });
         };
 
         return (

@@ -5,6 +5,7 @@ import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { colors } from "@/tokens";
+import { openExternalUrl } from "@/lib/native-download";
 import { api, apiOrigin } from "@/services/api";
 import { useApp } from "@/store/app-store";
 import {
@@ -123,9 +124,7 @@ export function FileShareDialog({
   };
 
   const handleOpenLink = (url: string) => {
-    if (typeof window !== "undefined") {
-      window.open(url, "_blank");
-    }
+    openExternalUrl(url);
   };
 
   if (!file) return null;

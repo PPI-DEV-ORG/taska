@@ -11,6 +11,7 @@ import { StatusBadge } from "@/components/akuntra/status-badge";
 import { DatePicker, SearchableSelect, UserSelect } from "@/components/akuntra/dialogs";
 import { FileUploader, type FileUploaderHandle } from "@/components/akuntra/file-uploader";
 import { useApp } from "@/store/app-store";
+import { openFilePreview } from "@/components/akuntra/file-preview-modal";
 import { apiBase, authFileUrl } from "@/services/api";
 import { tanggal } from "@/lib/format";
 import { colors } from "@/tokens";
@@ -293,10 +294,7 @@ export function TaskDetailDialog({
                       size="sm"
                       variant="outline"
                       className="h-7 px-2.5 flex-row items-center gap-1"
-                      onPress={() => {
-                        if (typeof window !== "undefined") window.open(fileUrl, "_blank");
-                        else Linking.openURL(fileUrl).catch(() => {});
-                      }}
+                      onPress={() => openFilePreview({ url: fileUrl, title: `Bukti Selesai #${fid}` })}
                     >
                       <ExternalLink size={12} color={colors.textSecondary} />
                       <Text className="text-xs">Buka Bukti</Text>

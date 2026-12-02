@@ -1,4 +1,6 @@
-import { Linking } from "react-native";
+import { Platform } from "react-native";
+import { openFilePreview } from "@/components/akuntra/file-preview-modal";
+import { openExternalUrl } from "@/lib/native-download";
 import { apiBase, appendAccessToken, queryString } from "@/services/api";
 
 export function downloadQuotationTemplate(info?: {
@@ -19,11 +21,14 @@ export function downloadQuotationTemplate(info?: {
         signer: info?.signer,
       })}`;
   const url = appendAccessToken(rawUrl);
-
-  if (typeof window !== "undefined") {
-    window.open(url, "_blank");
+  if (Platform.OS === "web") {
+    openExternalUrl(url);
   } else {
-    Linking.openURL(url).catch(() => {});
+    openFilePreview({
+      url,
+      fileName: `penawaran-${info?.nomor || info?.quotationId || "template"}.xlsx`,
+      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
   }
 }
 
@@ -45,10 +50,9 @@ export function downloadQuotationPdf(info?: {
         signer: info?.signer,
       })}`;
   const url = appendAccessToken(rawUrl);
-
-  if (typeof window !== "undefined") {
-    window.open(url, "_blank");
-  } else {
-    Linking.openURL(url).catch(() => {});
-  }
+  openFilePreview({
+    url,
+    fileName: `penawaran-${info?.nomor || info?.quotationId || "template"}.pdf`,
+    mimeType: "application/pdf",
+  });
 }

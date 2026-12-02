@@ -832,7 +832,7 @@ export default function NewDeliveryNoteScreen() {
         withGoods: hasGoods && items.length > 0,
         reportText: hasGoods && items.length > 0 ? itemsSummary : undefined,
         items: hasGoods && itemsList.length > 0 ? itemsList : undefined,
-        status: willShip ? "Dikirim" : "Menunggu pengiriman",
+        status: "Menunggu pengiriman",
         persetujuan: "Menunggu persetujuan",
         ...signerFields,
         fileId,
@@ -841,20 +841,7 @@ export default function NewDeliveryNoteScreen() {
 
       const created = await addRow("delivery-notes", row);
       const newId = (created as any)?.id;
-      if (willShip && newId) {
-        const allSerials = itemsList
-          .flatMap((i) => (i.serials ? i.serials.split(",") : []))
-          .map((s) => s.trim())
-          .filter(Boolean);
-        await api("POST", `/delivery-notes/${newId}/goods`, {
-          items: itemsList,
-          serials: allSerials,
-        }).catch(() => {});
-        await patchRow("delivery-notes", String(newId), { status: "Dikirim" }).catch(() => {});
-        toast("Surat jalan dibuat & barang langsung dikirim (stok berkurang)!");
-      } else {
-        toast("Surat jalan berhasil dibuat!");
-      }
+      toast("Surat jalan diajukan (menunggu persetujuan Finance/Bos)");
 
       if (selectedSo?.id) {
         pushHistory("po-client", String(selectedSo.id), `Surat jalan ${row.nomor} dibuat untuk pengiriman barang`);
@@ -1376,24 +1363,28 @@ export default function NewDeliveryNoteScreen() {
             <>
               <Button
                 size="lg"
-                variant="outline"
-                className="flex-1 border-neutral-300"
+                variant={initialExistingDn?.persetujuan === "Disetujui" ? "outline" : "default"}
+                className={initialExistingDn?.persetujuan === "Disetujui" ? "flex-1 border-neutral-300" : "flex-1 bg-primary"}
                 onPress={() => submit("Menunggu pengiriman")}
                 disabled={submitting}
               >
-                <Text className="text-neutral-700 font-medium">Simpan Draf (Pending)</Text>
-              </Button>
-              <Button
-                size="lg"
-                className="flex-1 bg-primary"
-                onPress={() => submit("Dikirim")}
-                disabled={submitting}
-              >
-                <Check size={18} color="#ffffff" />
-                <Text className="font-semibold text-white">
-                  {submitting ? "Memproses..." : "Simpan & Kirim Barang"}
+                <Text className={initialExistingDn?.persetujuan === "Disetujui" ? "text-neutral-700 font-medium" : "font-semibold text-white"}>
+                  {submitting ? "Memproses..." : "Simpan Perubahan"}
                 </Text>
               </Button>
+              {initialExistingDn?.persetujuan === "Disetujui" ? (
+                <Button
+                  size="lg"
+                  className="flex-1 bg-primary"
+                  onPress={() => submit("Dikirim")}
+                  disabled={submitting}
+                >
+                  <Check size={18} color="#ffffff" />
+                  <Text className="font-semibold text-white">
+                    {submitting ? "Memproses..." : "Simpan & Kirim Barang"}
+                  </Text>
+                </Button>
+              ) : null}
             </>
           )}
         </View>
@@ -1401,22 +1392,13 @@ export default function NewDeliveryNoteScreen() {
         <View className="flex-row items-center gap-3">
           <Button
             size="lg"
-            variant="outline"
-            className="flex-1 border-neutral-300"
-            onPress={() => submit("Menunggu pengiriman")}
-            disabled={submitting}
-          >
-            <Text className="text-neutral-700 font-medium">Simpan Draf (Menunggu pengiriman)</Text>
-          </Button>
-          <Button
-            size="lg"
             className="flex-1 bg-primary"
-            onPress={() => submit("Dikirim")}
+            onPress={() => submit("Menunggu pengiriman")}
             disabled={submitting}
           >
             <Check size={18} color="#ffffff" />
             <Text className="font-semibold text-white">
-              {submitting ? "Memproses..." : "Kirim Barang (Dikirim)"}
+              {submitting ? "Memproses..." : "Ajukan Surat Jalan"}
             </Text>
           </Button>
         </View>

@@ -2055,6 +2055,8 @@ export class MaintenanceService {
     const number = await this.generateMaintenanceNumber();
     const startDate = dto.startDate ? new Date(dto.startDate) : new Date();
 
+    const memberIds = dto.memberIds ?? dto.memberUserIds;
+
     const report = await this.db.maintenanceReport.create({
       data: {
         number,
@@ -2080,9 +2082,9 @@ export class MaintenanceService {
         documentFileId: dto.documentFileId || null,
         ownerId: dto.ownerId || user.id,
         createdById: user.id,
-        members: dto.memberIds?.length
+        members: memberIds?.length
           ? {
-              create: dto.memberIds.map((userId) => ({ userId })),
+              create: memberIds.map((userId) => ({ userId: Number(userId) })),
             }
           : undefined,
       },
@@ -2101,13 +2103,14 @@ export class MaintenanceService {
     if (!report) throw new NotFoundException("Laporan maintenance tidak ditemukan");
     this.checkEditPermission(report, user);
 
-    if (dto.memberIds) {
+    const memberIds = dto.memberIds ?? dto.memberUserIds;
+    if (memberIds) {
       await this.db.maintenanceMember.deleteMany({ where: { maintenanceReportId: id } });
-      if (dto.memberIds.length > 0) {
+      if (memberIds.length > 0) {
         await this.db.maintenanceMember.createMany({
-          data: dto.memberIds.map((userId) => ({
+          data: memberIds.map((userId) => ({
             maintenanceReportId: id,
-            userId,
+            userId: Number(userId),
           })),
         });
       }

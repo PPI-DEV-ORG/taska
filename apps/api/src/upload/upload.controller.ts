@@ -57,12 +57,23 @@ export class UploadController {
     res.setHeader("Content-Length", file.size);
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Content-Disposition", `${disposition}; filename="${encodeURIComponent(file.name)}"`);
+    res.setHeader("Access-Control-Expose-Headers", "Content-Disposition, Content-Type, Content-Length");
     res.end(file.buffer);
   }
 
   @Get(":id/meta")
   meta(@Param("id", ParseIntPipe) id: number) {
     return this.service.meta(id);
+  }
+
+  @Get(":id/spreadsheet-preview")
+  spreadsheetPreview(@Param("id", ParseIntPipe) id: number) {
+    return this.service.spreadsheetPreview(id);
+  }
+
+  @Get(":id/docx-preview")
+  docxPreview(@Param("id", ParseIntPipe) id: number) {
+    return this.service.docxPreview(id);
   }
 
   @Delete(":id")
