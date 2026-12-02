@@ -128,6 +128,10 @@ export class MaintenanceReportDto {
   @IsOptional()
   @IsArray()
   memberIds?: number[];
+
+  @IsOptional()
+  @IsArray()
+  memberUserIds?: number[];
 }
 
 export class MaintenanceStatusDto {

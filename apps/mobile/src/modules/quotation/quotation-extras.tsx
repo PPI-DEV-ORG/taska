@@ -22,6 +22,7 @@ import { Panel } from "@/components/akuntra/basics";
 import { StatusBadge } from "@/components/akuntra/status-badge";
 import { FileUploader } from "@/components/akuntra/file-uploader";
 import { useApp } from "@/store/app-store";
+import { openExternalUrl } from "@/lib/native-download";
 import { api, apiBase, uploadFile, authFileUrl } from "@/services/api";
 import { colors } from "@/tokens";
 import { rupiah } from "@/lib/format";
@@ -980,14 +981,7 @@ export function QuotationExtras({
                   <Button
                     variant="outline"
                     size="sm"
-                    onPress={() => {
-                      const url = authFileUrl(activeManualFileId);
-                      if (typeof window !== "undefined") {
-                        window.open(url, "_blank");
-                      } else {
-                        Linking.openURL(url).catch(() => {});
-                      }
-                    }}
+                    onPress={() => openExternalUrl(authFileUrl(activeManualFileId))}
                     className="h-8 px-2.5 flex-row items-center gap-1"
                   >
                     <FileText size={12} color={colors.primary} />
@@ -1124,12 +1118,7 @@ export function QuotationExtras({
                     size="sm"
                     variant="outline"
                     onPress={() => {
-                      const url = authFileUrl(ver.fileId);
-                      if (typeof window !== "undefined") {
-                        window.open(url, "_blank");
-                      } else {
-                        Linking.openURL(url).catch(() => {});
-                      }
+                      openExternalUrl(authFileUrl(ver.fileId));
                       toast(`Membuka dokumen v${ver.v}`);
                     }}
                     className="flex-row items-center gap-1.5 h-8 px-2.5 max-w-full bg-primary/10 border-primary"
@@ -1257,13 +1246,7 @@ export function QuotationExtras({
                       <Button
                         size="sm"
                         variant="ghost"
-                        onPress={() => {
-                          if (typeof window !== "undefined") {
-                            window.open(fileUrl, "_blank");
-                          } else {
-                            Linking.openURL(fileUrl).catch(() => {});
-                          }
-                        }}
+                        onPress={() => openExternalUrl(fileUrl)}
                       >
                         <ExternalLink size={14} color={colors.primary} />
                         <Text className="text-xs text-primary font-medium">Buka</Text>

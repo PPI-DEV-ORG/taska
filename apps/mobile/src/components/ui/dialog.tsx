@@ -9,6 +9,7 @@ import {
   PanResponder,
   Platform,
   Pressable,
+  ScrollView,
   StatusBar,
   Text,
   useWindowDimensions,
@@ -27,6 +28,22 @@ import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { FullWindowOverlay as RNFullWindowOverlay } from "react-native-screens";
 
 const MOBILE_DRAWER_BREAKPOINT = 640;
+
+function hasDescendantScrollView(node: React.ReactNode): boolean {
+  let found = false;
+  React.Children.forEach(node, (child) => {
+    if (found || !React.isValidElement(child)) return;
+    if (child.type === ScrollView) {
+      found = true;
+      return;
+    }
+    const childProps = child.props as { children?: React.ReactNode } | null;
+    if (childProps?.children && hasDescendantScrollView(childProps.children)) {
+      found = true;
+    }
+  });
+  return found;
+}
 
 const Dialog = DialogPrimitive.Root;
 const DialogTrigger = DialogPrimitive.Trigger;
@@ -126,12 +143,15 @@ function DialogContent({
   style,
   mobileMode = "drawer",
   initialFullScreen = false,
+  scrollable,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   portalHost?: string;
   /** "drawer" (default): bottom sheet yang bisa di-expand full screen di mobile (< 640px). "modal": tetap modal di tengah. */
   mobileMode?: "drawer" | "modal";
   initialFullScreen?: boolean;
+  /** Di native, otomatis membungkus konten dalam ScrollView jika children belum punya ScrollView. Set false jika komponen anak mengatur scroll sendiri. */
+  scrollable?: boolean;
 }) {
   const { width, height } = useWindowDimensions();
   const { keyboardHeight, effectiveOffset, containerHeight, onContainerLayout } =
@@ -364,7 +384,21 @@ function DialogContent({
               </View>
             </View>
           ) : null}
-          <>{children}</>
+          {Platform.OS !== "web" &&
+          (scrollable === true || (scrollable !== false && !hasDescendantScrollView(children))) ? (
+            <ScrollView
+              className="w-full"
+              style={isDrawer ? { flex: 1 } : { flexShrink: 1 }}
+              contentContainerStyle={{ gap: 16, paddingBottom: 16 }}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              nestedScrollEnabled
+            >
+              {children}
+            </ScrollView>
+          ) : (
+            <>{children}</>
+          )}
           {!isDrawer ? (
             <DialogPrimitive.Close
               className={cn(

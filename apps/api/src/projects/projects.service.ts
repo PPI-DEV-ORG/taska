@@ -822,8 +822,44 @@ export class ProjectsService {
 
     const hasContractItems = contractProductIds.size > 0 || contractSkus.size > 0 || contractNames.size > 0;
 
+    // Rekonsiliasi otomatis reservedQty untuk data lama yang sempat tertimpa akibat 2+ PR barang yang sama
+    const deliveredPrGroups = await this.prisma.main.purchaseRequestItem.groupBy({
+      by: ["productId"],
+      where: {
+        productId: { not: null },
+        purchaseRequest: { projectId, status: { in: ["DIKIRIM", "DITERIMA"] } },
+      },
+      _sum: { qty: true },
+    });
+    const deliveredPrByProduct = new Map<number, number>();
+    for (const g of deliveredPrGroups) {
+      if (g.productId != null) {
+        deliveredPrByProduct.set(g.productId, Number(g._sum.qty ?? 0));
+      }
+    }
+
     const withAvailability = await Promise.all(
       rows.map(async (r) => {
+        let effectiveReserved = r.reservedQty;
+        const deliveredPrQty = deliveredPrByProduct.get(r.productId) ?? 0;
+        if (deliveredPrQty > 0 && r.reservedQty < r.qty) {
+          const stockResAgg = await this.prisma.main.stockReservation.aggregate({
+            where: { requirementId: r.id, releasedAt: null },
+            _sum: { qty: true },
+          });
+          const activeStockResQty = Number(stockResAgg._sum.qty ?? 0);
+          const syncedReserved = Math.min(r.qty, Math.max(r.reservedQty, activeStockResQty + deliveredPrQty));
+          if (syncedReserved > r.reservedQty) {
+            effectiveReserved = syncedReserved;
+            await this.prisma.main.projectRequirement
+              .update({
+                where: { id: r.id },
+                data: { reservedQty: syncedReserved, status: "DIRESERVE" as never },
+              })
+              .catch(() => {});
+          }
+        }
+
         const avail = await this.availableQty(r.productId, projectId);
         const prodSku = (r.product?.sku || "").trim().toLowerCase();
         const cleanProdName = (r.product?.name || "").trim().toLowerCase();
@@ -841,8 +877,9 @@ export class ProjectsService {
 
         return {
           ...r,
+          reservedQty: effectiveReserved,
           neededQty: r.qty,
-          shortageQty: Math.max(0, r.qty - r.reservedQty),
+          shortageQty: Math.max(0, r.qty - effectiveReserved),
           availableQty: avail,
           isExtra: hasContractItems ? !isFromContract : false,
         };

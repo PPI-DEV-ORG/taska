@@ -1,4 +1,4 @@
-import { Linking } from "react-native";
+import { openExternalUrl } from "@/lib/native-download";
 import { apiBase, appendAccessToken, queryString } from "@/services/api";
 
 export function downloadQuotationTemplate(info?: {
@@ -19,12 +19,7 @@ export function downloadQuotationTemplate(info?: {
         signer: info?.signer,
       })}`;
   const url = appendAccessToken(rawUrl);
-
-  if (typeof window !== "undefined") {
-    window.open(url, "_blank");
-  } else {
-    Linking.openURL(url).catch(() => {});
-  }
+  openExternalUrl(url);
 }
 
 export function downloadQuotationPdf(info?: {
@@ -45,10 +40,5 @@ export function downloadQuotationPdf(info?: {
         signer: info?.signer,
       })}`;
   const url = appendAccessToken(rawUrl);
-
-  if (typeof window !== "undefined") {
-    window.open(url, "_blank");
-  } else {
-    Linking.openURL(url).catch(() => {});
-  }
+  openExternalUrl(url);
 }
