@@ -4,8 +4,10 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
 import { colors } from "@/tokens";
-import { openExternalUrl } from "@/lib/native-download";
-import { api, apiBase, authFileUrl } from "@/services/api";
+import { downloadAndShareUrl, openExternalUrl } from "@/lib/native-download";
+import { openFilePreview } from "@/components/akuntra/file-preview-modal";
+import { PdfWebView } from "@/components/akuntra/pdf-webview";
+import { api, apiBase, authFileUrl, getAccess } from "@/services/api";
 import { useApp } from "@/store/app-store";
 import {
   FileText,
@@ -130,21 +132,30 @@ export function FileDetailModal({
 
   const handleOpenPreview = () => {
     if (!file) return;
-    openExternalUrl(authFileUrl(file.id));
+    openFilePreview({
+      url: authFileUrl(file.id),
+      fileName: file.originalName || file.displayName,
+      mimeType: file.mimeType,
+    });
   };
 
   const handleDownload = () => {
     if (!file) return;
     const url = authFileUrl(file.id);
+    const filename = file.originalName || file.displayName || `file-${file.id}`;
     if (Platform.OS === "web" && typeof document !== "undefined") {
       const a = document.createElement("a");
       a.href = url;
-      a.download = file.originalName || file.displayName || `file-${file.id}`;
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
     } else {
-      openExternalUrl(url);
+      const token = getAccess();
+      const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+      void downloadAndShareUrl(url, filename, headers, file.mimeType).catch(() => {
+        openExternalUrl(url);
+      });
     }
   };
 
@@ -278,11 +289,9 @@ export function FileDetailModal({
                         </Button>
                       </View>
                       {Platform.OS === "web" ? (
-                        <iframe
-                          src={fileUrl}
-                          title={file.displayName}
-                          style={{ width: "100%", height: "260px", border: "none" }}
-                        />
+                        <View style={{ width: "100%", height: 260 }}>
+                          <PdfWebView key={fileUrl} url={fileUrl} title={file.displayName} />
+                        </View>
                       ) : (
                         <View className="p-4 items-center justify-center space-y-2">
                           <Text className="text-xs text-muted-foreground">Pratinjau dokumen PDF siap dibuka</Text>

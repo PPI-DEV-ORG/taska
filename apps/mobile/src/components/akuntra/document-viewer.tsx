@@ -4,7 +4,7 @@ import { Eye, ExternalLink, Download, FileText, Image as ImageIcon, Clock, Uploa
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { openExternalUrl } from "@/lib/native-download";
+import { openFilePreview } from "@/components/akuntra/file-preview-modal";
 import { apiBase, authFileUrl } from "@/services/api";
 import { colors } from "@/tokens";
 import type { Row } from "@/constants/modules";
@@ -483,7 +483,12 @@ export function DocumentViewerItem({
 
   const handleOpen = () => {
     if (!fileUrl) return;
-    openExternalUrl(fileUrl);
+    openFilePreview({
+      url: fileUrl,
+      fileName: item.fileName,
+      mimeType: item.mimeType,
+      title: item.label,
+    });
   };
 
   if (uploaderOpen) {

@@ -11,7 +11,7 @@ import { StatusBadge } from "@/components/akuntra/status-badge";
 import { DatePicker, SearchableSelect } from "@/components/akuntra/dialogs";
 import { FileUploader, type FileUploaderHandle } from "@/components/akuntra/file-uploader";
 import { useApp } from "@/store/app-store";
-import { openExternalUrl } from "@/lib/native-download";
+import { openFilePreview } from "@/components/akuntra/file-preview-modal";
 import { api, apiBase, uploadFile, authFileUrl } from "@/services/api";
 import { colors } from "@/tokens";
 import { rupiah, formatThousands } from "@/lib/format";
@@ -552,7 +552,7 @@ export function InvoiceExtras({
 
   function openFileUrl(fileId?: number | string | null) {
     if (!fileId) return;
-    openExternalUrl(authFileUrl(fileId));
+    openFilePreview({ url: authFileUrl(fileId) });
   }
 
   return (

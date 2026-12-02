@@ -12,7 +12,7 @@ import { UserSelect } from "@/components/akuntra/document-select";
 import { FileUploader } from "@/components/akuntra/file-uploader";
 import { StatusBadge } from "@/components/akuntra/status-badge";
 import { useApp } from "@/store/app-store";
-import { openExternalUrl } from "@/lib/native-download";
+import { openFilePreview } from "@/components/akuntra/file-preview-modal";
 import { api, apiBase, authFileUrl } from "@/services/api";
 import { colors } from "@/tokens";
 import { formatThousands, rupiah, tanggal } from "@/lib/format";
@@ -159,7 +159,7 @@ function ChoiceRow<T extends string>({ value, onChange, options }: { value: T; o
 }
 
 function openFile(fileId: number) {
-  openExternalUrl(authFileUrl(fileId));
+  openFilePreview({ url: authFileUrl(fileId) });
 }
 
 // ─────────────── Ajukan petty cash ───────────────

@@ -12,7 +12,7 @@ import { FileUploader, type FileUploaderHandle } from "@/components/akuntra/file
 import { useApp } from "@/store/app-store";
 import { colors } from "@/tokens";
 import { tanggal } from "@/lib/format";
-import { openExternalUrl } from "@/lib/native-download";
+import { openFilePreview } from "@/components/akuntra/file-preview-modal";
 import { apiBase, openDeliveryNotePdf, authFileUrl } from "@/services/api";
 import { type Row } from "@/constants/modules";
 import { DocumentationPhotosPanel } from "@/modules/shared/documentation-photos-panel";
@@ -388,7 +388,7 @@ export function DeliveryNotesExtras({ row, onRefresh }: { row: Row; onRefresh?: 
               const fileUrl = authFileUrl(fileId);
 
               const handleOpenFile = () => {
-                openExternalUrl(fileUrl);
+                openFilePreview({ url: fileUrl, fileName: displayName, mimeType: mimeType || undefined });
               };
 
               return (
@@ -568,7 +568,7 @@ export function DeliveryNotesExtras({ row, onRefresh }: { row: Row; onRefresh?: 
         const fileUrl = authFileUrl(fileId);
 
         const handleOpenFile = () => {
-          openExternalUrl(fileUrl);
+          openFilePreview({ url: fileUrl, fileName: displayName, mimeType: mimeType || undefined });
         };
 
         return (

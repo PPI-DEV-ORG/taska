@@ -16,6 +16,7 @@ import {
 } from "lucide-react-native";
 import * as ImagePicker from "expo-image-picker";
 import { Button } from "@/components/ui/button";
+import { openFilePreview } from "@/components/akuntra/file-preview-modal";
 import { Text } from "@/components/ui/text";
 import { Input } from "@/components/ui/input";
 import { Panel } from "@/components/akuntra/basics";
@@ -449,7 +450,7 @@ export function DocumentationPhotosPanel({
                     </View>
 
                     <Pressable
-                      onPress={() => Linking.openURL(fileUrl).catch(() => {})}
+                      onPress={() => openFilePreview({ url: fileUrl, fileName: p.originalName, mimeType: p.mimeType || "application/pdf" })}
                       className="bg-card/70 border border-border/60 rounded-lg p-3 flex-col items-center justify-center gap-1.5 cursor-pointer hover:bg-card active:opacity-80"
                     >
                       <View className="size-11 rounded-full bg-danger/10 items-center justify-center">

@@ -4,6 +4,9 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { dirname, join, normalize, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
+import { inflateRawSync } from "node:zlib";
+import ExcelJS from "exceljs";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { SettingsService } from "../settings/settings.service.js";
 import { validateUpload } from "../common/utils/upload.js";
@@ -484,6 +487,259 @@ export class UploadService {
     }
 
     return this.remove(id);
+  }
+
+  async spreadsheetPreview(id: number) {
+    const file = await this.read(id);
+    const buf = file.buffer;
+    const lowerName = (file.name || "").toLowerCase();
+    const ct = (file.contentType || "").toLowerCase();
+
+    const isZip = buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04;
+    const isOle2 = buf.length >= 4 && buf[0] === 0xd0 && buf[1] === 0xcf && buf[2] === 0x11 && buf[3] === 0xe0;
+    const isCsv = lowerName.endsWith(".csv") || ct.includes("csv");
+
+    if (isOle2) {
+      throw new BadRequestException(
+        "Format Excel lama (.xls) belum mendukung pratinjau langsung. Silakan unduh untuk membuka di Excel.",
+      );
+    }
+
+    const workbook = new ExcelJS.Workbook();
+    try {
+      if (isZip || lowerName.endsWith(".xlsx")) {
+        await workbook.xlsx.load(buf as unknown as ExcelJS.Buffer);
+      } else if (isCsv) {
+        await workbook.csv.read(Readable.from([buf]));
+      } else {
+        throw new BadRequestException("Format berkas tidak dikenali sebagai spreadsheet (.xlsx / .csv).");
+      }
+    } catch (e) {
+      if (e instanceof BadRequestException) throw e;
+      throw new BadRequestException("Gagal membaca isi berkas spreadsheet. Silakan unduh untuk membukanya.");
+    }
+
+    const formatCell = (val: unknown): string => {
+      if (val === null || val === undefined) return "";
+      if (val instanceof Date) {
+        const wib = new Date(val.getTime() + 7 * 60 * 60 * 1000);
+        const iso = wib.toISOString();
+        return iso.slice(11, 19) === "00:00:00" ? iso.slice(0, 10) : `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
+      }
+      if (typeof val === "object") {
+        const obj = val as Record<string, unknown>;
+        if ("result" in obj && obj.result !== undefined) return formatCell(obj.result);
+        if (Array.isArray(obj.richText)) {
+          return obj.richText.map((r) => String((r as { text?: unknown })?.text ?? "")).join("");
+        }
+        if ("text" in obj && obj.text !== undefined) return String(obj.text);
+        if ("error" in obj && obj.error !== undefined) return String(obj.error);
+        return "";
+      }
+      return String(val);
+    };
+
+    const MAX_SHEETS = 12;
+    const MAX_ROWS = 500;
+    const MAX_COLS = 50;
+
+    const sheets = workbook.worksheets.slice(0, MAX_SHEETS).map((ws) => {
+      const totalRows = ws.rowCount || 0;
+      const totalCols = Math.min(ws.columnCount || 0, MAX_COLS);
+      const limitRows = Math.min(totalRows, MAX_ROWS);
+      const rawRows: string[][] = [];
+      let maxNonEmptyCol = 0;
+
+      for (let r = 1; r <= limitRows; r++) {
+        const row = ws.getRow(r);
+        const cells: string[] = [];
+        for (let c = 1; c <= Math.max(totalCols, 1); c++) {
+          const text = formatCell(row.getCell(c).value);
+          cells.push(text);
+          if (text.trim() !== "" && c > maxNonEmptyCol) {
+            maxNonEmptyCol = c;
+          }
+        }
+        rawRows.push(cells);
+      }
+
+      // Potong baris kosong di bagian akhir & kolom kosong di sisi kanan
+      while (rawRows.length > 0 && rawRows[rawRows.length - 1]!.every((v) => v.trim() === "")) {
+        rawRows.pop();
+      }
+      const colCount = Math.max(maxNonEmptyCol, 1);
+      const rows = rawRows.map((cells) => cells.slice(0, colCount));
+
+      return {
+        name: ws.name || "Sheet1",
+        rows,
+        totalRows,
+        totalCols: colCount,
+        truncated: totalRows > MAX_ROWS || (ws.columnCount || 0) > MAX_COLS,
+      };
+    });
+
+    return {
+      fileName: file.name,
+      sheets,
+    };
+  }
+
+  async docxPreview(id: number) {
+    const file = await this.read(id);
+    const buf = file.buffer;
+
+    const isOle2 = buf.length >= 4 && buf[0] === 0xd0 && buf[1] === 0xcf && buf[2] === 0x11 && buf[3] === 0xe0;
+    if (isOle2) {
+      throw new BadRequestException(
+        "Format Word lama (.doc) belum mendukung pratinjau langsung. Silakan unduh atau simpan ulang sebagai .docx.",
+      );
+    }
+
+    const isZip = buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04;
+    if (!isZip) {
+      throw new BadRequestException("Berkas bukan dokumen Word (.docx) yang valid.");
+    }
+
+    // Baca entry word/document.xml lewat ZIP Central Directory (mendukung data descriptor dari Word/Google Docs)
+    const extractZipEntry = (zip: Buffer, targetName: string): Buffer | null => {
+      let eocdOffset = -1;
+      const minOffset = Math.max(0, zip.length - 65557);
+      for (let i = zip.length - 22; i >= minOffset; i--) {
+        if (zip.readUInt32LE(i) === 0x06054b50) {
+          eocdOffset = i;
+          break;
+        }
+      }
+      if (eocdOffset < 0) return null;
+
+      const cdSize = zip.readUInt32LE(eocdOffset + 12);
+      const cdOffset = zip.readUInt32LE(eocdOffset + 16);
+      let pos = cdOffset;
+      const cdEnd = cdOffset + cdSize;
+
+      while (pos + 46 <= zip.length && pos < cdEnd) {
+        if (zip.readUInt32LE(pos) !== 0x02014b50) break;
+        const compression = zip.readUInt16LE(pos + 10);
+        const compSize = zip.readUInt32LE(pos + 20);
+        const nameLen = zip.readUInt16LE(pos + 28);
+        const extraLen = zip.readUInt16LE(pos + 30);
+        const commentLen = zip.readUInt16LE(pos + 32);
+        const localHeaderOffset = zip.readUInt32LE(pos + 42);
+        const entryName = zip.subarray(pos + 46, pos + 46 + nameLen).toString("utf8");
+
+        if (entryName === targetName) {
+          if (localHeaderOffset + 30 > zip.length || zip.readUInt32LE(localHeaderOffset) !== 0x04034b50) {
+            return null;
+          }
+          const lhNameLen = zip.readUInt16LE(localHeaderOffset + 26);
+          const lhExtraLen = zip.readUInt16LE(localHeaderOffset + 28);
+          const dataStart = localHeaderOffset + 30 + lhNameLen + lhExtraLen;
+          const compressed = zip.subarray(dataStart, dataStart + compSize);
+          if (compression === 0) return compressed;
+          if (compression === 8) return inflateRawSync(compressed);
+          return null;
+        }
+
+        pos += 46 + nameLen + extraLen + commentLen;
+      }
+      return null;
+    };
+
+    let xml = "";
+    try {
+      const xmlBuf = extractZipEntry(buf, "word/document.xml");
+      if (!xmlBuf) {
+        throw new BadRequestException("Isi dokumen Word (.docx) tidak ditemukan.");
+      }
+      xml = xmlBuf.toString("utf8");
+    } catch (e) {
+      if (e instanceof BadRequestException) throw e;
+      throw new BadRequestException("Gagal membaca isi dokumen Word (.docx). Silakan unduh untuk membukanya.");
+    }
+
+    const decodeXml = (s: string): string =>
+      s
+        .replace(/&amp;/g, "&")
+        .replace(/&lt;/g, "<")
+        .replace(/&gt;/g, ">")
+        .replace(/&quot;/g, '"')
+        .replace(/&apos;/g, "'")
+        .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+        .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)));
+
+    const extractParagraphText = (pXml: string): string => {
+      const normalized = pXml
+        .replace(/<w:tab\b[^>]*\/>/g, "    ")
+        .replace(/<w:br\b[^>]*\/>/g, "\n")
+        .replace(/<w:cr\b[^>]*\/>/g, "\n");
+      const parts: string[] = [];
+      const textRe = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g;
+      let m: RegExpExecArray | null;
+      while ((m = textRe.exec(normalized)) !== null) {
+        parts.push(decodeXml(m[1] ?? ""));
+      }
+      return parts.join("").trim();
+    };
+
+    const bodyMatch = /<w:body\b[^>]*>([\s\S]*?)<\/w:body>/.exec(xml);
+    const bodyXml = bodyMatch?.[1] ?? xml;
+
+    type DocxBlock =
+      | { type: "heading"; text: string }
+      | { type: "paragraph"; text: string }
+      | { type: "table"; rows: string[][] };
+
+    const blocks: DocxBlock[] = [];
+    const MAX_BLOCKS = 400;
+    let truncated = false;
+
+    // Iterasi blok level teratas (<w:tbl> dan <w:p> di luar tabel) secara berurutan
+    const tokenRe = /<w:tbl\b[^>]*>[\s\S]*?<\/w:tbl>|<w:p\b[^>]*>[\s\S]*?<\/w:p>/g;
+    let match: RegExpExecArray | null;
+    while ((match = tokenRe.exec(bodyXml)) !== null) {
+      if (blocks.length >= MAX_BLOCKS) {
+        truncated = true;
+        break;
+      }
+      const chunk = match[0];
+      if (chunk.startsWith("<w:tbl")) {
+        const rows: string[][] = [];
+        const trRe = /<w:tr\b[^>]*>([\s\S]*?)<\/w:tr>/g;
+        let trM: RegExpExecArray | null;
+        while ((trM = trRe.exec(chunk)) !== null && rows.length < 200) {
+          const cells: string[] = [];
+          const tcRe = /<w:tc\b[^>]*>([\s\S]*?)<\/w:tc>/g;
+          let tcM: RegExpExecArray | null;
+          while ((tcM = tcRe.exec(trM[1] ?? "")) !== null && cells.length < 30) {
+            const pTexts: string[] = [];
+            const pRe = /<w:p\b[^>]*>([\s\S]*?)<\/w:p>/g;
+            let pM: RegExpExecArray | null;
+            while ((pM = pRe.exec(tcM[1] ?? "")) !== null) {
+              const t = extractParagraphText(pM[0]);
+              if (t) pTexts.push(t);
+            }
+            cells.push(pTexts.join("\n"));
+          }
+          if (cells.length > 0) rows.push(cells);
+        }
+        if (rows.length > 0) {
+          blocks.push({ type: "table", rows });
+        }
+      } else {
+        const text = extractParagraphText(chunk);
+        if (text) {
+          const isHeading = /<w:pStyle\b[^>]*w:val="(?:Heading|Title|Subtitle)/i.test(chunk);
+          blocks.push({ type: isHeading ? "heading" : "paragraph", text });
+        }
+      }
+    }
+
+    return {
+      fileName: file.name,
+      blocks,
+      truncated,
+    };
   }
 
   async remove(id: number) {
