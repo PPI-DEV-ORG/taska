@@ -22,7 +22,7 @@
     "android": {
       "package": "id.co.ghinamultiprima.akuntra",
       "adaptiveIcon": {
-        "backgroundColor": "#181716",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/akuntra-white.png"
       },
       "permissions": [
