@@ -38,6 +38,7 @@ import {
 } from "@/modules/quotation/lib";
 import { useKasBankAccounts } from "@/lib/use-kas-bank";
 import { SalesChainPanel } from "@/modules/shared/sales-chain-panel";
+import { DocumentGeneratorModal } from "@/modules/shared/document-generator-modal";
 
 export function InvoiceExtras({
   row,
@@ -50,7 +51,8 @@ export function InvoiceExtras({
   onPayOpenChange?: (open: boolean) => void;
   onRefresh?: () => Promise<void> | void;
 }) {
-  const { user, toast, reload, data, patchRow, setStatus, addRow } = useApp();
+  const { user, companyProfile, toast, reload, data, patchRow, setStatus, addRow } = useApp();
+  const [docGenOpen, setDocGenOpen] = React.useState(false);
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
@@ -1434,6 +1436,63 @@ export function InvoiceExtras({
           )}
         </Panel>
       )}
+
+      {/* Generate Dokumen Invoice (PDF / Excel) — di bawah rincian harga/barang, di atas upload file */}
+      <Panel
+        title="Generate Dokumen Invoice (PDF / Excel)"
+        subtitle="Isi atau ubah teks, rincian barang, rekening pembayaran, dan catatan invoice secara manual lalu unduh dalam format PDF atau Excel resmi."
+        right={
+          <Button size="sm" onPress={() => setDocGenOpen(true)}>
+            <FileText size={14} color="#fff" />
+            <Text className="text-xs font-semibold text-white">Generate Dokumen</Text>
+          </Button>
+        }
+      >
+        <Text className="text-xs text-muted-foreground">
+          Kop surat & rekening otomatis mengikuti Profil Perusahaan ({companyProfile?.name || "CV. GHINA MULTI PRIMA"}). Perubahan teks di modal tersimpan otomatis di perangkat ini.
+        </Text>
+      </Panel>
+      <DocumentGeneratorModal
+        open={docGenOpen}
+        onOpenChange={setDocGenOpen}
+        persistDraftKey={`akuntra.doc-draft.invoice.${row.id}`}
+        initialPayload={{
+          docType: "invoice",
+          docNumber: String(row.nomor || `INV/${row.id}`),
+          dateText: row.tanggal || undefined,
+          dueDate: row.jatuhTempo && row.jatuhTempo !== "-" ? String(row.jatuhTempo) : "",
+          refPoNumber: row.po && row.po !== "-" ? String(row.po) : "",
+          city: row.city || companyProfile?.city || "Bekasi",
+          partyLeft: {
+            company: row.customer && row.customer !== "-" ? String(row.customer) : "",
+            address: row.customerAddress || "",
+          },
+          items: items.map((it) => ({
+            sku: it.sku || "",
+            description: it.item || "",
+            serialNumber: Array.isArray(it.serialNumbers) ? it.serialNumbers.join(", ") : "",
+            qty: Number(it.qty) || 1,
+            unit: it.satuan || "Unit",
+            unitPrice: Number(it.harga) || 0,
+            discount: Number(it.diskon) || 0,
+          })),
+          discount: Math.max(0, Number(row.diskon ?? row.discount ?? 0) || 0),
+          ppnRate: row.ppnMode === "none" ? 0 : 11,
+          ppnIncluded: row.ppnMode === "include",
+          pphAmount: Number(row.pph ?? 0) || 0,
+          bankName: companyProfile?.bankName || "",
+          bankAccount: companyProfile?.bankAccount || "",
+          bankHolder: companyProfile?.bankHolder || companyProfile?.name || "CV. GHINA MULTI PRIMA",
+          signatures: [
+            {
+              heading: "Hormat kami",
+              name: row.signerName || companyProfile?.signatoryName || "",
+              title: row.signerTitle || companyProfile?.signatoryTitle || "",
+              company: companyProfile?.name || "CV. GHINA MULTI PRIMA",
+            },
+          ],
+        }}
+      />
 
       {/* Dokumen Faktur Manual */}
       <Panel

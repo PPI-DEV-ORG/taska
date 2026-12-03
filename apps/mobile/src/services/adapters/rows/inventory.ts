@@ -48,20 +48,36 @@ export function mapMovements(raw: any, base: Row): Row {
     raw.type === "TRANSFER"
       ? `${nameOf(raw.fromWarehouse) || "-"} → ${nameOf(raw.toWarehouse) || "-"}`
       : nameOf(raw.toWarehouse) || nameOf(raw.fromWarehouse) || "-";
+  const rawReason = String(raw.reason ?? raw.note ?? "");
+  const reasonSnMatch = rawReason.match(/\|\s*SN:\s*(.+)$/i);
+  const resolvedSn =
+    raw.serialUnit?.sn ||
+    raw.snList ||
+    (reasonSnMatch?.[1] ? reasonSnMatch[1].trim() : "") ||
+    "-";
   return {
     ...base,
     waktu: raw.date
       ? String(raw.date).replace("T", " ").slice(0, 16)
       : d(raw.createdAt),
+    rawType: raw.type ?? "",
     jenis: tLabel,
     kategori: toLabel("movementCategory", raw.category),
     produk: nameOf(raw.product) ?? "",
+    sku: raw.product?.sku ?? "",
+    satuan: raw.product?.unit ?? "Unit",
     productId: idOf(raw.product),
     qty: n(raw.qty),
     gudang: gudangLabel,
+    gudangAsal: nameOf(raw.fromWarehouse) ?? "",
+    gudangTujuan: nameOf(raw.toWarehouse) ?? "",
+    alamatAsal: raw.fromWarehouse?.city ?? raw.fromWarehouse?.address ?? "",
+    alamatTujuan: raw.toWarehouse?.city ?? raw.toWarehouse?.address ?? "",
+    picAsal: raw.fromWarehouse?.pic ?? "",
+    picTujuan: raw.toWarehouse?.pic ?? "",
     project: nameOf(raw.project) ?? "-",
     projectId: idOf(raw.project),
-    sn: raw.snList ?? "-",
+    sn: resolvedSn,
     catatan: raw.reason ?? raw.note ?? "-",
     oleh: nameOf(raw.creator) ?? "-",
   };

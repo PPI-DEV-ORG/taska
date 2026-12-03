@@ -16,12 +16,14 @@ import { openFilePreview } from "@/components/akuntra/file-preview-modal";
 import { apiBase, openDeliveryNotePdf, authFileUrl } from "@/services/api";
 import { type Row } from "@/constants/modules";
 import { DocumentationPhotosPanel } from "@/modules/shared/documentation-photos-panel";
+import { DocumentGeneratorModal } from "@/modules/shared/document-generator-modal";
 import { printOrderDocument } from "@/lib/order-print";
 import { SenderFields, parseSender, senderPayload, validateSender, type SenderValue } from "./delivery-signers-form";
 
 export function DeliveryNotesExtras({ row, onRefresh }: { row: Row; onRefresh?: () => Promise<void> | void }) {
   const router = useRouter();
-  const { user, data, setStatus, patchRow, toast } = useApp();
+  const { user, data, companyProfile, setStatus, patchRow, toast } = useApp();
+  const [docGenType, setDocGenType] = React.useState<"surat-jalan" | "serah-terima" | null>(null);
   const [showAllItems, setShowAllItems] = React.useState(false);
   const [imgError, setImgError] = React.useState(false);
   const [handoverOpen, setHandoverOpen] = React.useState(false);
@@ -231,6 +233,73 @@ export function DeliveryNotesExtras({ row, onRefresh }: { row: Row; onRefresh?: 
 
   return (
     <>
+      {docGenType ? (
+        <DocumentGeneratorModal
+          open={!!docGenType}
+          onOpenChange={(v) => {
+            if (!v) setDocGenType(null);
+          }}
+          initialPayload={{
+            docType: docGenType,
+            docNumber:
+              docGenType === "serah-terima"
+                ? String(row.nomor || `ST/${row.id}`).replace(/^SJN?|^DO/i, "ST")
+                : String(row.nomor || `SJ/${row.id}`),
+            dateText: row.tanggal || undefined,
+            city: companyProfile?.city || "Bekasi",
+            showSerialColumn: true,
+            projectName: row.proyek && row.proyek !== "-" ? String(row.proyek) : "",
+            refPoNumber: matchedSo?.nomorPoClient || matchedSo?.nomor || (row.alasan && row.alasan !== "-" ? String(row.alasan) : ""),
+            vehicle: row.kendaraan && row.kendaraan !== "-" ? String(row.kendaraan) : "",
+            driver: row.pengirim && row.pengirim !== "-" ? String(row.pengirim) : "",
+            partyLeft:
+              docGenType === "serah-terima"
+                ? {
+                    company: companyProfile?.name || "CV. GHINA MULTI PRIMA",
+                    pic: row.pengirim || row.pembuat || user?.name || "",
+                    title: "",
+                  }
+                : {
+                    company: row.tujuan && row.tujuan !== "-" ? String(row.tujuan) : "",
+                    pic: row.penerimaNama || "",
+                    phone: row.penerimaKontak || "",
+                    address: row.alamatTujuan || "",
+                  },
+            partyRight:
+              docGenType === "serah-terima"
+                ? {
+                    company: row.tujuan && row.tujuan !== "-" ? String(row.tujuan) : "",
+                    pic: row.penerimaNama || "",
+                    title: row.penerimaJabatan || "",
+                  }
+                : undefined,
+            items:
+              items.length > 0
+                ? items.map((it: any) => {
+                    const snText = Array.isArray(it.serials)
+                      ? it.serials.filter(Boolean).join(", ")
+                      : it.serials
+                        ? String(it.serials).trim()
+                        : Array.isArray(it.serialNumbers)
+                          ? it.serialNumbers.filter(Boolean).join(", ")
+                          : it.serialNumber || it.sn || "";
+                    const rawNote = String(it.note || "").trim();
+                    const cleanRemark = snText && rawNote.includes(snText) ? "" : rawNote;
+                    return {
+                      sku: it.product?.sku || it.sku || "",
+                      description: it.product?.name || it.name || it.note || "Barang",
+                      serialNumber: snText,
+                      qty: Number(it.qty) || 1,
+                      unit: it.product?.unit || it.unit || "Unit",
+                      condition: "Baik",
+                      remark: cleanRemark,
+                    };
+                  })
+                : [{ description: row.barang && row.barang !== "-" ? String(row.barang) : "Pengiriman Barang", serialNumber: "", qty: 1, unit: "Unit", condition: "Baik", remark: "" }],
+            noteText: row.catatanSerahTerima || (row.alasan && row.alasan !== "-" ? String(row.alasan) : ""),
+          }}
+        />
+      ) : null}
       {/* Ringkasan + langkah berikutnya */}
       <Panel>
         <View className="gap-4">
@@ -257,9 +326,17 @@ export function DeliveryNotesExtras({ row, onRefresh }: { row: Row; onRefresh?: 
           <View className={`gap-3 rounded-xl px-3 py-2.5 ${cancelled ? "bg-destructive/10" : "bg-primary/5"}`}>
             <Text className="text-sm text-foreground">{nextHint}</Text>
             <View className="flex-row flex-wrap gap-2">
-              <Button size="sm" onPress={() => void handlePrint("print")} className="flex-row items-center gap-1.5">
-                <Printer size={14} color="#fff" />
-                <Text className="text-xs font-semibold text-white">Cetak Surat Jalan</Text>
+              <Button size="sm" onPress={() => setDocGenType("surat-jalan")} className="flex-row items-center gap-1.5">
+                <FileText size={14} color="#fff" />
+                <Text className="text-xs font-semibold text-white">Generate Surat Jalan</Text>
+              </Button>
+              <Button size="sm" variant="outline" onPress={() => setDocGenType("serah-terima")} className="flex-row items-center gap-1.5">
+                <FileText size={14} color={colors.primary} />
+                <Text className="text-xs font-semibold text-primary">Generate Serah Terima</Text>
+              </Button>
+              <Button size="sm" variant="outline" onPress={() => void handlePrint("print")} className="flex-row items-center gap-1.5">
+                <Printer size={14} color={colors.text} />
+                <Text className="text-xs">Cetak Cepat</Text>
               </Button>
               <Button size="sm" variant="outline" onPress={() => void handlePrint("download")} className="flex-row items-center gap-1.5">
                 <Download size={14} color={colors.text} />

@@ -47,6 +47,7 @@ import { CreateInvoiceDialog } from "@/modules/invoice/create-invoice-dialog";
 import { ConflictAndSwapBanner, SerialItemPickerModal } from "@/components/akuntra/serial-item-picker";
 import { ItemEditorDialog } from "@/components/akuntra/item-editor-dialog";
 import { Line } from "../shared/line";
+import { DocumentGeneratorModal } from "../shared/document-generator-modal";
 
 export function QuotationExtras({
   row,
@@ -58,7 +59,8 @@ export function QuotationExtras({
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
-  const { user, patchRow, toast, reload, data, setStatus } = useApp();
+  const { user, companyProfile, patchRow, toast, reload, data, setStatus } = useApp();
+  const [docGenOpen, setDocGenOpen] = React.useState(false);
   const apiVersions = React.useMemo((): {
     id: string;
     v: number;
@@ -947,6 +949,60 @@ export function QuotationExtras({
           await reload();
           await onRefresh?.();
           toast("Rincian barang penawaran berhasil disimpan");
+        }}
+      />
+
+      {/* Generate Dokumen Penawaran (PDF / Excel) — di bawah rincian harga/barang, di atas upload file */}
+      <Panel
+        title="Generate Dokumen Penawaran (PDF / Excel)"
+        subtitle="Isi atau ubah teks, rincian barang, dan catatan penawaran secara manual lalu unduh dalam format PDF atau Excel resmi."
+        right={
+          <Button size="sm" onPress={() => setDocGenOpen(true)}>
+            <FileDown size={14} color="#fff" />
+            <Text className="text-xs font-semibold text-white">Generate Dokumen</Text>
+          </Button>
+        }
+      >
+        <Text className="text-xs text-muted-foreground">
+          Kop surat otomatis mengikuti Profil Perusahaan ({companyProfile?.name || "CV. GHINA MULTI PRIMA"}). Perubahan teks di modal tersimpan otomatis di perangkat ini.
+        </Text>
+      </Panel>
+      <DocumentGeneratorModal
+        open={docGenOpen}
+        onOpenChange={setDocGenOpen}
+        persistDraftKey={`akuntra.doc-draft.penawaran.${row.id}`}
+        initialPayload={{
+          docType: "penawaran",
+          docNumber: String(row.nomor || `QT/${row.id}`),
+          dateText: row.tanggal || undefined,
+          city: row.city || companyProfile?.city || "Bekasi",
+          subject: row.subject || `Penawaran Harga ${row.lead && row.lead !== "-" ? row.lead : ""}`.trim(),
+          intro: row.intro || undefined,
+          partyLeft: {
+            company: row.customer && row.customer !== "-" ? String(row.customer) : "",
+            address: row.customerAddress || "",
+          },
+          items: items.map((it) => ({
+            sku: it.sku || "",
+            description: it.item || "",
+            serialNumber: Array.isArray(it.serialNumbers) ? it.serialNumbers.join(", ") : "",
+            qty: Number(it.qty) || 1,
+            unit: it.satuan || "Unit",
+            unitPrice: Number(it.harga) || 0,
+            discount: Number(it.diskon) || 0,
+          })),
+          discount: Math.max(0, Number(row.diskon ?? row.discount ?? 0) || 0),
+          ppnRate: row.ppnMode === "none" ? 0 : 11,
+          ppnIncluded: row.ppnMode === "include",
+          pphAmount: Number(row.pph ?? 0) || 0,
+          signatures: [
+            {
+              heading: "Hormat kami",
+              name: row.signerName || row.pemilik || companyProfile?.signatoryName || "",
+              title: row.signerTitle || companyProfile?.signatoryTitle || "",
+              company: companyProfile?.name || "CV. GHINA MULTI PRIMA",
+            },
+          ],
         }}
       />
 

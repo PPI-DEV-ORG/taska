@@ -668,12 +668,21 @@ export class ReceivingsService {
             );
           }
 
-          // Cek movement yang sudah pernah dipost untuk penerimaan ini
-          const processedMovements = await this.prisma.main.stockMovement.findMany({
-            where: { receivingId: receiving.id, productId: item.productId, serialUnitId: { not: null } },
-            select: { serialUnitId: true },
-          });
-          const processedUnitIds = new Set(processedMovements.map((m) => m.serialUnitId));
+          // Cek unit yang sudah pernah dipost untuk penerimaan ini (mendukung data lama per-SN & baru tergabung)
+          const [processedMovements, processedHistories] = await Promise.all([
+            this.prisma.main.stockMovement.findMany({
+              where: { receivingId: receiving.id, productId: item.productId, serialUnitId: { not: null } },
+              select: { serialUnitId: true },
+            }),
+            this.prisma.main.serialUnitHistory.findMany({
+              where: { note: `Penerimaan ${receiving.number}`, serialUnit: { productId: item.productId } },
+              select: { serialUnitId: true },
+            }),
+          ]);
+          const processedUnitIds = new Set([
+            ...processedMovements.map((m) => m.serialUnitId),
+            ...processedHistories.map((h) => h.serialUnitId),
+          ]);
 
           // Cek serial unit yang sudah ada di database
           const existingUnits = await this.prisma.main.serialUnit.findMany({
@@ -737,45 +746,51 @@ export class ReceivingsService {
               });
             }
 
-            // Batch insert stock movement per serial unit
-            for (let i = 0; i < newUnitsToProcess.length; i += CHUNK_SIZE) {
-              const chunk = newUnitsToProcess.slice(i, i + CHUNK_SIZE);
-              await this.prisma.main.stockMovement.createMany({
-                data: chunk.map((u) => ({
-                  date: receiving.date,
-                  type: "IN" as const,
-                  category: "PENERIMAAN_SUPPLIER" as const,
-                  productId: item.productId,
-                  toWarehouseId: effectiveWhId,
-                  qty: 1,
-                  receivingId: receiving.id,
-                  serialUnitId: u.id,
-                  createdById: receiving.receiverId,
-                })),
-              });
-            }
+            // Catat 1 entry StockMovement gabungan untuk seluruh batch unit ber-SN + non-SN pada item ini
+            const nonSerial = Math.max(0, item.qtyReceived - serials.length);
+            const totalBatchQty = newUnitsToProcess.length + nonSerial;
+            const snListPreview =
+              newUnitsToProcess.length <= 5
+                ? newUnitsToProcess.map((u) => u.sn).join(", ")
+                : `${newUnitsToProcess.slice(0, 4).map((u) => u.sn).join(", ")} (+${newUnitsToProcess.length - 4} SN lainnya)`;
+            const reasonText = `Penerimaan ${receiving.number} | SN: ${snListPreview}`.slice(0, 190);
 
-            // Update StockBalance sekaligus untuk seluruh batch unit ber-SN
+            await this.prisma.main.stockMovement.create({
+              data: {
+                date: receiving.date,
+                type: "IN",
+                category: "PENERIMAAN_SUPPLIER",
+                productId: item.productId,
+                toWarehouseId: effectiveWhId,
+                qty: totalBatchQty,
+                receivingId: receiving.id,
+                serialUnitId: newUnitsToProcess.length === 1 && nonSerial === 0 ? newUnitsToProcess[0].id : null,
+                reason: reasonText,
+                createdById: receiving.receiverId,
+              },
+            });
+
+            // Update StockBalance sekaligus untuk seluruh batch unit
             const currentBal = await this.stock.balanceOf(item.productId, effectiveWhId);
             await this.prisma.main.stockBalance.upsert({
               where: { productId_warehouseId: { productId: item.productId, warehouseId: effectiveWhId } },
-              create: { productId: item.productId, warehouseId: effectiveWhId, qty: currentBal + newUnitsToProcess.length },
-              update: { qty: { increment: newUnitsToProcess.length } },
+              create: { productId: item.productId, warehouseId: effectiveWhId, qty: currentBal + totalBatchQty },
+              update: { qty: { increment: totalBatchQty } },
             });
-          }
-
-          const nonSerial = item.qtyReceived - serials.length;
-          if (nonSerial > 0) {
-            await this.stock.applyMovement({
-              date: receiving.date,
-              type: "IN",
-              category: "PENERIMAAN_SUPPLIER",
-              productId: item.productId,
-              toWarehouseId: effectiveWhId,
-              qty: nonSerial,
-              receivingId: receiving.id,
-              createdById: receiving.receiverId,
-            });
+          } else {
+            const nonSerial = Math.max(0, item.qtyReceived - serials.length);
+            if (nonSerial > 0) {
+              await this.stock.applyMovement({
+                date: receiving.date,
+                type: "IN",
+                category: "PENERIMAAN_SUPPLIER",
+                productId: item.productId,
+                toWarehouseId: effectiveWhId,
+                qty: nonSerial,
+                receivingId: receiving.id,
+                createdById: receiving.receiverId,
+              });
+            }
           }
         } else {
           await this.stock.applyMovement({

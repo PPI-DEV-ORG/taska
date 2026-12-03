@@ -1,7 +1,8 @@
 import * as React from "react";
 import { View, Pressable } from "react-native";
 import { useRouter } from "expo-router";
-import { Plus, RefreshCw, ChevronDown, ChevronUp } from "lucide-react-native";
+import { Plus, RefreshCw, ChevronDown, ChevronUp, FileDown } from "lucide-react-native";
+import { DocumentGeneratorModal } from "@/modules/shared/document-generator-modal";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -33,7 +34,8 @@ export function StockDetailDialog({
   onOpenReplacement,
 }: StockDetailDialogProps) {
   const router = useRouter();
-  const { data, can } = useApp();
+  const { data, can, companyProfile } = useApp();
+  const [transferDocOpen, setTransferDocOpen] = React.useState(false);
   // Harga beli / jual hanya untuk peran dengan hak "harga & laba" (Gudang tidak)
   const canPrice = can("products", "P");
   const warehouses = propWarehouses ?? data.warehouses ?? [];
@@ -551,6 +553,45 @@ export function StockDetailDialog({
                   </View>
                 ) : null}
               </View>
+              <View className="flex-row flex-wrap gap-2">
+                <Button size="sm" onPress={() => setTransferDocOpen(true)} className="flex-row items-center gap-1.5">
+                  <FileDown size={14} color="#fff" />
+                  <Text className="text-xs text-white font-semibold">Generate Dokumen Transfer Gudang</Text>
+                </Button>
+              </View>
+              <DocumentGeneratorModal
+                open={transferDocOpen}
+                onOpenChange={setTransferDocOpen}
+                initialPayload={{
+                  docType: "transfer",
+                  docNumber: `TG/${m.id ?? "001"}`,
+                  dateText: m.waktu ? String(m.waktu).slice(0, 10) : undefined,
+                  city: companyProfile?.city || "Bekasi",
+                  showSerialColumn: true,
+                  transferReason: m.catatan || m.kategori || "Transfer antar gudang",
+                  partyLeft: {
+                    company: m.gudangAsal || m.gudang || "",
+                    address: m.alamatAsal || "",
+                    pic: m.picAsal || (m.oleh && m.oleh !== "-" ? m.oleh : ""),
+                  },
+                  partyRight: {
+                    company: m.gudangTujuan || "",
+                    address: m.alamatTujuan || "",
+                    pic: m.picTujuan || "",
+                  },
+                  items: [
+                    {
+                      sku: m.sku || "",
+                      description: m.produk || "Barang",
+                      serialNumber: m.sn && m.sn !== "-" ? String(m.sn) : "",
+                      qty: Math.abs(Number(m.qty) || 1),
+                      unit: m.satuan || "Unit",
+                      condition: "Baik",
+                    },
+                  ],
+                  noteText: m.catatan || "",
+                }}
+              />
             </View>
           );
         })()}

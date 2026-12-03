@@ -1058,12 +1058,16 @@ export function buildCreateBody(
         prefix: row.prefix || undefined,
         status: "AKTIF",
       };
-    case "warehouses":
+    case "warehouses": {
+      const rawPic = String(row.pic ?? row.staf ?? "").trim();
+      const pic = rawPic && rawPic !== "-" && rawPic !== "Belum ditugaskan" ? rawPic : undefined;
       return {
         name: row.nama ?? row.name,
         city: row.kota || row.city || undefined,
+        pic,
         status: "AKTIF",
       };
+    }
     case "products": {
       const isJasa =
         String(row.type || row.jenisItem || "")

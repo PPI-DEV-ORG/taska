@@ -960,5 +960,172 @@ export async function streamAiChat(
   return donePayload;
 }
 
+export type GeneratedDocType =
+  | "serah-terima"
+  | "surat-jalan"
+  | "penawaran"
+  | "po"
+  | "invoice"
+  | "transfer"
+  | "so";
+
+export interface DocumentItemPayload {
+  sku?: string;
+  description: string;
+  serialNumber?: string;
+  qty: number;
+  unit?: string;
+  unitPrice?: number;
+  discount?: number;
+  condition?: string;
+  remark?: string;
+}
+
+export interface DocumentPartyPayload {
+  company?: string;
+  pic?: string;
+  title?: string;
+  address?: string;
+  phone?: string;
+  npwp?: string;
+}
+
+export interface DocumentSignaturePayload {
+  heading: string;
+  subtitle?: string;
+  name?: string;
+  title?: string;
+  company?: string;
+}
+
+export interface DocumentGeneratePayload {
+  docType: GeneratedDocType;
+  docNumber: string;
+  dateText?: string;
+  city?: string;
+  showSerialColumn?: boolean;
+  validUntil?: string;
+  dueDate?: string;
+  subject?: string;
+  intro?: string;
+  closing?: string;
+  projectName?: string;
+  refPoNumber?: string;
+  refDeliveryNumber?: string;
+  refVendorQuote?: string;
+  transferReason?: string;
+  vehicle?: string;
+  driver?: string;
+  deliveryDate?: string;
+  paymentTerms?: string;
+  noteText?: string;
+  terbilangText?: string;
+  partyLeft?: DocumentPartyPayload;
+  partyRight?: DocumentPartyPayload;
+  items: DocumentItemPayload[];
+  discount?: number;
+  ppnRate?: number;
+  ppnIncluded?: boolean;
+  pphAmount?: number;
+  pphLabel?: string;
+  dpLabel?: string;
+  dpAmount?: number;
+  bankName?: string;
+  bankAccount?: string;
+  bankHolder?: string;
+  notes?: string[];
+  signatures?: DocumentSignaturePayload[];
+}
+
+async function deliverDownloadedResponse(
+  res: Response,
+  fallbackFilename: string,
+  mimeType: string,
+): Promise<string> {
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    let msg = `Gagal menghasilkan file (HTTP ${res.status})`;
+    try {
+      const parsed = JSON.parse(errText);
+      if (parsed?.message) msg = Array.isArray(parsed.message) ? parsed.message.join(", ") : String(parsed.message);
+    } catch {}
+    throw new Error(msg);
+  }
+  const cd = res.headers.get("content-disposition") || "";
+  const match = cd.match(/filename="?([^";]+)"?/i);
+  const filename = match?.[1] ? decodeURIComponent(match[1]) : fallbackFilename;
+
+  if (Platform.OS === "web" && typeof window !== "undefined" && typeof document !== "undefined") {
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(new Blob([blob], { type: mimeType }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => window.URL.revokeObjectURL(url), 10_000);
+    return filename;
+  }
+
+  const ab = await res.arrayBuffer();
+  const { saveBytesToDevice } = await import("@/lib/native-download");
+  const saved = await saveBytesToDevice(new Uint8Array(ab), filename, mimeType);
+  if (saved.cancelled) {
+    throw new Error("Penyimpanan file dibatalkan");
+  }
+  return saved.filename;
+}
+
+/** Generate & unduh dokumen resmi (PDF atau Excel) dari payload modal editor. */
+export async function generateDocumentFile(
+  format: "pdf" | "excel",
+  payload: DocumentGeneratePayload,
+): Promise<string> {
+  await hydrateTokens();
+  const token = getAccess();
+  const mimeType =
+    format === "pdf"
+      ? "application/pdf"
+      : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  const ext = format === "pdf" ? "pdf" : "xlsx";
+  const res = await fetch(`${apiBase()}/documents/generate/${format}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+  return deliverDownloadedResponse(
+    res,
+    `${payload.docType}-${(payload.docNumber || "dokumen").replace(/[^a-zA-Z0-9._-]+/g, "-")}.${ext}`,
+    mimeType,
+  );
+}
+
+/** Unduh Template Excel (.xlsx) kosong siap isi manual dengan nomor suggest() & notes terpusat. */
+export async function downloadDocumentTemplateExcel(docType: GeneratedDocType): Promise<string> {
+  await hydrateTokens();
+  const token = getAccess();
+  const mimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  const res = await fetch(`${apiBase()}/documents/template-excel/${docType}`, {
+    method: "GET",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  return deliverDownloadedResponse(res, `Template-${docType}.xlsx`, mimeType);
+}
+
+/** Ambil catatan / footer bawaan template dokumen dari Pengaturan. */
+export async function getTemplateNotes(): Promise<Record<string, string>> {
+  return api<Record<string, string>>("GET", "/settings/template-notes");
+}
+
+/** Simpan catatan / footer bawaan template dokumen ke Pengaturan. */
+export async function updateTemplateNotes(notes: Record<string, string>): Promise<Record<string, string>> {
+  return api<Record<string, string>>("PUT", "/settings/template-notes", notes);
+}
+
+
 
 

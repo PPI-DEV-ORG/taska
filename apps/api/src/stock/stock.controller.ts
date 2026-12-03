@@ -19,6 +19,7 @@ import {
   SerialListQuery,
   SerialStatusDto,
   SummaryQuery,
+  TransferBatchDto,
   TransferDto,
 } from "./dto.js";
 import type { OpnameListQuery } from "./opname.service.js";
@@ -50,6 +51,12 @@ export class MovementsController {
   @Require("stock", "C")
   transfer(@Body() dto: TransferDto, @CurrentUser() user: RequestUser) {
     return this.service.transfer(dto, user);
+  }
+
+  @Post("transfer-batch")
+  @Require("stock", "C")
+  transferBatch(@Body() dto: TransferBatchDto, @CurrentUser() user: RequestUser) {
+    return this.service.transferBatch(dto, user);
   }
 }
 

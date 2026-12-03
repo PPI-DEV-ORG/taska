@@ -693,6 +693,13 @@ export function buildPatchBody(
   ) {
     if (patch.status !== undefined)
       out.status = toEnum("users", patch.status) || patch.status;
+    if (module === "warehouses") {
+      if (patch.staf !== undefined || patch.pic !== undefined) {
+        const rawPic = String(patch.pic ?? patch.staf ?? "").trim();
+        out.pic = rawPic && rawPic !== "-" && rawPic !== "Belum ditugaskan" ? rawPic : "";
+      }
+      delete out.staf;
+    }
     if (module === "suppliers") {
       if (patch.taxStatus !== undefined) out.taxStatus = patch.taxStatus;
       if (patch.jenisUsaha !== undefined)
