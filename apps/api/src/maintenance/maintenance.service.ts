@@ -2036,7 +2036,7 @@ export class MaintenanceService {
             payer: { select: { id: true, name: true } },
             project: { select: { id: true, name: true } },
           },
-          orderBy: { tanggal: "desc" },
+          orderBy: { date: "desc" },
         },
         followUps: {
           include: { user: { select: { id: true, name: true } } },
