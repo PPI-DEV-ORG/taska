@@ -58,7 +58,7 @@ export class WarehousesService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list(q: PageQuery & { status?: string }) {
-    const where = searchWhere(q, [["name", "contains"], ["city", "contains"]], {
+    const where = searchWhere(q, [["name", "contains"], ["city", "contains"], ["pic", "contains"]], {
       ...(q.status ? { status: q.status as "AKTIF" | "NONAKTIF" } : {}),
     });
     const [items, total] = await Promise.all([
@@ -76,7 +76,7 @@ export class WarehousesService {
   options() {
     return this.prisma.main.warehouse.findMany({
       where: { status: "AKTIF" },
-      select: { id: true, name: true, city: true },
+      select: { id: true, name: true, city: true, pic: true },
       orderBy: { name: "asc" },
     });
   }
@@ -92,7 +92,8 @@ export class WarehousesService {
     if (!name) throw new BadRequestException("Nama gudang wajib diisi");
     const dup = await this.prisma.main.warehouse.findFirst({ where: { name } });
     if (dup) throw new ConflictException("Nama gudang sudah ada");
-    return this.prisma.main.warehouse.create({ data: { ...dto, name } });
+    const pic = dto.pic?.trim() || null;
+    return this.prisma.main.warehouse.create({ data: { ...dto, name, pic } });
   }
 
   async update(id: number, dto: WarehouseDto) {
@@ -101,7 +102,11 @@ export class WarehousesService {
       const dup = await this.prisma.main.warehouse.findFirst({ where: { name: dto.name, NOT: { id } } });
       if (dup) throw new ConflictException("Nama gudang sudah ada");
     }
-    return this.prisma.main.warehouse.update({ where: { id }, data: dto });
+    const data: Record<string, unknown> = { ...dto };
+    if (dto.pic !== undefined) {
+      data.pic = dto.pic.trim() || null;
+    }
+    return this.prisma.main.warehouse.update({ where: { id }, data });
   }
 
   async remove(id: number) {

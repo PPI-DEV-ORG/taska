@@ -190,6 +190,9 @@ export class WarehouseDto {
   @IsOptional() @IsString()
   city?: string;
 
+  @IsOptional() @IsString()
+  pic?: string;
+
   @Transform(({ value }) => normalizeActiveStatus(value))
   @IsOptional() @IsIn(["AKTIF", "NONAKTIF"])
   status?: "AKTIF" | "NONAKTIF";

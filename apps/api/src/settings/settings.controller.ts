@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Post, Put } from "@nestjs/common";
-import { IsArray, IsObject, IsOptional, IsString, MinLength } from "class-validator";
+import { IsArray, IsObject, IsOptional, IsString, Matches, MinLength } from "class-validator";
 import { SettingsService, type CompanyProfile } from "./settings.service.js";
 import { Require } from "../common/decorators/require-permission.decorator.js";
 import { CurrentUser, type RequestUser } from "../common/decorators/current-user.decorator.js";
@@ -32,6 +32,7 @@ class UpdateCompanyDto implements Partial<CompanyProfile> {
   @IsOptional() @IsString() city?: string;
   @IsOptional() @IsString() letterheadFileId?: string;
   @IsOptional() @IsString() poTerms?: string;
+  @IsOptional() @IsString() @Matches(/^$|^#[0-9a-fA-F]{6}$/, { message: "Warna tema harus berformat hex #RRGGBB" }) accentColor?: string;
 }
 
 class SaveRoleDto {
@@ -69,6 +70,17 @@ export class SettingsController {
   @Require("settings", "U")
   updateDocFormats(@Body() formats: Record<string, string>, @CurrentUser() user: RequestUser) {
     return this.settings.updateDocFormats(formats, user);
+  }
+
+  @Get("template-notes")
+  getTemplateNotes() {
+    return this.settings.getTemplateNotes();
+  }
+
+  @Put("template-notes")
+  @Require("settings", "U")
+  updateTemplateNotes(@Body() notes: Record<string, string>, @CurrentUser() user: RequestUser) {
+    return this.settings.updateTemplateNotes(notes, user);
   }
 
   @Get("roles")

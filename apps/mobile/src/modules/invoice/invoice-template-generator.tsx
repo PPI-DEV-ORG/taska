@@ -15,6 +15,7 @@ import { rupiah, formatThousands, formatDecimalId, parseDecimalId } from "@/lib/
 import { type Row } from "@/constants/modules";
 import { type QuotationItem } from "@/modules/quotation/types";
 import { QuotationPreviewModal } from "@/modules/quotation/quotation-preview-modal";
+import { DocumentGeneratorModal } from "@/modules/shared/document-generator-modal";
 import { FileUploader } from "@/components/akuntra/file-uploader";
 import { apiBase, authFileUrl } from "@/services/api";
 import { downloadInvoiceExcel, downloadInvoicePdf } from "@/modules/invoice/invoice-files";
@@ -67,6 +68,7 @@ export function InvoiceTemplateGenerator({
   }, [companyProfile.logoFileId]);
 
   const [previewOpen, setPreviewOpen] = React.useState(false);
+  const [docGenOpen, setDocGenOpen] = React.useState(false);
   const [editItemsOpen, setEditItemsOpen] = React.useState(false);
   const [pickerOpen, setPickerOpen] = React.useState(false);
 
@@ -267,6 +269,50 @@ export function InvoiceTemplateGenerator({
 
   return (
     <>
+      <DocumentGeneratorModal
+        open={docGenOpen}
+        onOpenChange={setDocGenOpen}
+        persistDraftKey={`akuntra.doc-draft.invoice.${row.id}`}
+        initialPayload={{
+          docType: "invoice",
+          docNumber: row.nomor || `INV/${row.id}`,
+          dateText: row.tanggal || undefined,
+          dueDate: row.jatuhTempo && row.jatuhTempo !== "-" ? String(row.jatuhTempo) : "",
+          refPoNumber: row.po && row.po !== "-" ? String(row.po) : "",
+          city: city || companyProfile?.city || "Bekasi",
+          partyLeft: {
+            company: row.customer || "",
+            address: customerAddress || "",
+          },
+          items: items.map((it) => ({
+            sku: it.sku || "",
+            description: it.item || "",
+            serialNumber: Array.isArray(it.serialNumbers) ? it.serialNumbers.join(", ") : "",
+            qty: Number(it.qty) || 1,
+            unit: it.satuan || "Unit",
+            unitPrice: Number(it.harga) || 0,
+            discount: Number(it.diskon) || 0,
+          })),
+          discount: Math.max(0, Number(row.diskon ?? row.discount ?? 0) || 0),
+          ppnRate: row.ppnMode === "none" ? 0 : 11,
+          ppnIncluded: row.ppnMode === "include",
+          pphAmount: Number(activePph) || 0,
+          dpLabel: showDpRow ? dpLabel : undefined,
+          dpAmount: showDpRow ? dpAmount : undefined,
+          bankName: companyProfile?.bankName || "",
+          bankAccount: companyProfile?.bankAccount || "",
+          bankHolder: companyProfile?.bankHolder || companyProfile?.name || "CV. GHINA MULTI PRIMA",
+          notes: notesText.split("\n").map((s) => s.trim()).filter(Boolean),
+          signatures: [
+            {
+              heading: "Hormat kami",
+              name: signerName || companyProfile?.signatoryName || "",
+              title: signerTitle || companyProfile?.signatoryTitle || "",
+              company: companyProfile?.name || "CV. GHINA MULTI PRIMA",
+            },
+          ],
+        }}
+      />
       <Panel
         title="Rincian Item & Generator Template Faktur (.xlsx / .pdf)"
         subtitle="Finance dapat mengubah seluruh isi template faktur (kop surat, tujuan, kota, notes, rincian item, dan penandatangan). File Excel & PDF akan otomatis tersinkronisasi."
@@ -280,6 +326,10 @@ export function InvoiceTemplateGenerator({
               </Text>
             </View>
             <View className="flex-row flex-wrap gap-2">
+              <Button size="sm" onPress={() => setDocGenOpen(true)}>
+                <FileDown size={14} color="#fff" />
+                <Text className="text-xs text-white font-semibold">Generate Dokumen</Text>
+              </Button>
               <Button variant="outline" size="sm" onPress={() => setEditItemsOpen(true)}>
                 <Edit3 size={14} color={colors.text} />
                 <Text className="text-xs">Edit Template & Item</Text>

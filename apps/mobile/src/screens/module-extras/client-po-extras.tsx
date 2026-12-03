@@ -44,6 +44,7 @@ import {
 } from "@/lib/accounting";
 import { type Row } from "@/constants/modules";
 import { Line } from "@/modules/shared/line";
+import { DocumentGeneratorModal } from "@/modules/shared/document-generator-modal";
 import { printOrderDocument } from "@/lib/order-print";
 import {
   calcItemPph,
@@ -71,7 +72,8 @@ export function ClientPoExtras({
   onRefresh?: () => Promise<void> | void;
 }) {
   const router = useRouter();
-  const { data, user, addRow, patchRow, reload, toast } = useApp();
+  const { data, user, companyProfile, addRow, patchRow, reload, toast } = useApp();
+  const [soDocGenOpen, setSoDocGenOpen] = React.useState(false);
 
   const cleanQuoNum = String(row.penawaran || "")
     .split(" - ")[0]
@@ -847,6 +849,54 @@ export function ClientPoExtras({
                         ? "SO Aktif"
                         : "Belum Ada SO"
                   }
+                />
+                <Button
+                  size="sm"
+                  className="h-7 px-2.5 flex-row items-center gap-1"
+                  onPress={() => setSoDocGenOpen(true)}
+                >
+                  <Text className="text-[11px] font-semibold text-white">Generate SO</Text>
+                </Button>
+                <DocumentGeneratorModal
+                  open={soDocGenOpen}
+                  onOpenChange={setSoDocGenOpen}
+                  initialPayload={{
+                    docType: "so",
+                    docNumber:
+                      row.nomorSo && row.nomorSo !== "-"
+                        ? String(row.nomorSo)
+                        : String(row.nomor || `SO/${row.id}`),
+                    dateText: row.tanggal || undefined,
+                    city: companyProfile?.city || "Bekasi",
+                    refPoNumber:
+                      row.nomorPoClient && row.nomorPoClient !== "-"
+                        ? String(row.nomorPoClient)
+                        : undefined,
+                    projectName: row.proyek && row.proyek !== "-" ? String(row.proyek) : undefined,
+                    partyLeft: {
+                      company:
+                        row.customer && row.customer !== "-"
+                          ? String(row.customer)
+                          : row.supplier && row.supplier !== "-"
+                            ? String(row.supplier)
+                            : "",
+                    },
+                    items:
+                      currentItems.length > 0
+                        ? currentItems.map((it: any) => ({
+                            sku: it.sku || "",
+                            description: it.item || it.name || it.productName || "Barang / Jasa",
+                            serialNumber: Array.isArray(it.serialNumbers)
+                              ? it.serialNumbers.join(", ")
+                              : it.sn || "",
+                            qty: Number(it.qty) || 1,
+                            unit: it.satuan || it.unit || "Unit",
+                            unitPrice: Number(it.harga ?? it.price) || 0,
+                          }))
+                        : [{ description: row.proyek || "Pesanan Penjualan", qty: 1, unit: "Paket", unitPrice: Number(row.nilai) || 0 }],
+                    ppnRate: 11,
+                    noteText: row.catatan && row.catatan !== "-" ? String(row.catatan) : "",
+                  }}
                 />
                 <Button
                   size="sm"

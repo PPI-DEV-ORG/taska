@@ -1,5 +1,11 @@
 import ExcelJS from "exceljs";
 import { itemLineDiscount } from "./item-discount.js";
+import {
+  applyExcelLetterhead,
+  buildPdfLetterhead,
+  resolveThemeColors,
+  type ResolvedLetterhead,
+} from "../common/letterhead/letterhead.service.js";
 
 export type QuotationItemData = {
   id: string;
@@ -97,6 +103,7 @@ export async function buildQuotationXlsx(params: {
   kopText?: string;
   kopLogoUrl?: string;
   kopLogoDataUrl?: string;
+  letterhead?: ResolvedLetterhead;
   subject?: string;
   intro?: string;
   items?: QuotationItemData[];
@@ -139,19 +146,23 @@ export async function buildQuotationXlsx(params: {
   };
 
   // 1. KOP SURAT (Rows 1-4, Merged A1:F4)
-  ws.mergeCells("A1:F4");
-  const kopCell = ws.getCell("A1");
-  kopCell.value = params.kopText?.trim() || "KOP SURAT";
-  kopCell.font = { name: "Calibri", size: 11, bold: true };
-  kopCell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-  for (let r = 1; r <= 4; r++) {
-    for (let c = 1; c <= 6; c++) {
-      ws.getCell(r, c).border = {
-        top: r === 1 ? { style: "thin", color: { argb: "FFBFBFBF" } } : undefined,
-        bottom: r === 4 ? { style: "thin", color: { argb: "FFBFBFBF" } } : undefined,
-        left: c === 1 ? { style: "thin", color: { argb: "FFBFBFBF" } } : undefined,
-        right: c === 6 ? { style: "thin", color: { argb: "FFBFBFBF" } } : undefined,
-      };
+  if (params.letterhead) {
+    applyExcelLetterhead(wb, ws, params.letterhead, 6);
+  } else {
+    ws.mergeCells("A1:F4");
+    const kopCell = ws.getCell("A1");
+    kopCell.value = params.kopText?.trim() || "KOP SURAT";
+    kopCell.font = { name: "Calibri", size: 11, bold: true };
+    kopCell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    for (let r = 1; r <= 4; r++) {
+      for (let c = 1; c <= 6; c++) {
+        ws.getCell(r, c).border = {
+          top: r === 1 ? { style: "thin", color: { argb: "FFBFBFBF" } } : undefined,
+          bottom: r === 4 ? { style: "thin", color: { argb: "FFBFBFBF" } } : undefined,
+          left: c === 1 ? { style: "thin", color: { argb: "FFBFBFBF" } } : undefined,
+          right: c === 6 ? { style: "thin", color: { argb: "FFBFBFBF" } } : undefined,
+        };
+      }
     }
   }
 
@@ -792,6 +803,7 @@ export async function buildQuotationPdf(params: {
   kopText?: string;
   kopLogoUrl?: string;
   kopLogoDataUrl?: string;
+  letterhead?: ResolvedLetterhead;
   subject?: string;
   intro?: string;
   items?: QuotationItemData[];
@@ -828,14 +840,15 @@ export async function buildQuotationPdf(params: {
 
   let calcSum = 0;
   let lineDiscSum = 0;
+  const { accentHex: quoAccentHex } = resolveThemeColors(params.letterhead);
   const tableBody: any[] = [
     [
-      { text: "No.", bold: true, alignment: "center", fillColor: "#00ffff", fontSize: 9 },
-      { text: "Item / Jasa", bold: true, alignment: "center", fillColor: "#00ffff", fontSize: 9 },
-      { text: "QTY", bold: true, alignment: "center", fillColor: "#00ffff", fontSize: 9 },
-      { text: "Satuan", bold: true, alignment: "center", fillColor: "#00ffff", fontSize: 9 },
-      { text: "Harga", bold: true, alignment: "center", fillColor: "#00ffff", fontSize: 9 },
-      { text: "Total", bold: true, alignment: "center", fillColor: "#00ffff", fontSize: 9 },
+      { text: "No.", bold: true, alignment: "center", fillColor: quoAccentHex, color: "#ffffff", fontSize: 9 },
+      { text: "Item / Jasa", bold: true, alignment: "center", fillColor: quoAccentHex, color: "#ffffff", fontSize: 9 },
+      { text: "QTY", bold: true, alignment: "center", fillColor: quoAccentHex, color: "#ffffff", fontSize: 9 },
+      { text: "Satuan", bold: true, alignment: "center", fillColor: quoAccentHex, color: "#ffffff", fontSize: 9 },
+      { text: "Harga", bold: true, alignment: "center", fillColor: quoAccentHex, color: "#ffffff", fontSize: 9 },
+      { text: "Total", bold: true, alignment: "center", fillColor: quoAccentHex, color: "#ffffff", fontSize: 9 },
     ],
   ];
 
@@ -950,53 +963,63 @@ export async function buildQuotationPdf(params: {
   const notesList =
     Array.isArray(params.notes) && params.notes.length > 0 ? params.notes : DEFAULT_QUOTATION_NOTES;
 
+  const lhBlock = params.letterhead ? buildPdfLetterhead(params.letterhead, 525) : null;
+  const pdfImages: Record<string, string> = {
+    ...(lhBlock?.images ?? {}),
+    ...(!lhBlock && params.kopLogoDataUrl ? { kopLogo: params.kopLogoDataUrl } : {}),
+  };
+
   const docDefinition: Record<string, unknown> = {
     pageSize: "A4",
     pageMargins: [35, 30, 35, 30],
-    ...(params.kopLogoDataUrl ? { images: { kopLogo: params.kopLogoDataUrl } } : {}),
+    ...(Object.keys(pdfImages).length > 0 ? { images: pdfImages } : {}),
     content: [
       // KOP SURAT
-      {
-        table: {
-          widths: params.kopLogoDataUrl ? [70, "*"] : ["*"],
-          body: [
-            params.kopLogoDataUrl
-              ? [
-                  {
-                    image: "kopLogo",
-                    width: 60,
-                    alignment: "center",
-                    margin: [4, 6, 4, 6],
-                  },
-                  {
-                    text: params.kopText?.trim() || "KOP SURAT",
-                    fontSize: params.kopText ? 10 : 14,
-                    bold: true,
-                    alignment: "center",
-                    margin: [0, 8, 0, 8],
-                    color: "#111827",
-                  },
-                ]
-              : [
-                  {
-                    text: params.kopText?.trim() || "KOP SURAT",
-                    fontSize: params.kopText ? 10 : 14,
-                    bold: true,
-                    alignment: "center",
-                    margin: [0, 8, 0, 8],
-                    color: "#111827",
-                  },
+      ...(lhBlock
+        ? lhBlock.content
+        : [
+            {
+              table: {
+                widths: params.kopLogoDataUrl ? [70, "*"] : ["*"],
+                body: [
+                  params.kopLogoDataUrl
+                    ? [
+                        {
+                          image: "kopLogo",
+                          width: 60,
+                          alignment: "center",
+                          margin: [4, 6, 4, 6],
+                        },
+                        {
+                          text: params.kopText?.trim() || "KOP SURAT",
+                          fontSize: params.kopText ? 10 : 14,
+                          bold: true,
+                          alignment: "center",
+                          margin: [0, 8, 0, 8],
+                          color: "#111827",
+                        },
+                      ]
+                    : [
+                        {
+                          text: params.kopText?.trim() || "KOP SURAT",
+                          fontSize: params.kopText ? 10 : 14,
+                          bold: true,
+                          alignment: "center",
+                          margin: [0, 8, 0, 8],
+                          color: "#111827",
+                        },
+                      ],
                 ],
-          ],
-        },
-        layout: {
-          hLineWidth: () => 1,
-          vLineWidth: () => 1,
-          hLineColor: () => "#9ca3af",
-          vLineColor: () => "#9ca3af",
-        },
-        margin: [0, 0, 0, 10],
-      },
+              },
+              layout: {
+                hLineWidth: () => 1,
+                vLineWidth: () => 1,
+                hLineColor: () => "#9ca3af",
+                vLineColor: () => "#9ca3af",
+              },
+              margin: [0, 0, 0, 10],
+            },
+          ]),
       // Tanggal Kanan
       {
         text: dateStr,

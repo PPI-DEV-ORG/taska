@@ -2,7 +2,8 @@ import { BadRequestException, Injectable, NotFoundException } from "@nestjs/comm
 import { PrismaService } from "../prisma/prisma.service.js";
 import { StockService } from "./stock.service.js";
 import type { RequestUser } from "../common/decorators/current-user.decorator.js";
-import type { MovementListQuery, SummaryQuery, TransferDto } from "./dto.js";
+import type { MovementListQuery, SummaryQuery, TransferBatchDto, TransferDto } from "./dto.js";
+import { toWibDateIso } from "../common/utils/wib.js";
 
 @Injectable()
 export class MovementsService {
@@ -33,8 +34,9 @@ export class MovementsService {
         where,
         include: {
           product: { select: { name: true, sku: true, unit: true, hasSerial: true } },
-          fromWarehouse: { select: { name: true } },
-          toWarehouse: { select: { name: true } },
+          serialUnit: { select: { sn: true } },
+          fromWarehouse: { select: { name: true, city: true, pic: true } },
+          toWarehouse: { select: { name: true, city: true, pic: true } },
           creator: { select: { name: true } },
           project: { select: { name: true } },
         },
@@ -182,5 +184,130 @@ export class MovementsService {
       }
     }
     return movement;
+  }
+
+  /** Transfer banyak barang sekaligus antar gudang dengan nomor batch TG/YYYY/MM/NNN. */
+  async transferBatch(dto: TransferBatchDto, user: RequestUser) {
+    if (dto.fromWarehouseId === dto.toWarehouseId) {
+      throw new BadRequestException("Gudang asal dan tujuan tidak boleh sama");
+    }
+    if (!Array.isArray(dto.items) || dto.items.length === 0) {
+      throw new BadRequestException("Minimal pilih 1 barang untuk ditransfer");
+    }
+
+    const [from, to] = await Promise.all([
+      this.prisma.main.warehouse.findUnique({ where: { id: dto.fromWarehouseId } }),
+      this.prisma.main.warehouse.findUnique({ where: { id: dto.toWarehouseId } }),
+    ]);
+    if (!from || !to) throw new NotFoundException("Gudang tidak ditemukan");
+
+    const prodIds = [...new Set(dto.items.map((i) => i.productId))];
+    const products = await this.prisma.main.product.findMany({ where: { id: { in: prodIds } } });
+    const prodMap = new Map(products.map((p) => [p.id, p]));
+
+    // Validasi semua item & SN sebelum mutasi stok
+    for (const item of dto.items) {
+      const product = prodMap.get(item.productId);
+      if (!product) throw new NotFoundException(`Produk ID ${item.productId} tidak ditemukan`);
+      if (product.hasSerial) {
+        const sns = (item.serials ?? []).map((s) => s.trim()).filter(Boolean);
+        if (sns.length !== item.qty) {
+          throw new BadRequestException(
+            `${product.name}: jumlah serial number (${sns.length}) harus sama dengan qty transfer (${item.qty})`,
+          );
+        }
+        const units = await this.prisma.main.serialUnit.findMany({ where: { sn: { in: sns } } });
+        if (units.length !== sns.length) {
+          throw new BadRequestException(`${product.name}: ada serial number yang tidak ditemukan`);
+        }
+        for (const u of units) {
+          if (u.productId !== product.id) throw new BadRequestException(`Serial ${u.sn} bukan milik ${product.name}`);
+          if (u.status !== "DI_GUDANG") throw new BadRequestException(`Serial ${u.sn} status ${u.status}, harus DI_GUDANG`);
+          if (u.warehouseId !== dto.fromWarehouseId) {
+            throw new BadRequestException(`Serial ${u.sn} tidak berada di ${from.name}`);
+          }
+        }
+      }
+    }
+
+    // Generate nomor transfer batch unik berbasis tanggal WIB
+    const todayWib = toWibDateIso();
+    const ym = todayWib.slice(0, 7).replace("-", "/");
+    const monthStart = new Date(`${todayWib.slice(0, 7)}-01T00:00:00.000Z`);
+    const existingCount = await this.prisma.main.stockMovement.count({
+      where: { type: "TRANSFER", date: { gte: monthStart } },
+    });
+    const transferNumber = `TG/${ym}/${String(existingCount + 1).padStart(3, "0")}`;
+    const moveDate = dto.date ? new Date(dto.date) : new Date(`${todayWib}T00:00:00.000Z`);
+    const cleanReason = dto.reason?.trim() || "";
+
+    const results: Array<{
+      movementId: number;
+      productId: number;
+      sku: string;
+      name: string;
+      unit: string;
+      qty: number;
+      serials: string[];
+    }> = [];
+
+    for (const item of dto.items) {
+      const product = prodMap.get(item.productId)!;
+      const sns = (item.serials ?? []).map((s) => s.trim()).filter(Boolean);
+      const snNote = sns.length > 0 ? ` | SN: ${sns.join(", ")}` : "";
+      const fullReason = `[${transferNumber}]${cleanReason ? ` ${cleanReason}` : ""}${snNote}`;
+
+      const movement = await this.stock.applyMovement({
+        date: moveDate,
+        type: "TRANSFER",
+        category: "TRANSFER",
+        productId: item.productId,
+        fromWarehouseId: dto.fromWarehouseId,
+        toWarehouseId: dto.toWarehouseId,
+        qty: item.qty,
+        reason: fullReason,
+        createdById: user.id,
+      });
+
+      if (product.hasSerial && sns.length > 0) {
+        for (const sn of sns) {
+          await this.prisma.main.serialUnit.updateMany({
+            where: { sn },
+            data: { warehouseId: dto.toWarehouseId },
+          });
+          const unit = await this.prisma.main.serialUnit.findUnique({ where: { sn } });
+          if (unit) {
+            await this.prisma.main.serialUnitHistory.create({
+              data: {
+                serialUnitId: unit.id,
+                status: unit.status,
+                warehouseId: dto.toWarehouseId,
+                note: `Transfer ${transferNumber}: ${from.name} → ${to.name}`,
+                changedById: user.id,
+              },
+            });
+          }
+        }
+      }
+
+      results.push({
+        movementId: movement.id,
+        productId: product.id,
+        sku: product.sku ?? "",
+        name: product.name,
+        unit: product.unit ?? "Unit",
+        qty: item.qty,
+        serials: sns,
+      });
+    }
+
+    return {
+      transferNumber,
+      date: todayWib,
+      fromWarehouse: { id: from.id, name: from.name, address: from.city ?? "" },
+      toWarehouse: { id: to.id, name: to.name, address: to.city ?? "" },
+      reason: cleanReason,
+      items: results,
+    };
   }
 }

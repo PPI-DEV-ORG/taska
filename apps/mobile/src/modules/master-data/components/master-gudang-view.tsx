@@ -53,7 +53,8 @@ export function MasterGudangView({
     setEditingId(String(row.id));
     setGudangNama(String(row.nama || row.name || ""));
     setGudangKota(String(row.kota || row.city || ""));
-    setGudangStaf(String(row.staf && row.staf !== "Belum ditugaskan" ? row.staf : ""));
+    const rawStaf = String(row.pic || row.staf || "").trim();
+    setGudangStaf(rawStaf && rawStaf !== "-" && rawStaf !== "Belum ditugaskan" ? rawStaf : "");
     setGudangStatus(String(row.status || "").toLowerCase().includes("non") ? "Nonaktif" : "Aktif");
     setGudangOpen(true);
   }
@@ -69,6 +70,8 @@ export function MasterGudangView({
         const ok = await patchRow("warehouses", editingId, {
           nama: gudangNama.trim(),
           kota: gudangKota.trim(),
+          staf: gudangStaf.trim(),
+          pic: gudangStaf.trim(),
           status: gudangStatus,
         });
         if (ok === false) return;
@@ -83,7 +86,8 @@ export function MasterGudangView({
     addRow("warehouses", {
       nama: gudangNama.trim(),
       kota: gudangKota.trim(),
-      staf: gudangStaf.trim() || "Belum ditugaskan",
+      staf: gudangStaf.trim(),
+      pic: gudangStaf.trim(),
       status: "Aktif",
     });
     setGudangOpen(false);
@@ -160,6 +164,13 @@ export function MasterGudangView({
                 placeholder="Contoh: Bandung"
               />
             </FormField>
+            <FormField label="Staf Penanggung Jawab (PIC)">
+              <Input
+                value={gudangStaf}
+                onChangeText={setGudangStaf}
+                placeholder="Nama staf / PIC gudang (opsional)"
+              />
+            </FormField>
             {editingId ? (
               <FormField label="Status Operasional">
                 <SearchableSelect
@@ -169,15 +180,7 @@ export function MasterGudangView({
                   placeholder="Pilih status"
                 />
               </FormField>
-            ) : (
-              <FormField label="Staf Penanggung Jawab">
-                <Input
-                  value={gudangStaf}
-                  onChangeText={setGudangStaf}
-                  placeholder="Nama staf gudang (opsional)"
-                />
-              </FormField>
-            )}
+            ) : null}
           </View>
           <DialogFooter>
             <Button variant="outline" onPress={() => setGudangOpen(false)} disabled={saving}>

@@ -19,6 +19,7 @@ import { rupiah, tanggal } from "@/lib/format";
 import { ROLE_LABEL, type Row } from "@/constants/modules";
 import { PPH_MODE_OPTIONS, itemNet, pphRateFor, pphModeToTipe, type PphMode } from "@/modules/quotation/lib";
 import { Line } from "@/modules/shared/line";
+import { DocumentGeneratorModal } from "@/modules/shared/document-generator-modal";
 import { printOrderDocument } from "@/lib/order-print";
 import { useKasBankAccounts } from "@/lib/use-kas-bank";
 import { ItemEditorDialog } from "@/components/akuntra/item-editor-dialog";
@@ -32,7 +33,8 @@ import {
 export function SupplierPoExtras({ row, onRefresh }: { row: Row; onRefresh?: () => void }) {
   const router = useRouter();
   const params = useLocalSearchParams<{ catatTagihan?: string }>();
-  const { can, patchRow, setStatus, addRow, toast, data, reload, refreshModule, user } = useApp();
+  const { can, patchRow, setStatus, addRow, toast, data, reload, refreshModule, user, companyProfile } = useApp();
+  const [poDocGenOpen, setPoDocGenOpen] = React.useState(false);
   const [showAllPoItems, setShowAllPoItems] = React.useState(false);
   const [selectedPoItemIndices, setSelectedPoItemIndices] = React.useState<number[]>([]);
   const [poItemModalOpen, setPoItemModalOpen] = React.useState(false);
@@ -707,12 +709,58 @@ export function SupplierPoExtras({ row, onRefresh }: { row: Row; onRefresh?: () 
           <View className="rounded-xl border border-border px-3">
             <Line
               left={`PO kita · ${row.nomor || "-"}`}
-              sub={hasPoFile ? "File PO terlampir" : "Cetak PO lalu kirim ke supplier"}
+              sub={hasPoFile ? "File PO terlampir" : "Generate PDF/Excel atau cetak PO untuk dikirim ke supplier"}
               right={
-                <Button size="sm" variant="ghost" className="h-7 px-2" onPress={printPo}>
-                  <Text className="text-xs text-primary font-semibold">Cetak</Text>
-                </Button>
+                <View className="flex-row flex-wrap items-center gap-1.5">
+                  <Button size="sm" className="h-7 px-2.5" onPress={() => setPoDocGenOpen(true)}>
+                    <Text className="text-xs text-white font-semibold">Generate Dokumen</Text>
+                  </Button>
+                  <Button size="sm" variant="ghost" className="h-7 px-2" onPress={printPo}>
+                    <Text className="text-xs text-primary font-semibold">Cetak</Text>
+                  </Button>
+                </View>
               }
+            />
+            <DocumentGeneratorModal
+              open={poDocGenOpen}
+              onOpenChange={setPoDocGenOpen}
+              initialPayload={{
+                docType: "po",
+                docNumber: row.nomor || `PO/${row.id}`,
+                dateText: row.tanggal || undefined,
+                city: companyProfile?.city || "Bekasi",
+                refVendorQuote: row.nomorSoSupplier && row.nomorSoSupplier !== "-" ? String(row.nomorSoSupplier) : "",
+                deliveryDate: row.eta && row.eta !== "-" ? String(row.eta) : "",
+                paymentTerms: row.paymentTerms || row.payment || "",
+                partyLeft: {
+                  company: row.supplier && row.supplier !== "-" ? String(row.supplier) : "",
+                },
+                partyRight: {
+                  company: companyProfile?.name || "CV. GHINA MULTI PRIMA",
+                  address: companyProfile?.address || "",
+                  pic: user?.name || companyProfile?.signatoryName || "",
+                },
+                items:
+                  Array.isArray(row.items) && row.items.length > 0
+                    ? row.items.map((it: any) => ({
+                        sku: it.product?.sku || it.sku || "",
+                        description: it.product?.name || it.customName || it.productName || it.name || "Barang",
+                        serialNumber: "",
+                        qty: Number(it.qty) || 1,
+                        unit: it.product?.unit || it.customUnit || it.unit || "Unit",
+                        unitPrice: Number(it.price) || 0,
+                      }))
+                    : [{ sku: "", description: row.item || "Barang pesanan", serialNumber: "", qty: 1, unit: "Paket", unitPrice: Number(row.total) || 0 }],
+                ppnRate: effectivePoPpnMode === "none" ? 0 : 11,
+                ppnIncluded: effectivePoPpnMode === "include",
+                pphAmount: Number(effectivePoPph) || 0,
+                pphLabel: effectivePoPph > 0 ? `Potongan ${pphModeToTipe(effectivePoPphMode)}` : undefined,
+                signatures: [
+                  { heading: "Dibuat oleh", name: user?.name || "", title: user ? ROLE_LABEL[user.role] || user.roleLabel || user.role : "", company: companyProfile?.name || "CV. GHINA MULTI PRIMA" },
+                  { heading: "Disetujui oleh", name: companyProfile?.signatoryName || "", title: companyProfile?.signatoryTitle || "", company: companyProfile?.name || "CV. GHINA MULTI PRIMA" },
+                  { heading: "Konfirmasi vendor", subtitle: "Nama dan stempel", company: row.supplier && row.supplier !== "-" ? String(row.supplier) : "" },
+                ],
+              }}
             />
             <Line
               left={`SO dari supplier${soNumber ? ` · ${soNumber}` : ""}`}

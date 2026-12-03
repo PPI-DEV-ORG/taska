@@ -25,15 +25,19 @@ import { StockProductsTab } from "@/modules/stock/components/stock-products-tab"
 import { StockWarehouseTab } from "@/modules/stock/components/stock-warehouse-tab";
 import { StockSerialTab } from "@/modules/stock/components/stock-serial-tab";
 import { StockMovementTab } from "@/modules/stock/components/stock-movement-tab";
+import { StockTransferTab } from "@/modules/stock/components/stock-transfer-tab";
 import { StockReservationTab } from "@/modules/stock/components/stock-reservation-tab";
 import { StockDetailDialog } from "@/modules/stock/components/stock-detail-dialog";
 import { StockTransferDialog } from "@/modules/stock/components/stock-transfer-dialog";
 import { StockReplacementDialog } from "@/modules/stock/components/stock-replacement-dialog";
 import { StockAddItemDialog } from "@/modules/stock/components/stock-add-item-dialog";
+import { DocumentGeneratorModal } from "@/modules/shared/document-generator-modal";
+import type { DocumentGeneratePayload } from "@/services/api";
 
 export default function StockScreen() {
   const router = useRouter();
-  const { user, data, toast, reload, refreshModule, addRow } = useApp();
+  const { user, companyProfile, data, toast, reload, refreshModule, addRow } = useApp();
+  const [transferDocPayload, setTransferDocPayload] = React.useState<DocumentGeneratePayload | null>(null);
   const { isMobile } = useBreakpoint();
 
   const isAllowed = hasUserPermission(user, "stock", "M");
@@ -319,6 +323,17 @@ export default function StockScreen() {
         />
       )}
 
+      {activeTab === "Transfer Antar Gudang" && (
+        <StockTransferTab
+          movements={movements}
+          searchQuery={searchQuery}
+          companyCity={companyProfile?.city || "Bekasi"}
+          canManageStock={canManageStock}
+          onOpenNewTransfer={() => setTransferOpen(true)}
+          onGenerateDoc={(payload) => setTransferDocPayload(payload)}
+        />
+      )}
+
       {activeTab === "Pergerakan Stok" && (
         <StockMovementTab
           filteredMovements={filteredMovements}
@@ -338,9 +353,26 @@ export default function StockScreen() {
         onOpenChange={setTransferOpen}
         products={products}
         warehouses={warehouses}
-        onSuccess={reload}
+        stockSummary={stockSummary}
+        serials={serials}
+        companyCity={companyProfile?.city || "Bekasi"}
+        onSuccess={async () => {
+          await reload();
+          setActiveTab("Transfer Antar Gudang");
+        }}
+        onOpenDocument={(payload) => setTransferDocPayload(payload)}
         toast={toast}
       />
+
+      {transferDocPayload ? (
+        <DocumentGeneratorModal
+          open={!!transferDocPayload}
+          onOpenChange={(v) => {
+            if (!v) setTransferDocPayload(null);
+          }}
+          initialPayload={transferDocPayload}
+        />
+      ) : null}
 
       <StockReplacementDialog
         open={replacementOpen}

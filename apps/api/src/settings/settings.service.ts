@@ -11,25 +11,42 @@ export const DEFAULTS: Record<string, string> = {
   "upload.maksimal.dokumen": "15728640",
   "upload.maksimal.video": "26214400",
   // Profil Perusahaan Default
-  "company.name": "PT Samudera Teknologi Solusi",
-  "company.address": "Jl. Jenderal Sudirman No. 88, Jakarta Selatan",
-  "company.phone": "021-555-0199",
-  "company.email": "info@samtek.co.id",
-  "company.website": "www.samtek.co.id",
-  "company.npwp": "01.234.567.8-901.000",
+  "company.name": "CV. GHINA MULTI PRIMA",
+  "company.address": "",
+  "company.phone": "",
+  "company.email": "",
+  "company.website": "",
+  "company.npwp": "",
   "company.bank_name": "BCA",
-  "company.bank_account": "1234567890",
-  "company.bank_holder": "PT Samudera Teknologi Solusi",
-  "company.signatory_name": "Direktur Utama",
+  "company.bank_account": "",
+  "company.bank_holder": "CV. GHINA MULTI PRIMA",
+  "company.signatory_name": "",
   "company.signatory_title": "Direktur",
   "company.logo_file_id": "",
   "company.stamp_file_id": "",
-  "company.tagline": "",
-  "company.city": "",
+  "company.tagline": "Perdagangan Umum & Jasa",
+  "company.city": "Bekasi",
   /** Gambar kop surat penuh (opsional) — bila diisi, dipakai sebagai kepala dokumen cetak. */
   "company.letterhead_file_id": "",
   /** Syarat & ketentuan bawaan yang tercetak di setiap PO ke supplier. */
   "company.po_terms": "",
+  /** Warna tema dokumen cetak/PDF/Excel (hex #RRGGBB). */
+  "company.accent_color": "#1f2a6b",
+  // Catatan / Footer Template Dokumen (per jenis dokumen, dipisah per baris)
+  "template.notes.po":
+    "Tanggal pengiriman diminta: ....\nSyarat pembayaran: .....\nBarang harus sesuai spesifikasi; barang cacat atau tidak sesuai dapat dikembalikan.\nCantumkan nomor PO ini pada surat jalan dan invoice.",
+  "template.notes.so":
+    "Syarat pembayaran: .....\nWaktu pengiriman: .... hari kerja setelah pesanan dikonfirmasi.",
+  "template.notes.invoice":
+    "Cantumkan nomor invoice pada berita transfer.\nDenda keterlambatan atau catatan lain: ....",
+  "template.notes.quotation":
+    "Harga ... termasuk PPN.\nPembayaran: .....\nWaktu pengiriman: .... hari kerja setelah PO diterima.\nGaransi: ....\nPenawaran berlaku ... hari sejak tanggal surat ini.",
+  "template.notes.suratJalan":
+    "Barang telah diperiksa dan diterima dalam kondisi baik dan jumlah sesuai, kecuali dicatat lain: ....",
+  "template.notes.serahTerima":
+    "Barang telah diserahkan dan diterima sesuai dengan rincian yang tercantum dalam dokumen ini.\nKondisi dan kelengkapan barang diperiksa oleh PIHAK KEDUA pada saat penerimaan.\nCatatan atau ketidaksesuaian (jika ada): ....",
+  "template.notes.transfer":
+    "Catatan atau selisih saat penerimaan: ....",
   // Format Nomor Dokumen Default
   "nomor.penawaran": "PNW/YYYY/MM/NNN",
   "nomor.clientPO": "SO/YYYY/MM/NNN",
@@ -60,6 +77,7 @@ export interface CompanyProfile {
   city: string;
   letterheadFileId: string;
   poTerms: string;
+  accentColor: string;
 }
 
 @Injectable()
@@ -222,6 +240,7 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       city,
       letterheadFileId,
       poTerms,
+      accentColor,
     ] = await Promise.all([
       this.getSafe("company.name"),
       this.getSafe("company.address"),
@@ -240,6 +259,7 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       this.getSafe("company.city"),
       this.getSafe("company.letterhead_file_id"),
       this.getSafe("company.po_terms"),
+      this.getSafe("company.accent_color"),
     ]);
     return {
       name,
@@ -259,6 +279,7 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       city,
       letterheadFileId,
       poTerms,
+      accentColor: /^#[0-9a-fA-F]{6}$/.test(accentColor) ? accentColor : "#1f2a6b",
     };
   }
 
@@ -281,6 +302,7 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       ["city", "company.city"],
       ["letterheadFileId", "company.letterhead_file_id"],
       ["poTerms", "company.po_terms"],
+      ["accentColor", "company.accent_color"],
     ];
     for (const [prop, key] of map) {
       if (dto[prop] !== undefined) {
@@ -288,6 +310,46 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       }
     }
     return this.getCompanyProfile();
+  }
+
+  async getTemplateNotes(): Promise<Record<string, string>> {
+    const [poRaw, poTerms, so, invoice, quotation, suratJalan, serahTerima, transfer] = await Promise.all([
+      this.getSafe("template.notes.po"),
+      this.getSafe("company.po_terms"),
+      this.getSafe("template.notes.so"),
+      this.getSafe("template.notes.invoice"),
+      this.getSafe("template.notes.quotation"),
+      this.getSafe("template.notes.suratJalan"),
+      this.getSafe("template.notes.serahTerima"),
+      this.getSafe("template.notes.transfer"),
+    ]);
+    return {
+      po: poRaw.trim() || poTerms.trim(),
+      so,
+      invoice,
+      quotation,
+      suratJalan,
+      serahTerima,
+      transfer,
+    };
+  }
+
+  async updateTemplateNotes(notes: Record<string, string>, user: RequestUser): Promise<Record<string, string>> {
+    const map: Array<[string, string]> = [
+      ["po", "template.notes.po"],
+      ["so", "template.notes.so"],
+      ["invoice", "template.notes.invoice"],
+      ["quotation", "template.notes.quotation"],
+      ["suratJalan", "template.notes.suratJalan"],
+      ["serahTerima", "template.notes.serahTerima"],
+      ["transfer", "template.notes.transfer"],
+    ];
+    for (const [prop, key] of map) {
+      if (notes[prop] !== undefined) {
+        await this.set(key, String(notes[prop] ?? ""), user, `Catatan template dokumen: ${prop}`);
+      }
+    }
+    return this.getTemplateNotes();
   }
 
   async getDocFormats(): Promise<Record<string, string>> {

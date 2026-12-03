@@ -15,6 +15,7 @@ import type { RequestUser } from "../common/decorators/current-user.decorator.js
 import { ConvertProformaDto, InvoiceOutDto, PaymentDto } from "./dto.js";
 
 import { UploadService } from "../upload/upload.service.js";
+import { LetterheadService } from "../common/letterhead/letterhead.service.js";
 import { PostingService } from "../accounting/posting.service.js";
 import { MappingService } from "../accounting/mapping.service.js";
 import { PostingRules, withheldTax } from "../accounting/posting.rules.js";
@@ -47,6 +48,7 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
     private readonly approvals: ApprovalsService,
     private readonly postingService: PostingService,
     private readonly mappingService: MappingService,
+    private readonly letterhead: LetterheadService,
   ) {}
 
   /**
@@ -2800,16 +2802,20 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
   }
 
   async exportExcel(id: number): Promise<{ buffer: Buffer; filename: string }> {
-    const ctx = await this.resolveInvoiceExportContext(id);
+    const [ctx, lh] = await Promise.all([
+      this.resolveInvoiceExportContext(id),
+      this.letterhead.resolve(),
+    ]);
     const { buildQuotationXlsx } = await import("../crm/quotation-excel.js");
     const buffer = await buildQuotationXlsx({
       quoteNo: ctx.row.number,
       date: ctx.row.date,
-      city: ctx.meta.city || ctx.quoteMeta?.city || "Bekasi",
+      city: ctx.meta.city || ctx.quoteMeta?.city || lh.city || "Bekasi",
       customerName: ctx.row.customer?.name || "-",
       customerAddress: ctx.meta.customerAddress || ctx.quoteMeta?.customerAddress || ctx.row.customer?.address || "Di Tempat",
       leadName: ctx.row.project?.name || ctx.row.clientPo?.number || "Pekerjaan",
       kopText: ctx.meta.kopText || ctx.quoteMeta?.kopText,
+      letterhead: lh,
       subject: this.exportSubject(ctx.row, ctx.meta.subject),
       intro: ctx.meta.intro || "Bersama surat ini kami sampaikan invoice penagihan untuk pekerjaan berikut :",
       items: ctx.items,
@@ -2831,17 +2837,21 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
   }
 
   async exportPdf(id: number): Promise<{ buffer: Buffer; filename: string }> {
-    const ctx = await this.resolveInvoiceExportContext(id);
+    const [ctx, lh] = await Promise.all([
+      this.resolveInvoiceExportContext(id),
+      this.letterhead.resolve(),
+    ]);
     const { buildQuotationPdf } = await import("../crm/quotation-excel.js");
     const buffer = await buildQuotationPdf({
       quoteNo: ctx.row.number,
       date: ctx.row.date,
-      city: ctx.meta.city || ctx.quoteMeta?.city || "Bekasi",
+      city: ctx.meta.city || ctx.quoteMeta?.city || lh.city || "Bekasi",
       customerName: ctx.row.customer?.name || "-",
       customerAddress: ctx.meta.customerAddress || ctx.quoteMeta?.customerAddress || ctx.row.customer?.address || "Di Tempat",
       leadName: ctx.row.project?.name || ctx.row.clientPo?.number || "Pekerjaan",
       kopText: ctx.meta.kopText || ctx.quoteMeta?.kopText,
       kopLogoUrl: ctx.meta.kopLogoUrl || ctx.quoteMeta?.kopLogoUrl,
+      letterhead: lh,
       subject: this.exportSubject(ctx.row, ctx.meta.subject),
       intro: ctx.meta.intro || "Bersama surat ini kami sampaikan invoice penagihan untuk pekerjaan berikut :",
       items: ctx.items,
