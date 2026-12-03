@@ -18,6 +18,7 @@ import { FilesInterceptor } from "@nestjs/platform-express";
 import type { Response } from "express";
 import { CurrentUser, type RequestUser } from "../common/decorators/current-user.decorator.js";
 import { Public } from "../common/decorators/public.decorator.js";
+import { RequirePackage } from "../entitlements/require-package.decorator.js";
 import { isSafeInlineMime } from "../common/utils/upload.js";
 import {
   DriveService,
@@ -28,6 +29,7 @@ import {
 } from "./drive.service.js";
 
 @Controller("drive")
+@RequirePackage("general_files")
 export class DriveController {
   constructor(private readonly service: DriveService) {}
 

@@ -17,6 +17,7 @@ import {
   normalizePermissionMap,
 } from "@/constants/modules";
 import { STANDARD_ROLES } from "@/constants/role-matrix";
+import { isClientModuleEnabled } from "@/lib/entitlements";
 
 // ─────────────────────────────── Model ───────────────────────────────
 
@@ -449,11 +450,15 @@ export function RoleManagementDialog({ open, onOpenChange }: { open: boolean; on
 
   // ── Turunan tampilan ──
   const q = query.trim().toLowerCase();
-  const groups = MODULE_GROUPS.map((g) => ({
-    ...g,
-    items: q ? g.items.filter((i) => `${i.label} ${i.desc}`.toLowerCase().includes(q)) : g.items,
-  })).filter((g) => g.items.length > 0);
-  const activeCount = ALL_MODULE_KEYS.filter((k) => (draftPerms[k] ?? []).length > 0).length;
+  const licensedModuleKeys = ALL_MODULE_KEYS.filter((k) => isClientModuleEnabled(k));
+  const groups = MODULE_GROUPS.map((g) => {
+    const licensed = g.items.filter((i) => isClientModuleEnabled(i.key));
+    return {
+      ...g,
+      items: q ? licensed.filter((i) => `${i.label} ${i.desc}`.toLowerCase().includes(q)) : licensed,
+    };
+  }).filter((g) => g.items.length > 0);
+  const activeCount = licensedModuleKeys.filter((k) => (draftPerms[k] ?? []).length > 0).length;
 
   const toggleGroup = (g: string) =>
     setOpenGroups((s) => {

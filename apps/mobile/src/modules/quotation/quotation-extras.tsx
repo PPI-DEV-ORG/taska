@@ -59,7 +59,9 @@ export function QuotationExtras({
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
-  const { user, companyProfile, patchRow, toast, reload, data, setStatus } = useApp();
+  const { user, companyProfile, patchRow, toast, reload, data, setStatus, isPackageEnabled } = useApp();
+  const hasFinance = isPackageEnabled("finance");
+  const hasSupplyChain = isPackageEnabled("supply_chain");
   const [docGenOpen, setDocGenOpen] = React.useState(false);
   const apiVersions = React.useMemo((): {
     id: string;
@@ -255,9 +257,9 @@ export function QuotationExtras({
   const calcPpn = quoteFin.ppn;
   const calcTotalAfterDisc = quoteFin.totalAfterDisc;
 
-  const canCreateInvoice = ["finance", "admin", "super_admin", "bos"].includes(
-    (user?.role || "").toLowerCase()
-  );
+  const canCreateInvoice =
+    hasFinance &&
+    ["finance", "admin", "super_admin", "bos"].includes((user?.role || "").toLowerCase());
 
   async function handleAddItems(newItems: QuotationItem[]) {
     const existingSnSet = new Set<string>();
@@ -501,14 +503,16 @@ export function QuotationExtras({
               <Plus size={12} color={colors.text} />
               <Text className="text-[11px]">Ketik Manual</Text>
             </Button>
-            <Button
-              size="sm"
-              onPress={() => setPickerOpen(true)}
-              className="h-7 px-2.5 flex-row items-center gap-1"
-            >
-              <Plus size={12} color={colors.background} />
-              <Text className="text-[11px]">Pilih dari Stok</Text>
-            </Button>
+            {hasSupplyChain ? (
+              <Button
+                size="sm"
+                onPress={() => setPickerOpen(true)}
+                className="h-7 px-2.5 flex-row items-center gap-1"
+              >
+                <Plus size={12} color={colors.background} />
+                <Text className="text-[11px]">Pilih dari Stok</Text>
+              </Button>
+            ) : null}
           </View>
         }
       >
@@ -884,10 +888,25 @@ export function QuotationExtras({
         ) : (
           <View className="p-4 rounded-xl border border-dashed border-border/80 items-center justify-center gap-2">
             <Text className="text-xs text-muted-foreground">Belum ada barang yang ditambahkan ke penawaran ini.</Text>
-            <Button size="sm" variant="outline" onPress={() => setPickerOpen(true)} className="flex-row items-center gap-1.5">
-              <Plus size={14} color={colors.text} />
-              <Text className="text-xs">Pilih dari Stok Gudang</Text>
-            </Button>
+            {hasSupplyChain ? (
+              <Button size="sm" variant="outline" onPress={() => setPickerOpen(true)} className="flex-row items-center gap-1.5">
+                <Plus size={14} color={colors.text} />
+                <Text className="text-xs">Pilih dari Stok Gudang</Text>
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant="outline"
+                onPress={() => {
+                  setEditingIndex(null);
+                  setItemDialogOpen(true);
+                }}
+                className="flex-row items-center gap-1.5"
+              >
+                <Plus size={14} color={colors.text} />
+                <Text className="text-xs">Tambah Barang Manual</Text>
+              </Button>
+            )}
           </View>
         )}
       </Panel>
@@ -1329,8 +1348,8 @@ export function QuotationExtras({
         </View>
       </Panel>
 
-      {/* Panel Invoice & Penagihan */}
-      {user?.role !== "sales" ? (
+      {/* Panel Invoice & Penagihan (hanya tampil jika paket finance aktif) */}
+      {hasFinance && user?.role !== "sales" ? (
       <Panel
         title="Faktur & Penagihan"
         subtitle="Kelola tagihan pembayaran untuk penawaran ini. Status pembayaran proyek akan otomatis sinkron."

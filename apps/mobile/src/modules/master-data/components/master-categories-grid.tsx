@@ -22,6 +22,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { PageHeader } from "@/components/akuntra/basics";
+import { isPackageEnabled, type PackageKey } from "@/lib/entitlements";
 import { colors } from "@/tokens";
 import type { MasterKey } from "../types";
 
@@ -40,9 +41,20 @@ export function MasterCategoriesGrid({
 }: MasterCategoriesGridProps) {
   const router = useRouter();
 
-  const ALL_MASTER_CARDS = [
+  const ALL_MASTER_CARDS: {
+    id: MasterKey;
+    pkg: PackageKey;
+    title: string;
+    desc: string;
+    count: string;
+    icon: any;
+    tag: string;
+    roles: string[];
+    onPress: () => void;
+  }[] = [
     {
       id: "customer" as MasterKey,
+      pkg: "core",
       title: "Master Pelanggan",
       desc: "Data klien, perusahaan, kontak PIC, dan status keaktifan",
       count: `${data.customers?.length || 0} Klien`,
@@ -53,6 +65,7 @@ export function MasterCategoriesGrid({
     },
     {
       id: "sumber-lead" as MasterKey,
+      pkg: "crm",
       title: "Sumber Prospek",
       desc: "Kanal rujukan prospek (Website, Referral, Event, Distributor)",
       count: `${data.leadSources?.length || 0} Kanal`,
@@ -63,6 +76,7 @@ export function MasterCategoriesGrid({
     },
     {
       id: "alasan-lost" as MasterKey,
+      pkg: "crm",
       title: "Alasan Lost (Gagal Deal)",
       desc: "Daftar alasan wajib saat prospek ditandai Kalah (Harga, Kompetitor, Batal)",
       count: `${data.lostReasons?.length || 0} Alasan`,
@@ -73,6 +87,7 @@ export function MasterCategoriesGrid({
     },
     {
       id: "jenis-transaksi" as MasterKey,
+      pkg: "crm",
       title: "Jenis Transaksi / Peluang",
       desc: "Kategori tipe kesepakatan lead (Proyek, Pengadaan Barang, AMC, dll.)",
       count: `${data.dealTypes?.length || 0} Jenis`,
@@ -83,6 +98,7 @@ export function MasterCategoriesGrid({
     },
     {
       id: "jenis-kunjungan" as MasterKey,
+      pkg: "crm",
       title: "Jenis Aktivitas Kunjungan",
       desc: "Kategori kunjungan & meeting (Demo, Negosiasi, Koordinasi, MoM)",
       count: `${(data["visit-activity-types"]?.length || 0)} Jenis`,
@@ -93,6 +109,7 @@ export function MasterCategoriesGrid({
     },
     {
       id: "supplier" as MasterKey,
+      pkg: "core",
       title: "Master Pemasok",
       desc: "Daftar vendor penyedia barang, syarat pembayaran & tempo",
       count: `${data.suppliers?.length || 0} Supplier`,
@@ -103,6 +120,7 @@ export function MasterCategoriesGrid({
     },
     {
       id: "gudang" as MasterKey,
+      pkg: "supply_chain",
       title: "Daftar Gudang",
       desc: "Lokasi gudang fisik, kota, dan penanggung jawab inventori",
       count: `${data.warehouses?.length || 0} Gudang`,
@@ -113,8 +131,11 @@ export function MasterCategoriesGrid({
     },
     {
       id: "barang" as MasterKey,
-      title: "Master Barang & Produk",
-      desc: "Katalog master SKU, kategori, unit satuan, garansi & tipe SN",
+      pkg: "core",
+      title: isPackageEnabled("supply_chain") ? "Master Barang & Produk" : "Katalog Produk & Jasa",
+      desc: isPackageEnabled("supply_chain")
+        ? "Katalog master SKU, kategori, unit satuan, garansi & tipe SN"
+        : "Katalog master SKU, kategori, unit satuan & harga referensi",
       count: `${data.products?.length || 0} Barang`,
       icon: Boxes,
       tag: "Dikelola Gudang",
@@ -123,6 +144,7 @@ export function MasterCategoriesGrid({
     },
     {
       id: "kategori-barang" as MasterKey,
+      pkg: "core",
       title: "Master Kategori Produk",
       desc: "Klasifikasi kelompok produk, SKU prefix, dan deskripsi kategori",
       count: `${data.productCategories?.length || 0} Kategori`,
@@ -133,6 +155,7 @@ export function MasterCategoriesGrid({
     },
     {
       id: "kategori-pengeluaran" as MasterKey,
+      pkg: "finance",
       title: "Kategori Pengeluaran & Biaya",
       desc: "Pos klasifikasi biaya operasional (Bensin, Makan, Perlengkapan)",
       count: `${data.expenseCategories?.length || 0} Pos Biaya`,
@@ -143,6 +166,7 @@ export function MasterCategoriesGrid({
     },
     {
       id: "cost-center" as MasterKey,
+      pkg: "finance",
       title: "Cost Center (Pusat Biaya)",
       desc: "Klasifikasi alokasi anggaran departemen dan proyek",
       count: `${data.costCenters?.length || 0} Cost Center`,
@@ -153,6 +177,7 @@ export function MasterCategoriesGrid({
     },
     {
       id: "kategori-aset" as MasterKey,
+      pkg: "fixed_assets",
       title: "Kategori Aset Tetap",
       desc: "Masa manfaat default, metode depresiasi & pemetaan akun COA aset tetap",
       count: "Aset Tetap",
@@ -163,6 +188,7 @@ export function MasterCategoriesGrid({
     },
     {
       id: "lokasi-aset" as MasterKey,
+      pkg: "fixed_assets",
       title: "Lokasi Penempatan Aset",
       desc: "Daftar gedung, lantai, dan ruangan penempatan inventaris aset tetap",
       count: "Aset Tetap",
@@ -173,6 +199,7 @@ export function MasterCategoriesGrid({
     },
     {
       id: "pengaturan-sistem" as MasterKey,
+      pkg: "core",
       title: "Pengaturan Kebijakan ERP",
       desc: "Profil & kop surat perusahaan, ambang persetujuan, format penomoran",
       count: "Sistem",
@@ -183,8 +210,10 @@ export function MasterCategoriesGrid({
     },
   ];
 
-  const visibleCards = ALL_MASTER_CARDS.filter((card) =>
-    user ? user.role === "super_admin" || card.roles.includes(user.role) : false
+  const visibleCards = ALL_MASTER_CARDS.filter(
+    (card) =>
+      isPackageEnabled(card.pkg) &&
+      (user ? user.role === "super_admin" || card.roles.includes(user.role) : false),
   );
 
   return (

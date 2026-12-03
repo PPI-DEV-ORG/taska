@@ -4,6 +4,7 @@ import {
   Logger,
   OnModuleDestroy,
   OnModuleInit,
+  Optional,
 } from "@nestjs/common";
 import makeWASocket, {
   DisconnectReason,
@@ -20,6 +21,7 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import pino from "pino";
 import { WhatsappConversationService } from "./whatsapp-conversation.service.js";
+import { EntitlementsService } from "../entitlements/entitlements.service.js";
 
 export type WaStatus = "DISCONNECTED" | "CONNECTING" | "SCAN_QR" | "CONNECTED";
 
@@ -34,11 +36,18 @@ export class WhatsappService implements OnModuleInit, OnModuleDestroy {
   private authDir: string;
   private reconnectTimer: NodeJS.Timeout | null = null;
 
-  constructor(private readonly conversationService: WhatsappConversationService) {
+  constructor(
+    private readonly conversationService: WhatsappConversationService,
+    @Optional() private readonly entitlements?: EntitlementsService,
+  ) {
     this.authDir = path.resolve(process.cwd(), "storage", "wa-auth");
   }
 
   onModuleInit() {
+    if (this.entitlements && !this.entitlements.isEnabled("wa_bot")) {
+      this.logger.log("WhatsApp Bot tidak dijalankan (paket wa_bot OFF).");
+      return;
+    }
     // Jangan blokir bootstrap HTTP server (app.listen) saat inisialisasi socket WhatsApp
     void this.initSocket();
   }

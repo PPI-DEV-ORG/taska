@@ -22,7 +22,7 @@ import { MasterKategoriAsetView } from "@/modules/master-data/components/master-
 import { MasterLokasiAsetView } from "@/modules/master-data/components/master-lokasi-aset-view";
 
 export default function MasterDataScreen() {
-  const { data, user, addRow, patchRow, deleteRow, toast, reload, refreshModule } = useApp();
+  const { data, user, addRow, patchRow, deleteRow, toast, reload, refreshModule, isPackageEnabled } = useApp();
   const [selectedCategory, setSelectedCategory] = React.useState<MasterKey | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<DeleteTarget | null>(null);
   const [importOpen, setImportOpen] = React.useState(false);
@@ -32,21 +32,14 @@ export default function MasterDataScreen() {
     if (!hasFetchedRef.current) {
       hasFetchedRef.current = true;
       if (refreshModule) {
-        void Promise.all([
-          refreshModule("productCategories"),
-          refreshModule("products"),
-          refreshModule("suppliers"),
-          refreshModule("warehouses"),
-          refreshModule("leadSources"),
-          refreshModule("dealTypes"),
-          refreshModule("lostReasons"),
-          refreshModule("expenseCategories"),
-          refreshModule("costCenters"),
-          refreshModule("customers"),
-        ]);
+        const toRefresh: string[] = ["productCategories", "products", "suppliers", "customers"];
+        if (isPackageEnabled("supply_chain")) toRefresh.push("warehouses");
+        if (isPackageEnabled("crm")) toRefresh.push("leadSources", "dealTypes", "lostReasons");
+        if (isPackageEnabled("finance")) toRefresh.push("expenseCategories", "costCenters");
+        void Promise.all(toRefresh.map((m) => refreshModule(m)));
       }
     }
-  }, [refreshModule]);
+  }, [refreshModule, isPackageEnabled]);
 
   const isSuper = user?.role === "super_admin";
   const canAddKategori = isSuper || user?.role === "gudang" || user?.role === "bos" || user?.role === "admin" || user?.role === "procurement";

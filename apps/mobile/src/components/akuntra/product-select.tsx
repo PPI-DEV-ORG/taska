@@ -47,7 +47,7 @@ export function ProductSelect({
   value,
   productId,
   onChange,
-  placeholder = "Pilih Produk dari Master Stok...",
+  placeholder,
   error,
   filterNonService = true,
   categoryFilter,
@@ -57,7 +57,10 @@ export function ProductSelect({
   onToggleMultiple,
 }: ProductSelectProps) {
   const { isMobile } = useBreakpoint();
-  const { data } = useApp();
+  const { data, isPackageEnabled } = useApp();
+  const hasSupplyChain = isPackageEnabled("supply_chain");
+  const effectivePlaceholder =
+    placeholder ?? (hasSupplyChain ? "Pilih Produk dari Master Stok..." : "Pilih Produk / Jasa...");
   const [open, setOpen] = React.useState(false);
   const [q, setQ] = React.useState("");
   const [selectedCat, setSelectedCat] = React.useState<string>(categoryFilter || "ALL");
@@ -134,13 +137,16 @@ export function ProductSelect({
       return "";
     }
     if (selectedProduct) {
+      if (!hasSupplyChain) {
+        return `${selectedProduct.nama || selectedProduct.name} (${selectedProduct.sku || "-"})`;
+      }
       const stock = getProductAvailableStock(selectedProduct);
       const unit = selectedProduct.satuan || selectedProduct.unit || "unit";
       return `${selectedProduct.nama || selectedProduct.name} (${selectedProduct.sku || "-"}) · Stok: ${stock} ${unit}`;
     }
     if (value && value !== "-") return value;
     return "";
-  }, [multiple, selectedNames, selectedProduct, value, getProductAvailableStock]);
+  }, [multiple, selectedNames, selectedProduct, value, getProductAvailableStock, hasSupplyChain]);
 
   // Filtered products list
   const filteredProducts = React.useMemo(() => {
@@ -191,7 +197,7 @@ export function ProductSelect({
               className={cn("text-base md:text-sm flex-1", !displayLabel && "text-muted-foreground")}
               numberOfLines={1}
             >
-              {displayLabel || placeholder}
+              {displayLabel || effectivePlaceholder}
             </Text>
           </View>
           <ChevronDown size={16} color={colors.muted} />
@@ -306,25 +312,27 @@ export function ProductSelect({
                         </View>
                       </View>
 
-                      {/* Stok Gudang Badge */}
-                      <View
-                        className={cn(
-                          "px-2 py-0.5 rounded-full border flex-row items-center gap-1 shrink-0",
-                          stock > 0
-                            ? "bg-emerald-500/10 border-emerald-500/30"
-                            : "bg-danger/10 border-danger/30"
-                        )}
-                      >
-                        <Warehouse size={10} color={stock > 0 ? colors.success : colors.danger} />
-                        <Text
+                      {/* Stok Gudang Badge (hanya tampil jika paket supply_chain aktif) */}
+                      {hasSupplyChain ? (
+                        <View
                           className={cn(
-                            "text-[10px] font-bold",
-                            stock > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-danger"
+                            "px-2 py-0.5 rounded-full border flex-row items-center gap-1 shrink-0",
+                            stock > 0
+                              ? "bg-emerald-500/10 border-emerald-500/30"
+                              : "bg-danger/10 border-danger/30"
                           )}
                         >
-                          {stock} {unit}
-                        </Text>
-                      </View>
+                          <Warehouse size={10} color={stock > 0 ? colors.success : colors.danger} />
+                          <Text
+                            className={cn(
+                              "text-[10px] font-bold",
+                              stock > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-danger"
+                            )}
+                          >
+                            {stock} {unit}
+                          </Text>
+                        </View>
+                      ) : null}
                     </View>
 
                     <View className="flex-row items-center justify-between border-t border-border/40 pt-2 mt-0.5">
@@ -369,7 +377,9 @@ export function ProductSelect({
                   <View className="flex-row items-center bg-muted/60 px-4 py-2.5 border-b border-border/70 text-xs font-bold text-muted-foreground">
                     <Text className="text-[11px] font-bold text-muted-foreground flex-1 min-w-[220px]">Nama Produk & SKU</Text>
                     <Text className="text-[11px] font-bold text-muted-foreground w-40 px-2">Kategori / Tipe</Text>
-                    <Text className="text-[11px] font-bold text-muted-foreground w-28 text-center px-1">Stok Gudang</Text>
+                    {hasSupplyChain ? (
+                      <Text className="text-[11px] font-bold text-muted-foreground w-28 text-center px-1">Stok Gudang</Text>
+                    ) : null}
                     <Text className="text-[11px] font-bold text-muted-foreground w-36 text-right px-2">Harga Jual (Rp)</Text>
                     <Text className="text-[11px] font-bold text-muted-foreground w-36 text-right px-2">Harga Beli / HPP</Text>
                     <Text className="text-[11px] font-bold text-muted-foreground w-20 text-center">Aksi</Text>
@@ -423,27 +433,29 @@ export function ProductSelect({
                             </View>
                           </View>
 
-                          {/* Kolom 3: Stok Gudang */}
-                          <View className="w-28 items-center px-1">
-                            <View
-                              className={cn(
-                                "px-2.5 py-0.5 rounded-full border flex-row items-center gap-1",
-                                stock > 0
-                                  ? "bg-emerald-500/10 border-emerald-500/30"
-                                  : "bg-danger/10 border-danger/30"
-                              )}
-                            >
-                              <Warehouse size={10} color={stock > 0 ? colors.success : colors.danger} />
-                              <Text
+                          {/* Kolom 3: Stok Gudang (hanya jika paket supply_chain aktif) */}
+                          {hasSupplyChain ? (
+                            <View className="w-28 items-center px-1">
+                              <View
                                 className={cn(
-                                  "text-[10px] font-bold",
-                                  stock > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-danger"
+                                  "px-2.5 py-0.5 rounded-full border flex-row items-center gap-1",
+                                  stock > 0
+                                    ? "bg-emerald-500/10 border-emerald-500/30"
+                                    : "bg-danger/10 border-danger/30"
                                 )}
                               >
-                                {stock} {unit}
-                              </Text>
+                                <Warehouse size={10} color={stock > 0 ? colors.success : colors.danger} />
+                                <Text
+                                  className={cn(
+                                    "text-[10px] font-bold",
+                                    stock > 0 ? "text-emerald-600 dark:text-emerald-400" : "text-danger"
+                                  )}
+                                >
+                                  {stock} {unit}
+                                </Text>
+                              </View>
                             </View>
-                          </View>
+                          ) : null}
 
                           {/* Kolom 4: Harga Jual */}
                           <View className="w-36 text-right px-2 items-end">

@@ -13,7 +13,8 @@ import { evaluateSales, SALES_STEPS } from "@/lib/sales-flow";
 /** Rantai penjualan: Penawaran → Sales Order → Surat Jalan + Faktur → Pembayaran. */
 export function SalesChainPanel({ moduleKey, row }: { moduleKey: string; row: Row }) {
   const router = useRouter();
-  const { data } = useApp();
+  const { data, isPackageEnabled } = useApp();
+  const hasDownstream = isPackageEnabled("finance") || isPackageEnabled("supply_chain");
   const flow = React.useMemo(
     () => evaluateSales(moduleKey, row, data as Record<string, Row[]>),
     [moduleKey, row, data],
@@ -35,6 +36,8 @@ export function SalesChainPanel({ moduleKey, row }: { moduleKey: string; row: Ro
   }, [flow]);
 
   const allCompleted = steps.every((s) => s.done);
+
+  if (!hasDownstream) return null;
 
   return (
     <View className="gap-3">

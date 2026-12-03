@@ -57,7 +57,8 @@ export function SurveyExtras({
   onEditInfo?: () => void;
   editInfoOpen?: boolean;
 }) {
-  const { addRow, patchRow, setStatus, can, toast, data, user, refreshModule } = useApp();
+  const { addRow, patchRow, setStatus, can, toast, data, user, refreshModule, isPackageEnabled } = useApp();
+  const hasFinance = isPackageEnabled("finance");
   const canUpdate = can("surveys", "U");
 
   // ── Catatan hasil survey ──
@@ -84,6 +85,7 @@ export function SurveyExtras({
   const [advances, setAdvances] = React.useState<CashAdvance[]>([]);
   const [walletAvailable, setWalletAvailable] = React.useState(0);
   React.useEffect(() => {
+    if (!hasFinance) return;
     let alive = true;
     api<{ items: CashAdvance[] }>("GET", `/cash-advances?surveyId=${row.id}`)
       .then((res) => {
@@ -350,15 +352,17 @@ export function SurveyExtras({
         </View>
       </Panel>
 
-      {/* 2. Petty cash */}
-      <CashAdvancePanel
-        surveyId={Number(row.id)}
-        purpose="SURVEY"
-        defaultDescription={`Biaya survey ${row.lead || ""} ${row.lokasi || row.location || ""}`.trim()}
-        title="Petty Cash Survey"
-        subtitle="Minta uang ke Finance sebelum berangkat. Biayanya dicatat lewat tombol Catat biaya di bawah."
-        refreshKey={reloadKey}
-      />
+      {/* 2. Petty cash (hanya jika paket finance aktif) */}
+      {hasFinance ? (
+        <CashAdvancePanel
+          surveyId={Number(row.id)}
+          purpose="SURVEY"
+          defaultDescription={`Biaya survey ${row.lead || ""} ${row.lokasi || row.location || ""}`.trim()}
+          title="Petty Cash Survey"
+          subtitle="Minta uang ke Finance sebelum berangkat. Biayanya dicatat lewat tombol Catat biaya di bawah."
+          refreshKey={reloadKey}
+        />
+      ) : null}
 
       {/* 3. Hasil survey */}
       <Panel
@@ -396,6 +400,8 @@ export function SurveyExtras({
       <DocumentationPhotosPanel kind="survey" entityId={row.id} title="Foto Lokasi" subtitle="Ikut masuk ke laporan PDF survey." />
 
       {/* 4. Biaya survey */}
+      {/* 4. Biaya Survey (hanya jika paket finance aktif) */}
+      {hasFinance ? (
       <Panel
         title="Biaya Survey"
         subtitle={costRows.length ? `Total ${rupiah(totalCost)}` : "Bensin, makan, parkir, dll. untuk survey ini"}
@@ -440,6 +446,7 @@ export function SurveyExtras({
           </View>
         )}
       </Panel>
+      ) : null}
 
       {/* Dialog: catatan hasil survey */}
       <Dialog open={noteOpen} onOpenChange={setNoteOpen}>

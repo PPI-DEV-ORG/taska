@@ -7,6 +7,8 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
+import { EntitlementsService } from "../entitlements/entitlements.service.js";
+import { PACKAGE_DEFINITIONS, SELLABLE_PACKAGE_KEYS } from "../entitlements/packages.registry.js";
 import type { RequestUser } from "../common/decorators/current-user.decorator.js";
 import {
   LlmProviderService,
@@ -80,6 +82,7 @@ export class AiAgentService {
     private readonly audit: AuditService,
     @Optional() private readonly settings?: AiSettingsService,
     @Optional() private readonly actions?: AiActionsService,
+    @Optional() private readonly entitlements?: EntitlementsService,
   ) {}
 
   async getCapabilities(user: RequestUser) {
@@ -895,17 +898,54 @@ export class AiAgentService {
       ? `\nRINGKASAN PERCAKAPAN SEBELUMNYA (hasil /compact):\n${sessionSummary}\n`
       : "";
 
+    const packageLines: string[] = [];
+    if (this.entitlements && !this.entitlements.isAllEnabled()) {
+      const enabledLabels = this.entitlements
+        .getSnapshot()
+        .enabledPackages.filter((k) => k !== "ai_chatbot")
+        .map((k) => PACKAGE_DEFINITIONS[k].label);
+      const disabledLabels = SELLABLE_PACKAGE_KEYS.filter(
+        (k) => k !== "ai_chatbot" && !this.entitlements!.isEnabled(k),
+      ).map((k) => PACKAGE_DEFINITIONS[k].label);
+
+      if (disabledLabels.length > 0) {
+        packageLines.push(
+          "",
+          "BATASAN PAKET LANGGANAN KLIEN (WAJIB DIPATUHI):",
+          `- Modul AKTIF saat ini: ${enabledLabels.join(", ")}.`,
+          `- Modul TIDAK AKTIF (tidak termasuk paket klien): ${disabledLabels.join(", ")}.`,
+          "- Jika pengguna bertanya, meminta laporan/analisis, atau meminta pembuatan data pada modul yang TIDAK AKTIF di atas (contoh: bertanya soal keuangan/faktur/laba rugi/neraca saat Finance & Accounting tidak aktif, atau soal prospek saat CRM tidak aktif), WAJIB tolak dengan sopan dalam bahasa Indonesia. Jelaskan bahwa modul tersebut belum aktif pada paket langganan saat ini, sarankan menghubungi administrator untuk aktivasi modul, dan JANGAN mengarang data atau menjawab dengan asumsi.",
+        );
+      }
+    }
+
+    const navLinks: string[] = [];
+    if (!this.entitlements || this.entitlements.isEnabled("finance")) {
+      navLinks.push("`[Buka Laporan](/reports)`");
+    }
+    if (!this.entitlements || this.entitlements.isEnabled("projects")) {
+      navLinks.push("`[Lihat Proyek](/projects)`");
+    }
+    if (!this.entitlements || this.entitlements.isEnabled("supply_chain")) {
+      navLinks.push("`[Cek Stok](/stock)`");
+    }
+    navLinks.push("`[Buka Persetujuan](/approvals)`");
+    if (!this.entitlements || this.entitlements.isEnabled("crm")) {
+      navLinks.push("`[Lihat Prospek](/leads)`");
+    }
+
     return [
       "Anda adalah Asisten AI Analis Bisnis & Operasional resmi untuk Akuntra ERP.",
       `Pengguna saat ini: ${user.name} (Role: ${user.role}).`,
       `Tanggal hari ini (WIB / UTC+7): ${todayWib}.`,
       ...(ctxHint ? [ctxHint] : []),
       ...(summaryHint ? [summaryHint] : []),
+      ...packageLines,
       "",
       "ATURAN WAJIB:",
       "1. Untuk membaca data aktual ERP, WAJIB panggil tool yang tersedia. Gunakan angka pre-agregasi (`note`, `countByStatus`, `totalRows`, subtotal/total); JANGAN pernah mengarang angka.",
       "2. Untuk pencarian periode fleksibel (mis. '3 bulan terakhir', '28 Oktober sampai 28 November', 'Q3 2026', 'Oktober 2026'), kirimkan parameter `from`/`to` (format YYYY-MM-DD) atau `period` (`last_3_months`, `2026-10`, `2026-Q3`).",
-      "3. Untuk perbandingan periode (mis. bulan ini vs bulan lalu), aktifkan `compareWithPrevious: true` pada `get_financial_report`.",
+      "3. Untuk perbandingan periode (mis. bulan ini vs bulan lalu), aktifkan `compareWithPrevious: true` pada `get_financial_report` (hanya jika modul Finance & Accounting aktif).",
       "4. Untuk membuat data baru (hanya pada modul yang tersedia di `propose_create_record`), WAJIB panggil `propose_create_record` agar muncul kartu konfirmasi pengguna. JANGAN pernah mengklaim data sudah tersimpan sebelum pengguna menekan tombol Konfirmasi & Simpan. Tolak dengan sopan permintaan ubah/hapus data atau pembuatan jurnal/penerimaan/surat jalan.",
       "5. Jika pengguna melampirkan file (`fileId=...`), JANGAN mencoba membaca isi file — cukup tautkan `fileId` (atau `receiptFileId` untuk expense) ke draft `propose_create_record`.",
       "",
@@ -914,7 +954,7 @@ export class AiAgentService {
       "- Untuk laporan keuangan, daftar stok menipis, atau perbandingan angka, sajikan dalam **tabel Markdown** (`| Komponen | Nominal |`). Jangan cantumkan baris bernilai Rp 0 kecuali diminta.",
       "- Jika pengguna meminta membuatkan daftar teks siap salin (seperti daftar Serial Number / SN, draft pesan WhatsApp/email, template surat, CSV, JSON, atau kode), WAJIB bungkus teks hasilnya di dalam blok kode fenced Markdown (```text ... ```) agar tampil dalam kotak khusus dengan tombol Salin satu klik.",
       "- Format mata uang sebagai Rupiah (`Rp 1.250.000`).",
-      "- Tutup dengan bagian singkat **Perlu Perhatian** bila ada temuan penting, dan boleh sertakan tautan halaman ERP relevan seperti `[Buka Laporan](/reports)`, `[Lihat Proyek](/projects)`, `[Cek Stok](/stock)`, `[Buka Persetujuan](/approvals)`, `[Lihat Prospek](/leads)`.",
+      `- Tutup dengan bagian singkat **Perlu Perhatian** bila ada temuan penting, dan boleh sertakan tautan halaman ERP relevan seperti ${navLinks.join(", ")}.`,
     ].join("\n");
   }
 
