@@ -90,9 +90,6 @@ const CLIENT_MODULE_TO_PACKAGE: Record<string, PackageKey> = {
   archive: "core",
   customers: "core",
   suppliers: "core",
-  products: "core",
-  productCategories: "core",
-  "product-categories": "core",
   "master-data": "core",
   masterData: "core",
 
@@ -114,6 +111,9 @@ const CLIENT_MODULE_TO_PACKAGE: Record<string, PackageKey> = {
   tasks: "projects",
 
   // Supply Chain
+  products: "supply_chain",
+  productCategories: "supply_chain",
+  "product-categories": "supply_chain",
   warehouses: "supply_chain",
   stock: "supply_chain",
   opname: "supply_chain",

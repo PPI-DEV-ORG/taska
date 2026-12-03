@@ -44,7 +44,7 @@ describe("EntitlementsGuard", () => {
 
   it("allows public, core, and licensed finance routes when ENABLED_PACKAGES=finance", () => {
     expect(makeGuard("finance", { isPublic: true }).guard.canActivate(makeGuard("finance", { isPublic: true }).ctx)).toBe(true);
-    const core = makeGuard("finance", { perm: { module: "products", action: "L" } });
+    const core = makeGuard("finance", { perm: { module: "customers", action: "L" } });
     expect(core.guard.canActivate(core.ctx)).toBe(true);
     const fin = makeGuard("finance", { perm: { module: "invoices", action: "C" } });
     expect(fin.guard.canActivate(fin.ctx)).toBe(true);
@@ -52,9 +52,12 @@ describe("EntitlementsGuard", () => {
     expect(acc.guard.canActivate(acc.ctx)).toBe(true);
   });
 
-  it("blocks unlicensed supply_chain, wa_bot, and ai_chatbot routes with HTTP 403", () => {
+  it("blocks unlicensed supply_chain, products, wa_bot, and ai_chatbot routes with HTTP 403", () => {
     const stock = makeGuard("finance", { perm: { module: "stock", action: "L" } });
     expect(() => stock.guard.canActivate(stock.ctx)).toThrow(ForbiddenException);
+
+    const products = makeGuard("finance", { perm: { module: "products", action: "L" } });
+    expect(() => products.guard.canActivate(products.ctx)).toThrow(ForbiddenException);
 
     const wa = makeGuard("finance", { requiredPkg: "wa_bot" });
     expect(() => wa.guard.canActivate(wa.ctx)).toThrow(ForbiddenException);

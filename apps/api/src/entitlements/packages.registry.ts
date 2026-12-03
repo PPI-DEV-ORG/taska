@@ -41,7 +41,7 @@ export const PACKAGE_DEFINITIONS: Record<PackageKey, PackageDefinition> = {
     key: "core",
     label: "Core Platform",
     description:
-      "Auth, Pengguna/RBAC, Pengaturan, Audit, Dashboard, Kalender, Approvals, Master Kontak, dan Katalog Produk/Jasa (tanpa stok/SN).",
+      "Auth, Pengguna/RBAC, Pengaturan, Audit, Dashboard, Kalender, Approvals, dan Master Kontak (Customer & Supplier).",
     isCore: true,
     modules: [
       "dashboard",
@@ -53,8 +53,6 @@ export const PACKAGE_DEFINITIONS: Record<PackageKey, PackageDefinition> = {
       "archive",
       "customers",
       "suppliers",
-      "products",
-      "productCategories",
       "masterData",
     ],
   },
@@ -80,10 +78,12 @@ export const PACKAGE_DEFINITIONS: Record<PackageKey, PackageDefinition> = {
   },
   supply_chain: {
     key: "supply_chain",
-    label: "Supply Chain (Stok, SN, Procurement & Delivery)",
+    label: "Supply Chain (Produk, Stok, SN, Procurement & Delivery)",
     description:
-      "Gudang, Stok Multi-Gudang, Serial Number (SN), Mutasi, Opname, Retur/Kerusakan, PR, PO Supplier, Shipment, Receiving, dan Surat Jalan.",
+      "Master Barang & Kategori Produk, Gudang, Stok Multi-Gudang, Serial Number (SN), Mutasi, Opname, Retur/Kerusakan, PR, PO Supplier, Shipment, Receiving, dan Surat Jalan.",
     modules: [
+      "products",
+      "productCategories",
       "warehouses",
       "stock",
       "opname",

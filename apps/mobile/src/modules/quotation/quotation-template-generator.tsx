@@ -457,13 +457,13 @@ export function QuotationTemplateGenerator({
               </View>
               <View className="bg-card border-border/80 rounded-xl border p-3 gap-2">
                 <Text className="text-xs font-semibold">Tambah Cepat Teks / Jasa (Non-Barang)</Text>
-                {products.length > 0 && (
+                {hasSupplyChain && products.length > 0 && (
                   <View className="mb-1">
                     <SearchableSelect
                       value={newItemName ? (products.find((p) => p.nama === newItemName) ? `${newItemName} (${products.find((p) => p.nama === newItemName)?.sku})` : newItemName) : ""}
                       options={products.map((p) => `${p.nama} (${p.sku})`)}
                       onChange={handleSelectProduct}
-                      placeholder={hasSupplyChain ? "Pilih cepat dari Master Stok / Jasa..." : "Pilih cepat dari Katalog Produk / Jasa..."}
+                      placeholder="Pilih cepat dari Master Stok / Jasa..."
                     />
                   </View>
                 )}

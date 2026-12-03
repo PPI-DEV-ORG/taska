@@ -131,11 +131,9 @@ export function MasterCategoriesGrid({
     },
     {
       id: "barang" as MasterKey,
-      pkg: "core",
-      title: isPackageEnabled("supply_chain") ? "Master Barang & Produk" : "Katalog Produk & Jasa",
-      desc: isPackageEnabled("supply_chain")
-        ? "Katalog master SKU, kategori, unit satuan, garansi & tipe SN"
-        : "Katalog master SKU, kategori, unit satuan & harga referensi",
+      pkg: "supply_chain",
+      title: "Master Barang & Produk",
+      desc: "Katalog master SKU, kategori, unit satuan, garansi & tipe SN",
       count: `${data.products?.length || 0} Barang`,
       icon: Boxes,
       tag: "Dikelola Gudang",
@@ -144,7 +142,7 @@ export function MasterCategoriesGrid({
     },
     {
       id: "kategori-barang" as MasterKey,
-      pkg: "core",
+      pkg: "supply_chain",
       title: "Master Kategori Produk",
       desc: "Klasifikasi kelompok produk, SKU prefix, dan deskripsi kategori",
       count: `${data.productCategories?.length || 0} Kategori`,

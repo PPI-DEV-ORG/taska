@@ -32,8 +32,8 @@ export default function MasterDataScreen() {
     if (!hasFetchedRef.current) {
       hasFetchedRef.current = true;
       if (refreshModule) {
-        const toRefresh: string[] = ["productCategories", "products", "suppliers", "customers"];
-        if (isPackageEnabled("supply_chain")) toRefresh.push("warehouses");
+        const toRefresh: string[] = ["suppliers", "customers"];
+        if (isPackageEnabled("supply_chain")) toRefresh.push("productCategories", "products", "warehouses");
         if (isPackageEnabled("crm")) toRefresh.push("leadSources", "dealTypes", "lostReasons");
         if (isPackageEnabled("finance")) toRefresh.push("expenseCategories", "costCenters");
         void Promise.all(toRefresh.map((m) => refreshModule(m)));
