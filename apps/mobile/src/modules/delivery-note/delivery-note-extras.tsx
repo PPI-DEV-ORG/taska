@@ -396,14 +396,17 @@ export function DeliveryNotesExtras({ row, onRefresh }: { row: Row; onRefresh?: 
                   <Text className="text-[11px] text-muted-foreground font-medium">Dokumen Bukti Tanda Terima / Scan Surat Jalan:</Text>
                   {isImage ? (
                     <View className="rounded-xl border border-border bg-panel overflow-hidden max-w-sm">
-                      <Pressable onPress={() => setPreviewOpen(true)} className="relative group bg-muted/10 items-center justify-center">
+                      <Pressable onPress={handleOpenFile} className="relative group bg-muted/10 items-center justify-center">
                         <Image
                           source={{ uri: fileUrl }}
                           style={{ width: "100%", height: 160 }}
                           resizeMode="contain"
                           onError={() => setImgError(true)}
                         />
-                        <View className="absolute inset-0 bg-black/0 hover:bg-black/10 items-center justify-center transition-colors">
+                        <View
+                          pointerEvents="none"
+                          className="absolute inset-0 bg-black/0 hover:bg-black/10 items-center justify-center transition-colors"
+                        >
                           <View className="bg-black/60 rounded-full px-2.5 py-1 flex-row items-center gap-1 opacity-90">
                             <Eye size={12} color="#ffffff" />
                             <Text className="text-white text-[11px] font-medium">Klik perbesar</Text>

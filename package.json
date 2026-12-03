@@ -3,6 +3,12 @@
   "private": true,
   "scripts": {
     "build": "turbo run build",
+    "build:staging": "pnpm run build:api:staging && pnpm run build:mobile:staging",
+    "build:prod": "pnpm run build:api:production && pnpm run build:mobile:production",
+    "build:api:staging": "pnpm --filter api run build:staging",
+    "build:api:prod": "pnpm --filter api run build:production",
+    "build:mobile:staging": "pnpm --filter mobile run build:staging",
+    "build:mobile:prod": "pnpm --filter mobile run build:production",
     "build:app": "pnpm --filter mobile run build:app",
     "build:app:staging": "pnpm --filter mobile run build:app:staging",
     "update:app": "pnpm --filter mobile run update:app",

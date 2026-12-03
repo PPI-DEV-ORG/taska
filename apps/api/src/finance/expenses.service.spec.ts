@@ -1,0 +1,178 @@
+import { describe, expect, it, vi } from "vitest";
+import { ExpensesService } from "./expenses.service.js";
+import type { RequestUser } from "../common/decorators/current-user.decorator.js";
+
+const financeUser: RequestUser = {
+  id: 1,
+  email: "finance@akuntra.test",
+  name: "Finance Test",
+  role: "FINANCE",
+};
+
+function makeHarness(initialExpense: Record<string, any>) {
+  let stored = { ...initialExpense };
+  const tx = {
+    expense: {
+      update: vi.fn(async ({ data }: any) => {
+        stored = { ...stored, ...data };
+        return { ...stored, reporter: { id: stored.reporterId, name: "PM Iqbal" } };
+      }),
+    },
+    expenseCategory: {
+      findUnique: vi.fn(async () => ({ id: 10, name: "Bensin", coaAccount: "6202.01" })),
+    },
+    user: {
+      findUnique: vi.fn(async () => ({ name: "PM Iqbal" })),
+    },
+    survey: { findUnique: vi.fn(async () => null) },
+    project: { findUnique: vi.fn(async () => null) },
+    deliveryNote: { findUnique: vi.fn(async () => null) },
+  };
+
+  const prisma = {
+    main: {
+      expense: {
+        findUnique: vi.fn(async () => ({ ...stored })),
+        update: tx.expense.update,
+      },
+      coaAccount: {
+        findUnique: vi.fn(async ({ where }: any) => {
+          if (where.code === "1000.01") return { code: "1000.01", name: "Kas Kecil" };
+          if (where.code === "1000.02") return { code: "1000.02", name: "Bank Mandiri PT GMP" };
+          return null;
+        }),
+      },
+      file: { findUnique: vi.fn(async () => null), update: vi.fn(async () => null) },
+      $transaction: vi.fn(async (fn: any) => fn(tx)),
+    },
+  };
+
+  const postingService = {
+    post: vi.fn(async (_req?: any, _tx?: any) => ({ id: 1 })),
+    repost: vi.fn(async (_req?: any, _tx?: any) => ({ id: 2 })),
+    reverseAllForSource: vi.fn(async () => 0),
+  };
+
+  const mappingService = {
+    getAll: vi.fn(async () => ({
+      CASH_DEFAULT: "1000.02",
+      CASH_PETTY: "1000.01",
+      EXPENSE_DEFAULT: "6202.07",
+      EXPENSE_PAYABLE: "2103",
+    })),
+  };
+
+  const approvals = {
+    onChange: vi.fn(),
+    getFor: vi.fn(async () => null),
+    decide: vi.fn(async () => null),
+    request: vi.fn(async () => null),
+  };
+
+  const audit = { log: vi.fn(async () => null) };
+  const notifications = { notify: vi.fn(async () => null), dataChange: vi.fn() };
+
+  const service = new ExpensesService(
+    prisma as any,
+    audit as any,
+    notifications as any,
+    approvals as any,
+    postingService as any,
+    mappingService as any,
+  );
+
+  return { service, postingService, prisma, tx };
+}
+
+describe("ExpensesService — Jurnal Kas Kecil & Ubah Sumber Kas", () => {
+  it("memposting jurnal approved & paid (Kredit Kas Kecil 1000.01) di dalam $transaction saat dibayar pakai Kas Kecil", async () => {
+    const { service, postingService } = makeHarness({
+      id: 42,
+      date: new Date("2026-12-02T00:00:00+07:00"),
+      reporterId: 5,
+      categoryId: 10,
+      amount: 150_000,
+      description: "Bensin mobil kalya",
+      fundingSource: "TALANGAN_PRIBADI",
+      paymentMethod: null,
+      paidAccountCode: null,
+      status: "DILAPORKAN",
+      projectId: null,
+      surveyId: null,
+      pocReportId: null,
+      cashAdvanceId: null,
+      receiptFileId: null,
+      paidFileId: null,
+    });
+
+    await service.setStatus(
+      42,
+      { status: "DIBAYAR", paymentMethod: "Kas Kecil", paidAccountCode: "1000.01" },
+      financeUser,
+    );
+
+    expect(postingService.post).toHaveBeenCalledTimes(2);
+    const paidCall = postingService.post.mock.calls[1]![0] as any;
+    expect(paidCall.event).toBe("paid");
+    expect(paidCall.lines).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ accountCode: "2103", debit: 150_000 }),
+        expect.objectContaining({ accountCode: "1000.01", credit: 150_000 }),
+      ]),
+    );
+  });
+
+  it("tidak menelan error posting jurnal saat setStatus (atomik dalam $transaction)", async () => {
+    const { service, postingService } = makeHarness({
+      id: 43,
+      date: new Date("2026-12-02T00:00:00+07:00"),
+      reporterId: 5,
+      categoryId: 10,
+      amount: 150_000,
+      description: "Bensin",
+      fundingSource: "TALANGAN_PRIBADI",
+      status: "DILAPORKAN",
+      cashAdvanceId: null,
+    });
+    postingService.post.mockRejectedValueOnce(new Error("Periode akuntansi CLOSED"));
+
+    await expect(
+      service.setStatus(43, { status: "DIBAYAR", paymentMethod: "Kas Kecil", paidAccountCode: "1000.01" }, financeUser),
+    ).rejects.toThrow("Periode akuntansi CLOSED");
+  });
+
+  it("mengubah sumber kas (paidAccountCode) pada pengeluaran DIBAYAR memanggil repost ke COA baru", async () => {
+    const { service, postingService } = makeHarness({
+      id: 44,
+      date: new Date("2026-12-02T00:00:00+07:00"),
+      paidAt: new Date("2026-12-02T09:00:00+07:00"),
+      reporterId: 5,
+      categoryId: 10,
+      amount: 150_000,
+      description: "Bensin mobil kalya",
+      fundingSource: "TALANGAN_PRIBADI",
+      paymentMethod: "Kas Kecil",
+      paidAccountCode: "1000.01",
+      status: "DIBAYAR",
+      projectId: null,
+      surveyId: null,
+      pocReportId: null,
+      cashAdvanceId: null,
+      receiptFileId: null,
+      paidFileId: null,
+    });
+
+    const updated = await service.update(44, { paidAccountCode: "1000.02" }, financeUser);
+
+    expect(updated.paidAccountCode).toBe("1000.02");
+    expect(updated.paymentMethod).toBe("Transfer Bank");
+    expect(postingService.repost).toHaveBeenCalledTimes(2);
+    const paidRepost = postingService.repost.mock.calls[1]![0] as any;
+    expect(paidRepost.event).toBe("paid");
+    expect(paidRepost.lines).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ accountCode: "1000.02", credit: 150_000 }),
+      ]),
+    );
+  });
+});

@@ -8,6 +8,10 @@
   "type": "module",
   "scripts": {
     "build": "prisma generate && nest build",
+    "build:staging": "node ./scripts/run-with-env.mjs staging build",
+    "build:prod": "node ./scripts/run-with-env.mjs production build",
+    "start:staging": "node ./scripts/run-with-env.mjs staging start",
+    "start:prod": "node ./scripts/run-with-env.mjs production start",
     "deploy": "nest deploy",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "lint": "oxlint src/ test/",
@@ -25,7 +29,6 @@
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
-    "start:prod": "node dist/main",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",

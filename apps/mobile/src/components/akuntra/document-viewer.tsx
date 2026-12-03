@@ -559,14 +559,17 @@ export function DocumentViewerItem({
 
       {showImage ? (
         <View className="rounded-xl border border-border bg-panel overflow-hidden">
-          <Pressable onPress={() => setPreviewOpen(true)} className="relative group bg-muted/10 items-center justify-center">
+          <Pressable onPress={handleOpen} className="relative group bg-muted/10 items-center justify-center">
             <Image
               source={{ uri: fileUrl }}
               style={{ width: "100%", height: 180 }}
               resizeMode="contain"
               onError={() => setImgError(true)}
             />
-            <View className="absolute inset-0 bg-black/0 hover:bg-black/10 items-center justify-center transition-colors">
+            <View
+              pointerEvents="none"
+              className="absolute inset-0 bg-black/0 hover:bg-black/10 items-center justify-center transition-colors"
+            >
               <View className="bg-black/60 rounded-full px-3 py-1 flex-row items-center gap-1.5 opacity-90">
                 <Eye size={13} color="#ffffff" />
                 <Text className="text-white text-xs font-medium">Klik untuk perbesar</Text>
@@ -582,7 +585,7 @@ export function DocumentViewerItem({
               </Text>
             </View>
             <View className="flex-row items-center gap-1.5">
-              <Button size="sm" variant="ghost" className="h-7 px-2" onPress={() => setPreviewOpen(true)}>
+              <Button size="sm" variant="ghost" className="h-7 px-2" onPress={handleOpen}>
                 <Eye size={13} color={colors.primary} className="mr-1" />
                 <Text className="text-xs text-primary font-medium">Lihat</Text>
               </Button>

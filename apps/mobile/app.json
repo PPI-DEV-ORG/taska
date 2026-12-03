@@ -13,17 +13,17 @@
       "fallbackToCacheTimeout": 0
     },
     "orientation": "portrait",
-    "icon": "./assets/AKUNTRA.png",
+    "icon": "./assets/akuntra-white.png",
     "scheme": "akuntra",
     "userInterfaceStyle": "dark",
     "ios": {
-      "icon": "./assets/AKUNTRA.png"
+      "icon": "./assets/akuntra-white.png"
     },
     "android": {
       "package": "id.co.ghinamultiprima.akuntra",
       "adaptiveIcon": {
-        "backgroundColor": "#181716",
-        "foregroundImage": "./assets/AKUNTRA.png"
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/akuntra-white.png"
       },
       "permissions": [
         "CAMERA",
@@ -35,7 +35,7 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/AKUNTRA.png",
+      "favicon": "./assets/akuntra-white.png",
       "output": "single",
       "bundler": "metro"
     },
@@ -45,7 +45,7 @@
         "expo-splash-screen",
         {
           "backgroundColor": "#181716",
-          "image": "./assets/AKUNTRA.png",
+          "image": "./assets/akuntra-white.png",
           "imageWidth": 120
         }
       ],

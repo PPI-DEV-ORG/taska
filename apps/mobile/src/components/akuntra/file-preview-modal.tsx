@@ -14,6 +14,7 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Share2,
   X,
   ZoomIn,
   ZoomOut,
@@ -21,7 +22,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { PdfWebView } from "@/components/akuntra/pdf-webview";
-import { downloadAndShareUrl, openExternalUrl } from "@/lib/native-download";
+import { downloadAndShareUrl, openExternalUrl, saveUrlToDevice } from "@/lib/native-download";
 import { apiBase, getAccess } from "@/services/api";
 import { colors } from "@/tokens";
 
@@ -284,6 +285,7 @@ export function FilePreviewHost() {
   const [docxData, setDocxData] = React.useState<DocxPreviewData | null>(null);
   const [previewError, setPreviewError] = React.useState<string | null>(null);
   const [sharing, setSharing] = React.useState(false);
+  const [saveMessage, setSaveMessage] = React.useState<string | null>(null);
   const [imageZoom, setImageZoom] = React.useState(1);
 
   const resetStateFor = React.useCallback((opts: FilePreviewOptions | null) => {
@@ -293,6 +295,7 @@ export function FilePreviewHost() {
     setActiveSheetIdx(0);
     setDocxData(null);
     setPreviewError(null);
+    setSaveMessage(null);
     setImageZoom(1);
     if (!opts?.url) {
       setKind("unknown");
@@ -493,13 +496,34 @@ export function FilePreviewHost() {
     }
 
     setSharing(true);
+    setSaveMessage(null);
+    try {
+      const result = await saveUrlToDevice(current.url, filename, headers, resolvedMime);
+      if (result.saved) {
+        setSaveMessage(`Tersimpan: ${result.filename}`);
+      } else if (!result.cancelled) {
+        openExternalUrl(current.url);
+      }
+    } catch (e) {
+      setPreviewError((e as Error)?.message || "Gagal menyimpan berkas.");
+    } finally {
+      setSharing(false);
+    }
+  }, [current, kind, resolvedMime, resolvedName]);
+
+  const handleShareNative = React.useCallback(async () => {
+    if (!current?.url || Platform.OS === "web") return;
+    const filename = resolvedName || defaultFilename(kind, current.fileName, current.title);
+    const token = getAccess();
+    const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+    setSharing(true);
     try {
       const ok = await downloadAndShareUrl(current.url, filename, headers, resolvedMime);
       if (!ok) {
         openExternalUrl(current.url);
       }
     } catch (e) {
-      setPreviewError((e as Error)?.message || "Gagal mengunduh berkas.");
+      setPreviewError((e as Error)?.message || "Gagal membagikan berkas.");
     } finally {
       setSharing(false);
     }
@@ -629,7 +653,16 @@ export function FilePreviewHost() {
                 >
                   <ExternalLink size={16} color={colors.text} />
                 </Pressable>
-              ) : null}
+              ) : (
+                <Pressable
+                  onPress={handleShareNative}
+                  disabled={sharing}
+                  className="p-2 rounded-lg bg-muted/60 active:bg-muted"
+                  accessibilityLabel="Bagikan berkas"
+                >
+                  <Share2 size={16} color={colors.text} />
+                </Pressable>
+              )}
 
               <Pressable
                 onPress={handleClose}
@@ -640,6 +673,18 @@ export function FilePreviewHost() {
               </Pressable>
             </View>
           </View>
+
+          {/* Notifikasi tersimpan */}
+          {saveMessage ? (
+            <View className="px-3 py-2 bg-success/15 border-b border-success/30 flex-row items-center justify-between gap-2">
+              <Text numberOfLines={1} className="text-xs font-medium text-success flex-1">
+                ✓ {saveMessage}
+              </Text>
+              <Pressable onPress={() => setSaveMessage(null)} className="px-1">
+                <X size={14} color={colors.success} />
+              </Pressable>
+            </View>
+          ) : null}
 
           {/* Body */}
           <View style={{ flex: 1, minHeight: 0, paddingBottom: bottomPad }} className="bg-muted/30">
