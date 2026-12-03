@@ -827,7 +827,7 @@ export class ProjectsService {
       by: ["productId"],
       where: {
         productId: { not: null },
-        purchaseRequest: { projectId, status: { in: ["DIKIRIM", "DITERIMA"] } },
+        request: { projectId, status: { in: ["DIKIRIM", "DITERIMA"] } },
       },
       _sum: { qty: true },
     });
