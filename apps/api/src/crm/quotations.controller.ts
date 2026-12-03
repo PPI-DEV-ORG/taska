@@ -19,7 +19,6 @@ import { FileInterceptor } from "@nestjs/platform-express";
 import type { Response } from "express";
 import { QuotationsService } from "./quotations.service.js";
 import { CrmListQuery, QuotationDto, StatusDto, VersionDto } from "./dto.js";
-import { Public } from "../common/decorators/public.decorator.js";
 import { Require } from "../common/decorators/require-permission.decorator.js";
 import { CurrentUser, type RequestUser } from "../common/decorators/current-user.decorator.js";
 
@@ -43,8 +42,8 @@ export class QuotationsController {
     return this.service.suggestNumber();
   }
 
-  @Public()
   @Get("template-excel")
+  @Require("quotations", "L")
   async downloadTemplateExcel(
     @Query("leadId") leadId: string | undefined,
     @Query("customer") customer: string | undefined,
@@ -69,8 +68,8 @@ export class QuotationsController {
     res.end(buffer);
   }
 
-  @Public()
   @Get("template-pdf")
+  @Require("quotations", "L")
   async downloadTemplatePdf(
     @Query("leadId") leadId: string | undefined,
     @Query("customer") customer: string | undefined,

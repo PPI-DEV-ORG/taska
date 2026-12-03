@@ -1,8 +1,15 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import bcrypt from "bcryptjs";
 import { Role } from "../generated/prisma/client.js";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { PageQuery, paginate } from "../common/dto/page-query.js";
+import type { RequestUser } from "../common/decorators/current-user.decorator.js";
 import { CreateUserDto, UpdateUserDto } from "./dto/user.dto.js";
 
 const BUILTIN_ROLES = new Set<string>(Object.values(Role));
@@ -85,12 +92,28 @@ export class UsersService {
     return user;
   }
 
-  async create(dto: CreateUserDto) {
+  private assertCanAssignRole(actor: RequestUser | undefined, targetRole: string) {
+    if (targetRole === Role.SUPER_ADMIN && actor?.role !== Role.SUPER_ADMIN) {
+      throw new ForbiddenException("Hanya Super Admin yang dapat membuat atau menetapkan peran Super Admin.");
+    }
+  }
+
+  private assertCanModifyTarget(actor: RequestUser | undefined, targetRole: string) {
+    if (targetRole === Role.SUPER_ADMIN && actor?.role !== Role.SUPER_ADMIN) {
+      throw new ForbiddenException("Hanya Super Admin yang dapat mengubah atau menghapus akun Super Admin.");
+    }
+  }
+
+  async create(dto: CreateUserDto, actor?: RequestUser) {
     const exists = await this.prisma.main.user.findUnique({ where: { email: dto.email } });
     if (exists) throw new ConflictException("Email sudah terdaftar");
     const { password, role, ...data } = dto;
+    if (!password || password.length < 8) {
+      throw new BadRequestException("Kata sandi wajib diisi minimal 8 karakter.");
+    }
     const rawRole = String(role ?? "SALES").trim().toUpperCase();
-    const passwordHash = await bcrypt.hash(password || "akuntra123", 10);
+    this.assertCanAssignRole(actor, rawRole);
+    const passwordHash = await bcrypt.hash(password, 10);
 
     if (isBuiltInRole(rawRole)) {
       return this.prisma.main.user.create({
@@ -122,11 +145,18 @@ export class UsersService {
     });
   }
 
-  async update(id: number, dto: UpdateUserDto) {
-    await this.get(id);
+  async update(id: number, dto: UpdateUserDto, actor?: RequestUser) {
+    const target = await this.get(id);
+    this.assertCanModifyTarget(actor, String(target.role));
     const { password, warehouseId, role, ...rest } = dto;
+    if (password !== undefined && password.length < 8) {
+      throw new BadRequestException("Kata sandi minimal 8 karakter.");
+    }
     const passwordHash = password ? await bcrypt.hash(password, 10) : undefined;
     const rawRole = role !== undefined ? String(role).trim().toUpperCase() : undefined;
+    if (rawRole !== undefined) {
+      this.assertCanAssignRole(actor, rawRole);
+    }
 
     if (rawRole === undefined || isBuiltInRole(rawRole)) {
       return this.prisma.main.user.update({
@@ -160,9 +190,16 @@ export class UsersService {
     });
   }
 
-  async remove(id: number) {
-    const user = await this.prisma.main.user.findUnique({ where: { id }, select: { id: true, email: true } });
+  async remove(id: number, actor?: RequestUser) {
+    if (actor && actor.id === id) {
+      throw new BadRequestException("Tidak dapat menghapus akun sendiri.");
+    }
+    const user = await this.prisma.main.user.findUnique({
+      where: { id },
+      select: { id: true, email: true, role: true },
+    });
     if (!user) throw new NotFoundException("Pengguna tidak ditemukan");
+    this.assertCanModifyTarget(actor, String(user.role));
 
     const [leads, projects, tasks, expenses, supplierPOs, requests, createdDN, attendances, payrolls] = await Promise.all([
       this.prisma.main.lead.count({ where: { owner_id: id } }),

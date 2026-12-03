@@ -1,4 +1,5 @@
 import { Body, Controller, Get, HttpCode, Ip, Patch, Post, Req, UnauthorizedException } from "@nestjs/common";
+import { Throttle } from "@nestjs/throttler";
 import type { Request } from "express";
 import { AuthService } from "./auth.service.js";
 import { ChangePasswordDto, LoginDto, RefreshDto, UpdateProfileDto } from "./dto/auth.dto.js";
@@ -10,6 +11,7 @@ export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
   @Public()
+  @Throttle({ default: { limit: 15, ttl: 60_000 } })
   @Post("login")
   @HttpCode(200)
   login(@Body() dto: LoginDto, @Ip() ip: string, @Req() req: Request) {
@@ -17,6 +19,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @Post("refresh")
   @HttpCode(200)
   refresh(@Body() dto: RefreshDto, @Ip() ip: string, @Req() req: Request) {
@@ -41,6 +44,7 @@ export class AuthController {
     return this.auth.updateMe(user, dto);
   }
 
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post("change-password")
   @HttpCode(200)
   changePassword(@CurrentUser() user: RequestUser, @Body() dto: ChangePasswordDto) {

@@ -22,6 +22,7 @@ function sanitizeUrlForLog(rawUrl: string): string {
 }
 
 function buildCorsOriginValidator() {
+  const isProd = process.env.NODE_ENV === "production";
   const configured = (process.env.CORS_ORIGINS || "")
     .split(",")
     .map((s) => s.trim())
@@ -33,13 +34,15 @@ function buildCorsOriginValidator() {
     if (configured.length > 0) {
       return callback(null, configured.includes(origin));
     }
+    // Di production, wajib menyetel CORS_ORIGINS (fail-closed)
+    if (isProd) {
+      return callback(null, false);
+    }
     try {
       const { hostname } = new URL(origin);
       const allowed =
         hostname === "localhost" ||
         hostname === "127.0.0.1" ||
-        hostname.endsWith(".ghinamultiprima.co.id") ||
-        hostname === "ghinamultiprima.co.id" ||
         /^192\.168\.\d+\.\d+$/.test(hostname) ||
         /^10\.\d+\.\d+\.\d+$/.test(hostname);
       return callback(null, allowed);
@@ -53,10 +56,16 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: false });
   const httpLogger = new Logger("HTTP");
 
+  const isProd = process.env.NODE_ENV === "production";
+  if (isProd && !(process.env.CORS_ORIGINS || "").trim()) {
+    httpLogger.warn("CORS_ORIGINS belum diset di production — seluruh request browser lintas-origin akan ditolak.");
+  }
+
   app.use(
     helmet({
       // Izinkan frontend beda origin/port memuat <img> preview dokumen/foto dari API
       crossOriginResourcePolicy: { policy: "cross-origin" },
+      referrerPolicy: { policy: "no-referrer" },
       contentSecurityPolicy: false,
     }),
   );
@@ -68,7 +77,7 @@ async function bootstrap() {
     res.on("finish", () => {
       const ms = Date.now() - start;
       const status = res.statusCode;
-      const hasBody = req.body && typeof req.body === "object" && Object.keys(req.body).length > 0;
+      const hasBody = !isProd && req.body && typeof req.body === "object" && Object.keys(req.body).length > 0;
       const bodyStr = hasBody ? ` body=${JSON.stringify(sanitizeBody(req.body))}` : "";
       const safeUrl = sanitizeUrlForLog(originalUrl);
       const line = `${method} ${safeUrl} -> ${status} (${ms}ms)${bodyStr}`;

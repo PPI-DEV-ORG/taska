@@ -50,29 +50,38 @@ export class UploadController {
   }
 
   @Get(":id")
-  async download(@Param("id", ParseIntPipe) id: number, @Res() res: Response) {
+  async download(
+    @Param("id", ParseIntPipe) id: number,
+    @CurrentUser() user: RequestUser,
+    @Res() res: Response,
+  ) {
+    await this.service.assertCanRead(id, user);
     const file = await this.service.read(id);
     const disposition = isSafeInlineMime(file.contentType) ? "inline" : "attachment";
     res.setHeader("Content-Type", file.contentType);
     res.setHeader("Content-Length", file.size);
     res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "private, no-store");
     res.setHeader("Content-Disposition", `${disposition}; filename="${encodeURIComponent(file.name)}"`);
     res.setHeader("Access-Control-Expose-Headers", "Content-Disposition, Content-Type, Content-Length");
     res.end(file.buffer);
   }
 
   @Get(":id/meta")
-  meta(@Param("id", ParseIntPipe) id: number) {
+  async meta(@Param("id", ParseIntPipe) id: number, @CurrentUser() user: RequestUser) {
+    await this.service.assertCanRead(id, user);
     return this.service.meta(id);
   }
 
   @Get(":id/spreadsheet-preview")
-  spreadsheetPreview(@Param("id", ParseIntPipe) id: number) {
+  async spreadsheetPreview(@Param("id", ParseIntPipe) id: number, @CurrentUser() user: RequestUser) {
+    await this.service.assertCanRead(id, user);
     return this.service.spreadsheetPreview(id);
   }
 
   @Get(":id/docx-preview")
-  docxPreview(@Param("id", ParseIntPipe) id: number) {
+  async docxPreview(@Param("id", ParseIntPipe) id: number, @CurrentUser() user: RequestUser) {
+    await this.service.assertCanRead(id, user);
     return this.service.docxPreview(id);
   }
 

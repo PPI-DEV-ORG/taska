@@ -16,6 +16,7 @@ import {
   UseInterceptors,
 } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
+import { Throttle } from "@nestjs/throttler";
 import type { Response } from "express";
 import { FileManagementService, type CreateShareDto, type ListFilesQuery } from "./file-management.service.js";
 import { FileProviderService, type CreateProviderDto, type UpdateProviderDto } from "./provider.service.js";
@@ -315,6 +316,7 @@ export class FileShareController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @Post(":token")
   async accessShareWithPassword(
     @Param("token") token: string,
