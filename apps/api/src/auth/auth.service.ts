@@ -82,7 +82,7 @@ export class AuthService {
   }
 
   private async issueTokens(user: { id: number; email: string; name: string; role: string }) {
-    const accessTtl = this.config.get<string>("JWT_ACCESS_TTL") ?? "12h";
+    const accessTtl = this.config.get<string>("JWT_ACCESS_TTL") ?? "1h";
     const refreshTtl = this.config.get<string>("JWT_REFRESH_TTL") ?? "7d";
 
     const accessToken = await this.jwt.signAsync(

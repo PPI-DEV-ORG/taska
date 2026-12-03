@@ -50,6 +50,7 @@ describe("UsersService (custom dynamic roles)", () => {
     const res = await service.create({
       email: "dev@akuntra.id",
       name: "Dev",
+      password: "Password123!",
       role: "SOFTWARE_ENGGINER" as any,
     });
 
