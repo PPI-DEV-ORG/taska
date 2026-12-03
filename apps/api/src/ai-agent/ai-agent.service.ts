@@ -899,23 +899,30 @@ export class AiAgentService {
       : "";
 
     const packageLines: string[] = [];
-    if (this.entitlements && !this.entitlements.isAllEnabled()) {
-      const enabledLabels = this.entitlements
-        .getSnapshot()
-        .enabledPackages.filter((k) => k !== "ai_chatbot")
-        .map((k) => PACKAGE_DEFINITIONS[k].label);
-      const disabledLabels = SELLABLE_PACKAGE_KEYS.filter(
-        (k) => k !== "ai_chatbot" && !this.entitlements!.isEnabled(k),
-      ).map((k) => PACKAGE_DEFINITIONS[k].label);
-
-      if (disabledLabels.length > 0) {
+    if (this.entitlements) {
+      if (this.entitlements.isAllEnabled()) {
         packageLines.push(
           "",
-          "BATASAN PAKET LANGGANAN KLIEN (WAJIB DIPATUHI):",
-          `- Modul AKTIF saat ini: ${enabledLabels.join(", ")}.`,
-          `- Modul TIDAK AKTIF (tidak termasuk paket klien): ${disabledLabels.join(", ")}.`,
-          "- Jika pengguna bertanya, meminta laporan/analisis, atau meminta pembuatan data pada modul yang TIDAK AKTIF di atas (contoh: bertanya soal keuangan/faktur/laba rugi/neraca saat Finance & Accounting tidak aktif, atau soal prospek saat CRM tidak aktif), WAJIB tolak dengan sopan dalam bahasa Indonesia. Jelaskan bahwa modul tersebut belum aktif pada paket langganan saat ini, sarankan menghubungi administrator untuk aktivasi modul, dan JANGAN mengarang data atau menjawab dengan asumsi.",
+          "STATUS PAKET LANGGANAN TERBARU: SEMUA modul ERP AKTIF saat ini (abaikan pesan lama di riwayat chat yang pernah menyebut modul tidak aktif).",
         );
+      } else {
+        const enabledLabels = this.entitlements
+          .getSnapshot()
+          .enabledPackages.filter((k) => k !== "ai_chatbot")
+          .map((k) => PACKAGE_DEFINITIONS[k].label);
+        const disabledLabels = SELLABLE_PACKAGE_KEYS.filter(
+          (k) => k !== "ai_chatbot" && !this.entitlements!.isEnabled(k),
+        ).map((k) => PACKAGE_DEFINITIONS[k].label);
+
+        if (disabledLabels.length > 0) {
+          packageLines.push(
+            "",
+            "BATASAN PAKET LANGGANAN KLIEN TERBARU (WAJIB DIPATUHI, MENGESAMPINGKAN RIWAYAT CHAT LAMA):",
+            `- Modul AKTIF saat ini: ${enabledLabels.join(", ")}.`,
+            `- Modul TIDAK AKTIF (tidak termasuk paket klien): ${disabledLabels.join(", ")}.`,
+            "- Jika pengguna bertanya, meminta laporan/analisis, atau meminta pembuatan data pada modul yang TIDAK AKTIF di atas (contoh: bertanya soal keuangan/faktur/laba rugi/neraca saat Finance & Accounting tidak aktif, atau soal prospek saat CRM tidak aktif), WAJIB tolak dengan sopan dalam bahasa Indonesia. Jelaskan bahwa modul tersebut belum aktif pada paket langganan saat ini, sarankan menghubungi administrator untuk aktivasi modul, dan JANGAN mengarang data atau menjawab dengan asumsi.",
+          );
+        }
       }
     }
 
