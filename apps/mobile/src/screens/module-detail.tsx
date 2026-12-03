@@ -413,6 +413,12 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
         ("pphMode" in edits && edits.pphMode !== initialQuotationPphMode))
     )
       return true;
+    if (
+      moduleKey === "expenses" &&
+      "paidAccountCode" in edits &&
+      String(edits.paidAccountCode ?? "") !== String(row.paidAccountCode ?? "")
+    )
+      return true;
     return editableFields.some((f) => {
       if (!(f.key in edits)) return false;
       if (f.type === "password") return Boolean(edits[f.key]?.trim());
@@ -538,6 +544,14 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
     if (edits.pocReportId !== undefined) patch.pocReportId = edits.pocReportId;
     if (edits.visitReportId !== undefined) patch.visitReportId = edits.visitReportId;
     if (edits.maintenanceReportId !== undefined) patch.maintenanceReportId = edits.maintenanceReportId;
+    if (moduleKey === "expenses" && edits.paidAccountCode !== undefined) {
+      patch.paidAccountCode = edits.paidAccountCode;
+      const acc = kasBankOptions.find((o) => o.code === edits.paidAccountCode);
+      if (acc) {
+        patch.paymentMethod =
+          acc.code === "1000.01" || /kas/i.test(acc.rawName) ? "Kas Kecil" : "Transfer Bank";
+      }
+    }
 
     setSaving(true);
     try {
@@ -596,6 +610,21 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
       Number(row?.terbayar || 0) < Number(row?.total || 0)
     ) {
       setInvoicePayOpen(true);
+      return;
+    }
+    if (
+      moduleKey === "expenses" &&
+      s === "Dibayar" &&
+      row?.fundingSource !== "PETTY_CASH"
+    ) {
+      const defaultAcc =
+        (row?.paidAccountCode && kasBankOptions.find((o) => o.code === row.paidAccountCode)) ||
+        (row?.paymentMethod && /kas/i.test(String(row.paymentMethod))
+          ? kasBankOptions.find((o) => o.code === "1000.01" || /kas/i.test(o.rawName))
+          : kasBankOptions.find((o) => o.code === "1000.02" || /bank|mandiri/i.test(o.rawName))) ||
+        kasBankOptions[0];
+      setExpenseFundSource(defaultAcc?.code || "1000.02");
+      setApproveExpenseOpen(true);
       return;
     }
     if (moduleKey === "delivery-notes" && s === "Diterima") {
@@ -1132,7 +1161,18 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
           <Panel title={moduleKey === "surveys" ? "Ubah Data Survey" : "Informasi"}>
             {readOnlyFields.length > 0 ? (
               <View className="mb-4 p-3 bg-panel/40 rounded-xl border border-border/70 flex-row flex-wrap gap-y-3">
-                {readOnlyFields.map((f) => (
+                {readOnlyFields
+                  .filter(
+                    (f) =>
+                      !(
+                        moduleKey === "expenses" &&
+                        isFinanceOrBos &&
+                        row?.fundingSource !== "PETTY_CASH" &&
+                        !row?.cashAdvanceId &&
+                        f.key === "paymentMethod"
+                      ),
+                  )
+                  .map((f) => (
                   <View key={f.key} className="gap-0.5 pr-4 min-w-[130px] flex-1">
                     <Text className="text-muted-foreground text-[11px] uppercase tracking-wider font-semibold">
                       {f.label}
@@ -1144,6 +1184,46 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
             ) : null}
 
             <View className="flex-row flex-wrap -mx-2">
+              {moduleKey === "expenses" &&
+              isFinanceOrBos &&
+              row?.fundingSource !== "PETTY_CASH" &&
+              !row?.cashAdvanceId ? (
+                <View className="px-2 py-2 w-full sm:w-1/2">
+                  <FormField
+                    label="Sumber Kas / Bank (COA)"
+                    hint={
+                      row?.status === "Dibayar"
+                        ? "Mengubah sumber kas otomatis memperbarui jurnal & saldo COA terkait"
+                        : "Akun kas atau bank yang digunakan saat pengeluaran dibayar"
+                    }
+                  >
+                    {(() => {
+                      const currentCode =
+                        edits.paidAccountCode !== undefined
+                          ? String(edits.paidAccountCode)
+                          : String(row.paidAccountCode || "");
+                      const matched =
+                        kasBankOptions.find((o) => o.code === currentCode) ||
+                        (!currentCode && row.paymentMethod && /kas/i.test(String(row.paymentMethod))
+                          ? kasBankOptions.find((o) => o.code === "1000.01" || /kas/i.test(o.rawName))
+                          : undefined);
+                      return (
+                        <SearchableSelect
+                          value={matched?.name || (currentCode ? currentCode : "")}
+                          options={kasBankOptions.map((o) => o.name)}
+                          onChange={(val) => {
+                            const found = kasBankOptions.find((o) => o.name === val || val.includes(o.code));
+                            if (found) {
+                              setEdits((prev) => ({ ...prev, paidAccountCode: found.code }));
+                            }
+                          }}
+                          placeholder="Pilih akun Kas / Bank..."
+                        />
+                      );
+                    })()}
+                  </FormField>
+                </View>
+              ) : null}
               {editableFields.map((f) => {
                 const isFullWidth = f.type === "textarea" || f.type === "multiselect";
                 return (

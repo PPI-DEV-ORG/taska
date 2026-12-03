@@ -11,7 +11,12 @@ node_modules
 .env.test
 .env.test.local
 .env.development.local
+.env.staging
+.env.staging.local
+.env.production
 .env.production.local
+!.env.example
+!.env.*.example
 
 # Playwright
 test-results/

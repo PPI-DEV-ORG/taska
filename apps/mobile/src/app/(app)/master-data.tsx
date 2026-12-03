@@ -151,6 +151,7 @@ export default function MasterDataScreen() {
           user={user}
           onBack={() => setSelectedCategory(null)}
           addRow={addRow}
+          patchRow={(module, id, payload) => patchRow(module, String(id), payload)}
           toast={toast}
           renderActions={deleteActions("warehouses", "gudang", canAddGudang)}
         />

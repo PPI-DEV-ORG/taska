@@ -45,7 +45,11 @@ import { AllExceptionsFilter } from "./common/filters/all-exceptions.filter.js";
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true, ignoreEnvFile: false }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      ignoreEnvFile: false,
+      envFilePath: process.env.ENV_FILE ? [process.env.ENV_FILE, ".env"] : [".env"],
+    }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 1000 }]),
     PrismaModule,
     AuditModule,
