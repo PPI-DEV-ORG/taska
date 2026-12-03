@@ -77,11 +77,13 @@ export function mapOpname(raw: any, base: Row): Row {
 }
 
 export function mapWarehouses(raw: any, base: Row): Row {
+  const picVal = String(raw.pic ?? "").trim();
   return {
     ...base,
     nama: raw.name ?? "",
     kota: raw.city ?? "",
-    staf: "-",
+    pic: picVal,
+    staf: picVal || "-",
     status: toLabel("users", raw.status),
   };
 }

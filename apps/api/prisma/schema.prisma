@@ -790,6 +790,7 @@ model Warehouse {
   id        Int          @id @default(autoincrement())
   name      String
   city      String?
+  pic       String?
   status    ActiveStatus @default(AKTIF)
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt

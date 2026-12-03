@@ -16,6 +16,7 @@ import { type Row } from "@/constants/modules";
 import { type QuotationItem } from "@/modules/quotation/types";
 import { downloadQuotationTemplate, downloadQuotationPdf } from "@/modules/quotation/quotation-files";
 import { QuotationPreviewModal } from "@/modules/quotation/quotation-preview-modal";
+import { DocumentGeneratorModal } from "@/modules/shared/document-generator-modal";
 import { FileUploader } from "@/components/akuntra/file-uploader";
 import { apiBase, authFileUrl } from "@/services/api";
 import { useApp } from "@/store/app-store";
@@ -74,6 +75,7 @@ export function QuotationTemplateGenerator({
   }, [companyProfile.logoFileId]);
 
   const [previewOpen, setPreviewOpen] = React.useState(false);
+  const [docGenOpen, setDocGenOpen] = React.useState(false);
   const [editItemsOpen, setEditItemsOpen] = React.useState(false);
   const [pickerOpen, setPickerOpen] = React.useState(false);
 
@@ -211,6 +213,45 @@ export function QuotationTemplateGenerator({
   }
   return (
     <>
+      <DocumentGeneratorModal
+        open={docGenOpen}
+        onOpenChange={setDocGenOpen}
+        persistDraftKey={`akuntra.doc-draft.penawaran.${row.id}`}
+        initialPayload={{
+          docType: "penawaran",
+          docNumber: row.nomor || `QT/${row.id}`,
+          dateText: row.tanggal || undefined,
+          city: city || companyProfile?.city || "Bekasi",
+          subject: subject || `Penawaran Harga ${row.lead || ""}`.trim(),
+          intro: intro || undefined,
+          partyLeft: {
+            company: row.customer || "",
+            address: customerAddress || "",
+          },
+          items: items.map((it) => ({
+            sku: it.sku || "",
+            description: it.item || "",
+            serialNumber: Array.isArray(it.serialNumbers) ? it.serialNumbers.join(", ") : "",
+            qty: Number(it.qty) || 1,
+            unit: it.satuan || "Unit",
+            unitPrice: Number(it.harga) || 0,
+            discount: Number(it.diskon) || 0,
+          })),
+          discount: Math.max(0, Number(discNum) || 0),
+          ppnRate: row.ppnMode === "none" ? 0 : 11,
+          ppnIncluded: row.ppnMode === "include",
+          pphAmount: Number(activePph) || 0,
+          notes: notesText.split("\n").map((s) => s.trim()).filter(Boolean),
+          signatures: [
+            {
+              heading: "Hormat kami",
+              name: signerName || row.pemilik || "",
+              title: signerTitle || "",
+              company: companyProfile?.name || "CV. GHINA MULTI PRIMA",
+            },
+          ],
+        }}
+      />
       <Panel
         title="Rincian Item & Generator Template Penawaran (.xlsx / .pdf)"
         subtitle="Sales dapat mengubah seluruh isi template penawaran (kop surat, tujuan, kota, notes, item, dan penandatangan). File Excel & PDF akan otomatis tersinkronisasi."
@@ -224,6 +265,10 @@ export function QuotationTemplateGenerator({
               </Text>
             </View>
             <View className="flex-row flex-wrap gap-2">
+              <Button size="sm" onPress={() => setDocGenOpen(true)}>
+                <FileDown size={14} color="#fff" />
+                <Text className="text-xs text-white font-semibold">Generate Dokumen</Text>
+              </Button>
               <Button variant="outline" size="sm" onPress={() => setEditItemsOpen(true)}>
                 <Edit3 size={14} color={colors.text} />
                 <Text className="text-xs">Edit Template & Item</Text>

@@ -48,7 +48,7 @@ const PATCH_FIELDS: Record<string, readonly string[]> = {
     "status",
   ],
   productCategories: ["name", "description", "prefix", "status"],
-  warehouses: ["name", "city", "status"],
+  warehouses: ["name", "city", "pic", "status"],
   leadSources: ["name", "status"],
   lostReasons: ["name", "status"],
   expenseCategories: ["name", "status"],

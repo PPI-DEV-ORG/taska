@@ -112,12 +112,14 @@ export type CompanyProfile = {
   letterheadFileId: string;
   /** Syarat & ketentuan bawaan di setiap PO ke supplier. */
   poTerms: string;
+  /** Warna tema dokumen PDF/Excel (hex #RRGGBB). */
+  accentColor?: string;
 };
 
 export const DEFAULT_COMPANY_PROFILE: CompanyProfile = {
-  name: "PT Samtek",
-  tagline: "General Contractor, IT & Security System Integrator",
-  address: "Bekasi, Jawa Barat",
+  name: "CV. GHINA MULTI PRIMA",
+  tagline: "Perdagangan Umum & Jasa",
+  address: "",
   city: "Bekasi",
   phone: "",
   email: "",
@@ -125,13 +127,14 @@ export const DEFAULT_COMPANY_PROFILE: CompanyProfile = {
   npwp: "",
   bankName: "",
   bankAccount: "",
-  bankHolder: "",
-  signatoryName: "Direktur Utama",
+  bankHolder: "CV. GHINA MULTI PRIMA",
+  signatoryName: "",
   signatoryTitle: "Direktur",
   logoFileId: "",
   stampFileId: "",
   letterheadFileId: "",
   poTerms: "",
+  accentColor: "#1f2a6b",
 };
 
 export const ROLE_LABEL: Record<string, string> = {

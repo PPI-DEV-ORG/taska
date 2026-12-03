@@ -20,7 +20,8 @@ import {
 } from "./dto.js";
 import { Require } from "../common/decorators/require-permission.decorator.js";
 import { CurrentUser, type RequestUser } from "../common/decorators/current-user.decorator.js";
-import { renderPdf } from "../common/pdf.js";
+import { LetterheadService } from "../common/letterhead/letterhead.service.js";
+import { buildUnifiedDocumentPdf } from "../common/documents/document-pdf.builder.js";
 import { IsOptional, IsString } from "class-validator";
 
 class CancelDto {
@@ -30,7 +31,10 @@ class CancelDto {
 
 @Controller("delivery-notes")
 export class DeliveryController {
-  constructor(private readonly service: DeliveryService) {}
+  constructor(
+    private readonly service: DeliveryService,
+    private readonly letterhead: LetterheadService,
+  ) {}
 
   @Get()
   @Require("delivery", "L")
@@ -53,8 +57,33 @@ export class DeliveryController {
   @Get(":id/pdf")
   @Require("delivery", "L")
   async pdf(@Param("id", ParseIntPipe) id: number): Promise<StreamableFile> {
-    const data = await this.service.toPdf(id);
-    const buffer = await renderPdf(this.pdfDefinition(data));
+    const [data, lh] = await Promise.all([this.service.toPdf(id), this.letterhead.resolve()]);
+    const buffer = await buildUnifiedDocumentPdf(
+      {
+        docType: "surat-jalan",
+        docNumber: data.number,
+        dateText: data.date,
+        city: lh.city || "Bekasi",
+        showSerialColumn: true,
+        refPoNumber: data.reference !== "-" ? data.reference : "",
+        vehicle: data.vehicleNo !== "-" ? data.vehicleNo : "",
+        driver: data.sender !== "-" ? data.sender : "",
+        partyLeft: {
+          company: data.destination !== "-" ? data.destination : "",
+          pic: data.recipient !== "-" ? data.recipient : "",
+          phone: data.recipientPhone !== "-" ? data.recipientPhone : "",
+        },
+        items: data.goods.map((g) => ({
+          description: g[1] || "",
+          serialNumber: "",
+          qty: Number(g[3]) || 1,
+          unit: g[4] || "Unit",
+          remark: g[2] && g[2] !== "-" ? `SKU: ${g[2]}` : "",
+        })),
+        noteText: data.reason !== "-" ? data.reason : "",
+      },
+      lh,
+    );
     return new StreamableFile(buffer, {
       type: "application/pdf",
       disposition: `attachment; filename="surat-jalan-${data.number}.pdf"`,

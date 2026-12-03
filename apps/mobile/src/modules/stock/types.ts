@@ -2,6 +2,7 @@ export const STOCK_TABS = [
   "List Barang & Jasa",
   "Per Gudang",
   "Per Serial Number",
+  "Transfer Antar Gudang",
   "Pergerakan Stok",
   "Reservasi Proyek",
 ] as const;

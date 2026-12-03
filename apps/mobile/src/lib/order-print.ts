@@ -78,11 +78,11 @@ export function printOrderDocument(opts: {
           .map((l) => `<li>${escapeHtml(l)}</li>`)
           .join("")
       : "";
-  const compName = escapeHtml(opts.companyName || profile.name || "PT Samtek");
-  const compTagline = escapeHtml(opts.companyTagline || profile.tagline || "Akuntra ERP System");
+  const compName = escapeHtml(opts.companyName || profile.name || "CV. GHINA MULTI PRIMA");
+  const compTagline = escapeHtml(opts.companyTagline || profile.tagline || "Perdagangan Umum & Jasa");
   const compAddress = escapeHtml(opts.companyAddress ?? profile.address ?? "");
   const compPhone = escapeHtml(opts.companyPhone ?? profile.phone ?? "");
-  const compSignatory = escapeHtml(opts.senderName || profile.signatoryName || profile.name || "PT Samtek");
+  const compSignatory = escapeHtml(opts.senderName || profile.signatoryName || profile.name || "CV. GHINA MULTI PRIMA");
   const logoUrl = opts.companyLogoUrl || (profile.logoFileId ? authFileUrl(profile.logoFileId) : "");
 
   const isSo = opts.docType === "SO";

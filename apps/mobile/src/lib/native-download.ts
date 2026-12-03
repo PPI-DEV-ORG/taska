@@ -175,3 +175,54 @@ export async function saveAndShareBytesFile(
   });
   return shareUri(target, mimeType, filename);
 }
+
+/**
+ * Simpan binary bytes (PDF/XLSX hasil generate POST) langsung ke folder penyimpanan Android
+ * via Storage Access Framework (SAF) tanpa Share Sheet. Pada iOS tetap membuka Share Sheet.
+ */
+export async function saveBytesToDevice(
+  bytes: Uint8Array,
+  filename: string,
+  mimeType = "application/pdf",
+): Promise<{ saved: boolean; cancelled?: boolean; filename: string }> {
+  const safeName = sanitizeFilename(filename);
+  if (Platform.OS === "web") {
+    return { saved: false, filename: safeName };
+  }
+  if (Platform.OS !== "android") {
+    const ok = await saveAndShareBytesFile(bytes, safeName, mimeType);
+    return { saved: ok, filename: safeName };
+  }
+
+  const FileSystem = await import("expo-file-system/legacy");
+  const base64 = uint8ToBase64(bytes);
+
+  const writeToSafDir = async (dirUri: string) => {
+    const destUri = await FileSystem.StorageAccessFramework.createFileAsync(
+      dirUri,
+      safeName,
+      mimeType,
+    );
+    await FileSystem.writeAsStringAsync(destUri, base64, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+  };
+
+  const cachedDirUri = await AsyncStorage.getItem(ANDROID_DOWNLOAD_DIR_KEY);
+  if (cachedDirUri) {
+    try {
+      await writeToSafDir(cachedDirUri);
+      return { saved: true, filename: safeName };
+    } catch {
+      await AsyncStorage.removeItem(ANDROID_DOWNLOAD_DIR_KEY).catch(() => {});
+    }
+  }
+
+  const perm = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+  if (!perm.granted || !perm.directoryUri) {
+    return { saved: false, cancelled: true, filename: safeName };
+  }
+  await AsyncStorage.setItem(ANDROID_DOWNLOAD_DIR_KEY, perm.directoryUri).catch(() => {});
+  await writeToSafDir(perm.directoryUri);
+  return { saved: true, filename: safeName };
+}

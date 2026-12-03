@@ -1,5 +1,5 @@
 import * as React from "react";
-import { View, ScrollView, Image, Pressable } from "react-native";
+import { View, ScrollView, Image, Pressable, Platform } from "react-native";
 import { Building2, FileText, Trash2, RotateCcw, CheckCircle2 } from "lucide-react-native";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -9,10 +9,21 @@ import { Text } from "@/components/ui/text";
 import { FormField } from "@/components/akuntra/basics";
 import { FileUploader } from "@/components/akuntra/file-uploader";
 import { useApp } from "@/store/app-store";
-import { apiBase, uploadFile, authFileUrl } from "@/services/api";
+import { apiBase, uploadFile, authFileUrl, downloadDocumentTemplateExcel, getTemplateNotes, updateTemplateNotes, type GeneratedDocType } from "@/services/api";
 import { colors } from "@/tokens";
 import { cn } from "@/lib/utils";
 import type { CompanyProfile } from "@/constants/modules";
+
+const THEME_COLOR_PRESETS = [
+  { label: "Biru Tua", hex: "#1f2a6b" },
+  { label: "Hijau Emerald", hex: "#0f5132" },
+  { label: "Merah Marun", hex: "#7f1d1d" },
+  { label: "Teal", hex: "#0f766e" },
+  { label: "Abu Slate", hex: "#334155" },
+  { label: "Ungu", hex: "#4c1d95" },
+  { label: "Cokelat", hex: "#78350f" },
+  { label: "Hitam", hex: "#111827" },
+] as const;
 
 const DOC_FORMAT_ITEMS: { key: string; label: string; defaultFormat: string; desc: string }[] = [
   {
@@ -91,15 +102,24 @@ export function CompanyProfileDialog({
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  initialTab?: "company" | "formats";
+  initialTab?: "company" | "formats" | "notes";
 }) {
   const { companyProfile, updateCompanyProfile, docFormats, updateDocFormats, toast } = useApp();
-  const [tab, setTab] = React.useState<"company" | "formats">(initialTab);
+  const [tab, setTab] = React.useState<"company" | "formats" | "notes">(initialTab);
   const [form, setForm] = React.useState<CompanyProfile>(companyProfile);
   const [formats, setFormats] = React.useState<Record<string, string>>({});
+  const [templateNotes, setTemplateNotes] = React.useState<Record<string, string>>({});
+  const [downloadingTpl, setDownloadingTpl] = React.useState<string | null>(null);
   const [previousInputs, setPreviousInputs] = React.useState({ open, initialTab, companyProfile, docFormats });
   const [saving, setSaving] = React.useState(false);
   const [uploadingLogo, setUploadingLogo] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!open) return;
+    getTemplateNotes()
+      .then((res) => setTemplateNotes(res || {}))
+      .catch(() => {});
+  }, [open]);
 
   if (
     open !== previousInputs.open ||
@@ -151,8 +171,11 @@ export function CompanyProfileDialog({
           return;
         }
         await updateCompanyProfile(form);
-      } else {
+      } else if (tab === "formats") {
         await updateDocFormats(formats);
+      } else {
+        await updateTemplateNotes(templateNotes);
+        toast("Catatan template dokumen berhasil disimpan");
       }
       onOpenChange(false);
     } finally {
@@ -211,6 +234,20 @@ export function CompanyProfileDialog({
               <FileText size={15} color={tab === "formats" ? colors.primary : colors.textSecondary} />
               <Text className={cn("text-xs font-bold", tab === "formats" ? "text-primary" : "text-foreground")}>
                 Format Nomor Dokumen Kustom
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setTab("notes")}
+              className={cn(
+                "px-3.5 py-2 rounded-xl border flex-row items-center gap-2",
+                tab === "notes"
+                  ? "bg-primary/15 border-primary"
+                  : "bg-panel/60 border-border hover:bg-panel",
+              )}
+            >
+              <FileText size={15} color={tab === "notes" ? colors.primary : colors.textSecondary} />
+              <Text className={cn("text-xs font-bold", tab === "notes" ? "text-primary" : "text-foreground")}>
+                Catatan & Template Excel
               </Text>
             </Pressable>
           </View>
@@ -294,6 +331,115 @@ export function CompanyProfileDialog({
                   kind="foto"
                   onFilePicked={(f) => handleLogoPicked(f, "letterheadFileId")}
                 />
+
+                {/* Warna Tema Dokumen PDF / Excel */}
+                {(() => {
+                  const activeHex = /^#[0-9a-fA-F]{6}$/.test(form.accentColor || "")
+                    ? String(form.accentColor)
+                    : "#1f2a6b";
+                  return (
+                    <View className="gap-2.5 pt-2 border-t border-border/60">
+                      <View>
+                        <Text className="text-sm font-bold text-foreground">Warna Tema Dokumen (PDF & Excel)</Text>
+                        <Text className="text-xs text-muted-foreground mt-0.5">
+                          Mengubah warna kop surat, header tabel, garis pemisah, dan judul seksi pada seluruh dokumen cetak.
+                        </Text>
+                      </View>
+                      <View className="flex-row flex-wrap items-center gap-2">
+                        {THEME_COLOR_PRESETS.map((preset) => {
+                          const selected = activeHex.toLowerCase() === preset.hex.toLowerCase();
+                          return (
+                            <Pressable
+                              key={preset.hex}
+                              onPress={() => setField("accentColor", preset.hex)}
+                              className={cn(
+                                "flex-row items-center gap-1.5 px-2.5 py-1.5 rounded-lg border",
+                                selected ? "border-primary bg-primary/10" : "border-border bg-card",
+                              )}
+                            >
+                              <View
+                                className="size-4 rounded-full border border-black/15"
+                                style={{ backgroundColor: preset.hex }}
+                              />
+                              <Text className="text-[11px] font-medium text-foreground">{preset.label}</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                      <View className="flex-row flex-wrap items-center gap-2.5">
+                        {Platform.OS === "web" ? (
+                          <View className="flex-row items-center gap-2 bg-card border border-border rounded-lg px-2.5 py-1.5">
+                            <Text className="text-xs text-muted-foreground">Pilih bebas:</Text>
+                            <input
+                              type="color"
+                              value={activeHex}
+                              onChange={(e) => setField("accentColor", e.target.value)}
+                              style={{
+                                width: 32,
+                                height: 24,
+                                border: "none",
+                                background: "transparent",
+                                cursor: "pointer",
+                                padding: 0,
+                              }}
+                            />
+                          </View>
+                        ) : null}
+                        <View className="flex-row items-center gap-2 flex-1 min-w-[140px]">
+                          <View
+                            className="size-7 rounded-lg border border-border shrink-0"
+                            style={{ backgroundColor: activeHex }}
+                          />
+                          <Input
+                            value={form.accentColor || "#1f2a6b"}
+                            onChangeText={(v) => setField("accentColor", v)}
+                            placeholder="#1f2a6b"
+                            autoCapitalize="none"
+                            className="h-8 text-xs font-mono flex-1"
+                          />
+                        </View>
+                      </View>
+                      {/* Mini Preview Kop Dokumen */}
+                      <View className="bg-white rounded-xl border border-border p-3 gap-2">
+                        <View
+                          className="flex-row items-center gap-2.5 pb-2"
+                          style={{ borderBottomWidth: 2.5, borderBottomColor: activeHex }}
+                        >
+                          <View
+                            className="size-8 rounded-md items-center justify-center"
+                            style={{ backgroundColor: activeHex }}
+                          >
+                            <Text className="text-xs font-extrabold text-white">
+                              {(form.name || "GM")
+                                .replace(/^(PT|CV|UD|PD|FA)\.?\s+/i, "")
+                                .split(/\s+/)
+                                .slice(0, 2)
+                                .map((w) => w[0] || "")
+                                .join("")
+                                .toUpperCase() || "GM"}
+                            </Text>
+                          </View>
+                          <View className="flex-1 min-w-0">
+                            <Text className="text-xs font-extrabold" style={{ color: activeHex }} numberOfLines={1}>
+                              {(form.name || "CV. GHINA MULTI PRIMA").toUpperCase()}
+                            </Text>
+                            <Text className="text-[10px] text-zinc-500" numberOfLines={1}>
+                              {form.tagline || "Perdagangan Umum & Jasa"}
+                            </Text>
+                          </View>
+                        </View>
+                        <View
+                          className="rounded px-2 py-1 flex-row justify-between"
+                          style={{ backgroundColor: activeHex }}
+                        >
+                          <Text className="text-[10px] font-bold text-white">No. · Deskripsi Barang</Text>
+                          <Text className="text-[10px] font-bold text-white">Qty · Jumlah</Text>
+                        </View>
+                      </View>
+                    </View>
+                  );
+                })()}
+
                 <FormField
                   label="Syarat & ketentuan di PO"
                   hint="Tercetak di bagian bawah setiap PO ke supplier. Satu poin per baris."
@@ -422,7 +568,7 @@ export function CompanyProfileDialog({
                 </View>
               </View>
             </View>
-          ) : (
+          ) : tab === "formats" ? (
             <View className="gap-4 py-2">
               <View className="bg-panel/60 border border-border rounded-xl p-3.5 gap-2">
                 <Text className="text-xs font-bold text-foreground">
@@ -499,7 +645,58 @@ export function CompanyProfileDialog({
                 })}
               </View>
             </View>
-          )}
+          ) : tab === "notes" ? (
+            <View className="gap-4 pb-4">
+              <View className="bg-primary/10 border border-primary/25 rounded-xl p-3">
+                <Text className="text-xs text-foreground leading-relaxed">
+                  Catatan / footer di bawah ini otomatis terisi pada template Excel & modal generate dokumen (1 baris = 1 poin bernomor). Anda juga bisa langsung mengunduh Template Excel (.xlsx) kosong siap isi manual di sini.
+                </Text>
+              </View>
+              {(
+                [
+                  { key: "po", docType: "po" as GeneratedDocType, label: "Purchase Order (PO)" },
+                  { key: "so", docType: "so" as GeneratedDocType, label: "Sales Order (SO)" },
+                  { key: "invoice", docType: "invoice" as GeneratedDocType, label: "Invoice" },
+                  { key: "quotation", docType: "penawaran" as GeneratedDocType, label: "Penawaran Harga (Quotation)" },
+                  { key: "suratJalan", docType: "surat-jalan" as GeneratedDocType, label: "Surat Jalan" },
+                  { key: "serahTerima", docType: "serah-terima" as GeneratedDocType, label: "Surat Serah Terima Barang" },
+                  { key: "transfer", docType: "transfer" as GeneratedDocType, label: "Transfer Antar Gudang" },
+                ] as const
+              ).map((item) => (
+                <View key={item.key} className="bg-card border border-border rounded-xl p-3 gap-2">
+                  <View className="flex-row items-center justify-between flex-wrap gap-2">
+                    <Text className="text-xs font-bold text-foreground">{item.label}</Text>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 px-2.5"
+                      disabled={downloadingTpl !== null}
+                      onPress={async () => {
+                        setDownloadingTpl(item.key);
+                        try {
+                          const fn = await downloadDocumentTemplateExcel(item.docType);
+                          toast(`Template berhasil diunduh: ${fn}`);
+                        } catch (e: unknown) {
+                          toast(e instanceof Error ? e.message : "Gagal mengunduh template", "danger");
+                        } finally {
+                          setDownloadingTpl(null);
+                        }
+                      }}
+                    >
+                      <Text className="text-[11px]">
+                        {downloadingTpl === item.key ? "Mengunduh..." : "Download Template Excel"}
+                      </Text>
+                    </Button>
+                  </View>
+                  <Textarea
+                    value={templateNotes[item.key] || ""}
+                    onChangeText={(v) => setTemplateNotes((prev) => ({ ...prev, [item.key]: v }))}
+                    placeholder={`Catatan bawaan untuk ${item.label} (1 baris = 1 poin)`}
+                  />
+                </View>
+              ))}
+            </View>
+          ) : null}
         </ScrollView>
 
         <DialogFooter className="pt-3 border-t border-border/60">
@@ -512,7 +709,9 @@ export function CompanyProfileDialog({
                 ? "Menyimpan..."
                 : tab === "company"
                   ? "Simpan Profil & Kop Perusahaan"
-                  : "Simpan Format Nomor Dokumen"}
+                  : tab === "formats"
+                    ? "Simpan Format Nomor Dokumen"
+                    : "Simpan Catatan Template"}
             </Text>
           </Button>
         </DialogFooter>

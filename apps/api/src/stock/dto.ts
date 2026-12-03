@@ -70,6 +70,36 @@ export class TransferDto {
   deliveryNoteId?: number;
 }
 
+export class TransferBatchItemDto {
+  @Type(() => Number) @IsInt()
+  productId!: number;
+
+  @Type(() => Number) @IsInt() @Min(1)
+  qty!: number;
+
+  @IsOptional() @IsArray() @IsString({ each: true })
+  serials?: string[];
+}
+
+export class TransferBatchDto {
+  @Type(() => Number) @IsInt()
+  fromWarehouseId!: number;
+
+  @Type(() => Number) @IsInt()
+  toWarehouseId!: number;
+
+  @IsOptional() @IsDateString()
+  date?: string;
+
+  @IsOptional() @IsString()
+  reason?: string;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => TransferBatchItemDto)
+  items!: TransferBatchItemDto[];
+}
+
 export class SerialListQuery extends PageQuery {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(5000)
   override limit = 1000;

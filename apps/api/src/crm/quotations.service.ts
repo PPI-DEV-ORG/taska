@@ -12,6 +12,7 @@ import { DocumentNumberService } from "../document-number/document-number.servic
 import { ApprovalsService } from "../approvals/approvals.service.js";
 import { UploadService } from "../upload/upload.service.js";
 import { SettingsService } from "../settings/settings.service.js";
+import { LetterheadService } from "../common/letterhead/letterhead.service.js";
 import { ReservationsService } from "../stock/reservations.service.js";
 import { paginate, type PageQuery } from "../common/dto/page-query.js";
 import { orderBy, pageSkip } from "../common/utils/query.js";
@@ -69,6 +70,7 @@ export class QuotationsService {
     private readonly upload: UploadService,
     private readonly reservations: ReservationsService,
     private readonly settings: SettingsService,
+    private readonly letterhead: LetterheadService,
   ) {}
 
   private async resolveKopDefaults(meta?: any): Promise<{ kopText?: string; kopLogoDataUrl?: string }> {
@@ -736,15 +738,16 @@ export class QuotationsService {
     if (!row) throw new NotFoundException("Penawaran tidak ditemukan");
 
     const meta = (await this.getMetaMap([id])).get(id);
-    const kop = await this.resolveKopDefaults(meta);
+    const [kop, lh] = await Promise.all([this.resolveKopDefaults(meta), this.letterhead.resolve()]);
     const buffer = await buildQuotationXlsx({
       quoteNo: row.number,
       date: row.createdAt,
-      city: meta?.city || "Bekasi",
+      city: meta?.city || lh.city || "Bekasi",
       customerName: row.customer?.name || "-",
       customerAddress: meta?.customerAddress || row.customer?.address || "Di Tempat",
       leadName: row.lead?.name || "-",
       kopText: kop.kopText,
+      letterhead: lh,
       subject: meta?.subject,
       intro: meta?.intro,
       items: meta?.items ?? [],
@@ -775,17 +778,18 @@ export class QuotationsService {
     if (!row) throw new NotFoundException("Penawaran tidak ditemukan");
 
     const meta = (await this.getMetaMap([id])).get(id);
-    const kop = await this.resolveKopDefaults(meta);
+    const [kop, lh] = await Promise.all([this.resolveKopDefaults(meta), this.letterhead.resolve()]);
     const buffer = await buildQuotationPdf({
       quoteNo: row.number,
       date: row.createdAt,
-      city: meta?.city || "Bekasi",
+      city: meta?.city || lh.city || "Bekasi",
       customerName: row.customer?.name || "-",
       customerAddress: meta?.customerAddress || row.customer?.address || "Di Tempat",
       leadName: row.lead?.name || "-",
       kopText: kop.kopText,
       kopLogoUrl: (meta as any)?.kopLogoUrl,
       kopLogoDataUrl: kop.kopLogoDataUrl,
+      letterhead: lh,
       subject: meta?.subject,
       intro: meta?.intro,
       items: meta?.items ?? [],
