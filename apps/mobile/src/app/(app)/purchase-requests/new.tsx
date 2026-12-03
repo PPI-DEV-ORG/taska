@@ -653,6 +653,20 @@ export default function NewPurchaseRequestScreen() {
                     </View>
                   </View>
 
+                  {isProject ? (
+                    <View className="flex-row flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        variant={newCustomConsumable ? "default" : "outline"}
+                        onPress={() => setNewCustomConsumable((v) => !v)}
+                      >
+                        <Text className="text-xs">
+                          {newCustomConsumable ? "✓ " : ""}Barang habis pakai (paku, selotip, dll)
+                        </Text>
+                      </Button>
+                    </View>
+                  ) : null}
+
                   <Pressable onPress={() => setMoreOpen((v) => !v)} className="flex-row items-center gap-1 self-start">
                     {moreOpen ? <ChevronUp size={14} color={colors.primary} /> : <ChevronDown size={14} color={colors.primary} />}
                     <Text className="text-xs font-semibold text-primary">{moreOpen ? "Sembunyikan detail" : "Detail lain (opsional)"}</Text>
@@ -692,11 +706,6 @@ export default function NewPurchaseRequestScreen() {
                         <Button size="sm" variant={newCustomBerSN ? "default" : "outline"} onPress={() => setNewCustomBerSN((v) => !v)}>
                           <Text className="text-xs">{newCustomBerSN ? "✓ " : ""}Punya nomor seri (SN)</Text>
                         </Button>
-                        {isProject ? (
-                          <Button size="sm" variant={newCustomConsumable ? "default" : "outline"} onPress={() => setNewCustomConsumable((v) => !v)}>
-                            <Text className="text-xs">{newCustomConsumable ? "✓ " : ""}Barang habis pakai (paku, selotip, dll)</Text>
-                          </Button>
-                        ) : null}
                       </View>
                     </View>
                   ) : null}

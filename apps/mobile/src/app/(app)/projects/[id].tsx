@@ -24,10 +24,13 @@ import {
   Truck,
 } from "lucide-react-native";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Slider } from "@/components/ui/slider";
 import { Text } from "@/components/ui/text";
-import { PageHeader, Panel, Chip, EmptyState, Timeline } from "@/components/akuntra/basics";
+import { PageHeader, Panel, Chip, EmptyState, Timeline, FormField } from "@/components/akuntra/basics";
 import { ConfirmDialog, FormDialog } from "@/components/akuntra/dialogs";
+import { ProductSelect } from "@/components/akuntra/product-select";
 import { StatusBadge } from "@/components/akuntra/status-badge";
 import { DocumentViewerList } from "@/components/akuntra/document-viewer";
 import { useApp } from "@/store/app-store";
@@ -60,6 +63,9 @@ export default function ProjectDetailScreen() {
   const [activeTab, setActiveTab] = React.useState<TabKey>("Ringkasan");
   const [taskModalOpen, setTaskModalOpen] = React.useState(false);
   const [reqModalOpen, setReqModalOpen] = React.useState(false);
+  const [reqProduct, setReqProduct] = React.useState<Row | null>(null);
+  const [reqQty, setReqQty] = React.useState("1");
+  const [reqSaving, setReqSaving] = React.useState(false);
   const [returnModalOpen, setReturnModalOpen] = React.useState(false);
   const [editProjectOpen, setEditProjectOpen] = React.useState(false);
   const [deleteProjectOpen, setDeleteProjectOpen] = React.useState(false);
@@ -719,10 +725,12 @@ export default function ProjectDetailScreen() {
                     <Text className="text-xs">Ambil dari penawaran</Text>
                   </Button>
                 ) : null}
-                <Button size="sm" onPress={() => setReqModalOpen(true)}>
-                  <Plus size={14} color={colors.background} />
-                  <Text className="text-xs">Tambah barang</Text>
-                </Button>
+                {requirements.length === 0 ? (
+                  <Button size="sm" onPress={() => setReqModalOpen(true)}>
+                    <Plus size={14} color={colors.background} />
+                    <Text className="text-xs">Tambah barang</Text>
+                  </Button>
+                ) : null}
                 <Button size="sm" variant="outline" onPress={() => setReturnModalOpen(true)}>
                   <RotateCcw size={14} color={colors.text} />
                   <Text className="text-xs">Retur sisa</Text>
@@ -1006,94 +1014,78 @@ export default function ProjectDetailScreen() {
         existingTasks={tasks}
       />
 
-      <FormDialog
+      <Dialog
         open={reqModalOpen}
-        onOpenChange={setReqModalOpen}
-        title="Tambah Kebutuhan Barang / BOQ Proyek"
-        fields={[
-          {
-            key: "source",
-            label: "Sumber Item",
-            type: "select",
-            options: ["Dari Stok / Inventory", "Item Kustom Non-Inventory (Beli Luar)"],
-            defaultValue: "Dari Stok / Inventory",
-          },
-          {
-            key: "produk",
-            label: "Pilih Barang dari Stok (Jika dari Stok)",
-            type: "select",
-            options: ["-", ...(data.products ?? []).map((p) => String(p.nama || p.name)).filter(Boolean)],
-          },
-          {
-            key: "customName",
-            label: "Nama Item Kustom (Contoh: Pipa PVC Pelindung Kabel)",
-            type: "text",
-            placeholder: "Ketik jika item kustom / non-inventory...",
-          },
-          {
-            key: "customPrice",
-            label: "Estimasi Harga Satuan Rp (Untuk Item Kustom)",
-            type: "number",
-            placeholder: "Contoh: 25000",
-          },
-          {
-            key: "customUnit",
-            label: "Satuan Item Kustom (Opsional)",
-            type: "text",
-            placeholder: "Contoh: batang, meter, roll, pcs",
-            defaultValue: "pcs",
-          },
-          { key: "qty", label: "Jumlah yang Dibutuhkan", type: "number", required: true, placeholder: "Contoh: 4" },
-        ]}
-        submitLabel="Simpan ke BOQ"
-        onSubmit={async (v) => {
-          const isCustom =
-            v.source === "Item Kustom Non-Inventory (Beli Luar)" ||
-            ((!v.produk || v.produk === "-") && !!v.customName);
-          const qty = Math.max(1, Math.round(Number(v.qty) || 1));
-
-          if (isCustom) {
-            const name = String(v.customName || "").trim();
-            if (!name) {
-              toast("Nama item kustom wajib diisi", "danger");
-              return;
-            }
-            try {
-              const res = await api<any>("POST", `/projects/${project.id}/requirements`, {
-                name,
-                unit: String(v.customUnit || "pcs").trim(),
-                price: Number(String(v.customPrice || "0").replace(/\D/g, "")) || 0,
-                qty,
-              });
-              await loadRequirements();
-              toast(`Item kustom "${name}" dicatat ke BOQ & otomatis masuk antrean Request Procurement`);
-            } catch (e: any) {
-              toast(e?.message ?? "Gagal menyimpan item kustom", "danger");
-            }
-            return;
-          }
-
-          const prod = (data.products ?? []).find((p) => (p.nama || p.name) === v.produk);
-          if (!prod) {
-            toast("Pilih barang dari stok atau isi nama item kustom", "danger");
-            return;
-          }
-          try {
-            const res = await api<any>("POST", `/projects/${project.id}/requirements`, {
-              productId: Number(prod.id),
-              qty,
-            });
-            await loadRequirements();
-            toast(
-              res?.purchaseRequestCreated
-                ? "Stok tersedia di-reserve & kekurangan otomatis dibuatkan Permintaan ke Procurement"
-                : "Kebutuhan barang dicatat & stok di-reserve",
-            );
-          } catch (e: any) {
-            toast(e?.message ?? "Gagal menyimpan kebutuhan barang", "danger");
+        onOpenChange={(open) => {
+          setReqModalOpen(open);
+          if (!open) {
+            setReqProduct(null);
+            setReqQty("1");
           }
         }}
-      />
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Tambah Kebutuhan Barang / BOQ Proyek</DialogTitle>
+          </DialogHeader>
+          <View className="gap-4 py-1">
+            <FormField label="Barang dari Stok / Inventory" required>
+              <ProductSelect
+                value={reqProduct ? String(reqProduct.nama || reqProduct.name || "") : ""}
+                productId={reqProduct?.id ?? null}
+                filterNonService
+                placeholder="Pilih barang dari tabel stok / inventory..."
+                onChange={(selected) => setReqProduct(selected)}
+              />
+            </FormField>
+            <FormField label="Jumlah yang Dibutuhkan" required>
+              <Input
+                value={reqQty}
+                onChangeText={(t) => setReqQty(t.replace(/\D/g, ""))}
+                keyboardType="numeric"
+                placeholder="Contoh: 4"
+              />
+            </FormField>
+          </View>
+          <DialogFooter>
+            <Button variant="outline" onPress={() => setReqModalOpen(false)} disabled={reqSaving}>
+              <Text>Batal</Text>
+            </Button>
+            <Button
+              disabled={reqSaving}
+              onPress={async () => {
+                if (!reqProduct?.id) {
+                  toast("Pilih barang dari daftar stok / inventory", "danger");
+                  return;
+                }
+                const qty = Math.max(1, Math.round(Number(reqQty) || 1));
+                setReqSaving(true);
+                try {
+                  const res = await api<any>("POST", `/projects/${project.id}/requirements`, {
+                    productId: Number(reqProduct.id),
+                    qty,
+                  });
+                  await loadRequirements();
+                  setReqModalOpen(false);
+                  setReqProduct(null);
+                  setReqQty("1");
+                  toast(
+                    res?.purchaseRequestCreated
+                      ? "Stok tersedia di-reserve & kekurangan otomatis dibuatkan Permintaan ke Procurement"
+                      : "Kebutuhan barang dicatat & stok di-reserve",
+                  );
+                } catch (e: any) {
+                  toast(e?.message ?? "Gagal menyimpan kebutuhan barang", "danger");
+                } finally {
+                  setReqSaving(false);
+                }
+              }}
+            >
+              <Text>{reqSaving ? "Menyimpan..." : "Simpan ke BOQ"}</Text>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <FormDialog
         open={returnModalOpen}

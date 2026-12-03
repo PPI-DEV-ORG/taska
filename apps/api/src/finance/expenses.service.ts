@@ -324,40 +324,62 @@ export class ExpensesService {
       }).catch(() => {});
     }
 
-    const updated = await this.prisma.main.expense.update({
-      where: { id },
-      data: {
-        date: dto.date ? new Date(dto.date) : row.date,
-        categoryId: dto.categoryId !== undefined ? dto.categoryId : row.categoryId,
-        amount: dto.amount ?? row.amount,
-        description: dto.description ?? row.description,
-        projectId: dto.projectId !== undefined ? dto.projectId : row.projectId,
-        surveyId: dto.surveyId !== undefined ? dto.surveyId : row.surveyId,
-        deliveryNoteId: dto.deliveryNoteId !== undefined ? dto.deliveryNoteId : row.deliveryNoteId,
-        pocReportId: dto.pocReportId !== undefined ? dto.pocReportId : row.pocReportId,
-        visitReportId: dto.visitReportId !== undefined ? dto.visitReportId : row.visitReportId,
-        maintenanceReportId: dto.maintenanceReportId !== undefined ? dto.maintenanceReportId : row.maintenanceReportId,
-        fundingSource: dto.fundingSource !== undefined ? dto.fundingSource : row.fundingSource,
-        reimbursementStatus: dto.reimbursementStatus !== undefined ? dto.reimbursementStatus : row.reimbursementStatus,
-        paymentMethod: dto.paymentMethod !== undefined ? dto.paymentMethod : row.paymentMethod,
-        approvedAmount: dto.approvedAmount !== undefined ? dto.approvedAmount : row.approvedAmount,
-        paidAmount: dto.paidAmount !== undefined ? dto.paidAmount : row.paidAmount,
-        receiptFileIds: dto.receiptFileIds !== undefined ? dto.receiptFileIds : row.receiptFileIds,
-        costCenterId: dto.costCenterId !== undefined ? dto.costCenterId : row.costCenterId,
-        receiptFileId: dto.receiptFileId !== undefined ? dto.receiptFileId : row.receiptFileId,
-        paidFileId: dto.paidFileId !== undefined ? dto.paidFileId : row.paidFileId,
-        ...(dto.status ? { status: dto.status } : {}),
-      },
-      include: {
-        reporter: { select: { id: true, name: true, role: true } },
-        category: { select: { id: true, name: true } },
-        costCenter: { select: { id: true, name: true } },
-        project: { select: { id: true, name: true } },
-        survey: { select: { id: true, location: true, lead: { select: { id: true, name: true } } } },
-        pocReport: { select: { id: true, number: true, title: true } },
-        visitReport: { select: { id: true, number: true, title: true } },
-        maintenanceReport: { select: { id: true, number: true, title: true } },
-      },
+    const nextPaidAccountCode =
+      dto.paidAccountCode !== undefined ? dto.paidAccountCode || null : row.paidAccountCode;
+    let nextPaymentMethod = dto.paymentMethod !== undefined ? dto.paymentMethod : row.paymentMethod;
+    if (dto.paidAccountCode && dto.paymentMethod === undefined) {
+      const acc = await this.prisma.main.coaAccount.findUnique({
+        where: { code: dto.paidAccountCode },
+        select: { code: true, name: true },
+      });
+      if (acc) {
+        nextPaymentMethod = acc.code === "1000.01" || /kas/i.test(acc.name) ? "Kas Kecil" : "Transfer Bank";
+      }
+    }
+
+    const updated = await this.prisma.main.$transaction(async (tx) => {
+      const saved = await tx.expense.update({
+        where: { id },
+        data: {
+          date: dto.date ? new Date(dto.date) : row.date,
+          categoryId: dto.categoryId !== undefined ? dto.categoryId : row.categoryId,
+          amount: dto.amount ?? row.amount,
+          description: dto.description ?? row.description,
+          projectId: dto.projectId !== undefined ? dto.projectId : row.projectId,
+          surveyId: dto.surveyId !== undefined ? dto.surveyId : row.surveyId,
+          deliveryNoteId: dto.deliveryNoteId !== undefined ? dto.deliveryNoteId : row.deliveryNoteId,
+          pocReportId: dto.pocReportId !== undefined ? dto.pocReportId : row.pocReportId,
+          visitReportId: dto.visitReportId !== undefined ? dto.visitReportId : row.visitReportId,
+          maintenanceReportId: dto.maintenanceReportId !== undefined ? dto.maintenanceReportId : row.maintenanceReportId,
+          fundingSource: dto.fundingSource !== undefined ? dto.fundingSource : row.fundingSource,
+          reimbursementStatus: dto.reimbursementStatus !== undefined ? dto.reimbursementStatus : row.reimbursementStatus,
+          paymentMethod: nextPaymentMethod,
+          paidAccountCode: nextPaidAccountCode,
+          approvedAmount: dto.approvedAmount !== undefined ? dto.approvedAmount : row.approvedAmount,
+          paidAmount: dto.paidAmount !== undefined ? dto.paidAmount : row.paidAmount,
+          receiptFileIds: dto.receiptFileIds !== undefined ? dto.receiptFileIds : row.receiptFileIds,
+          costCenterId: dto.costCenterId !== undefined ? dto.costCenterId : row.costCenterId,
+          receiptFileId: dto.receiptFileId !== undefined ? dto.receiptFileId : row.receiptFileId,
+          paidFileId: dto.paidFileId !== undefined ? dto.paidFileId : row.paidFileId,
+          ...(dto.status ? { status: dto.status } : {}),
+        },
+        include: {
+          reporter: { select: { id: true, name: true, role: true } },
+          category: { select: { id: true, name: true } },
+          costCenter: { select: { id: true, name: true } },
+          project: { select: { id: true, name: true } },
+          survey: { select: { id: true, location: true, lead: { select: { id: true, name: true } } } },
+          pocReport: { select: { id: true, number: true, title: true } },
+          visitReport: { select: { id: true, number: true, title: true } },
+          maintenanceReport: { select: { id: true, number: true, title: true } },
+        },
+      });
+
+      if (saved.status === "DISETUJUI" || saved.status === "DIBAYAR") {
+        await this.syncExpenseJournals(tx, saved, "repost", user.id);
+      }
+
+      return saved;
     });
 
     if (updated.surveyId) {
@@ -434,7 +456,13 @@ export class ExpensesService {
     const isPaid = Boolean(effStatus === "DIBAYAR");
     const shouldReverse = row.status === "DISETUJUI" && (dto.status === "DITOLAK" || dto.status === "DILAPORKAN");
 
-    // Bungkus pembalikan jurnal & update status dalam satu $transaction agar atomik (409 CLOSED membatalkan keduanya)
+    // Bungkus pembalikan/posting jurnal & update status dalam satu $transaction agar atomik (409 CLOSED membatalkan keduanya)
+    const mappings = await this.mappingService.getAll();
+    const effPaymentMethod = dto.paymentMethod ?? row.paymentMethod;
+    const resolvedPaidAccount = !isPettyCash
+      ? this.resolveExpensePayAccount(dto.paidAccountCode ?? row.paidAccountCode, effPaymentMethod, mappings)
+      : null;
+
     const updated = await this.prisma.main.$transaction(async (tx) => {
       if (shouldReverse) {
         await this.postingService.reverseAllForSource(
@@ -445,27 +473,42 @@ export class ExpensesService {
           tx,
         );
       }
-      return tx.expense.update({
+
+      // Biaya survey untuk prospek yang sudah menjadi project = biaya project (HPP project)
+      let resolvedProjectId = row.projectId;
+      if (!resolvedProjectId && row.surveyId && (effStatus === "DISETUJUI" || effStatus === "DIBAYAR")) {
+        const pid = await projectIdForSurvey(tx, row.surveyId).catch(() => null);
+        if (pid) resolvedProjectId = pid;
+      }
+
+      const saved = await tx.expense.update({
         where: { id },
         data: {
           status: effStatus,
+          ...(resolvedProjectId !== row.projectId ? { projectId: resolvedProjectId } : {}),
           ...(dto.reason ? { rejectReason: dto.reason } : {}),
           ...(dto.paidFileId ? { paidFileId: dto.paidFileId } : {}),
           ...(isPaid
             ? {
-                paidAt: new Date(),
+                paidAt: row.paidAt ?? new Date(),
                 paidById: user.id,
                 paidAmount: row.amount,
                 reimbursementStatus: row.fundingSource === "TALANGAN_PRIBADI" ? "DIBAYAR" : undefined,
-                ...(isPettyCash ? { paidAccountCode: null } : {}),
+                paidAccountCode: isPettyCash ? null : resolvedPaidAccount,
               }
             : {}),
           ...(dto.paymentMethod ? { paymentMethod: dto.paymentMethod } : {}),
           ...(dto.fundingSource && !isPettyCash ? { fundingSource: dto.fundingSource } : {}),
-          ...(dto.paidAccountCode && !isPettyCash ? { paidAccountCode: dto.paidAccountCode } : {}),
+          ...(!isPaid && dto.paidAccountCode && !isPettyCash ? { paidAccountCode: dto.paidAccountCode } : {}),
         },
         include: { reporter: { select: { id: true, name: true } } },
       });
+
+      if (effStatus === "DISETUJUI" || effStatus === "DIBAYAR") {
+        await this.syncExpenseJournals(tx, saved, "post", user.id, mappings);
+      }
+
+      return saved;
     });
 
     if (row.surveyId) {
@@ -497,163 +540,6 @@ export class ExpensesService {
       } else if (dto.status === "DITOLAK") {
         await this.approvals.decide(pendingAppr.id, user, false, dto.reason).catch(() => {});
       }
-    }
-
-    // Biaya survey untuk prospek yang sudah menjadi project = biaya project (HPP project)
-    if (!row.projectId && row.surveyId && (effStatus === "DISETUJUI" || effStatus === "DIBAYAR")) {
-      const pid = await projectIdForSurvey(this.prisma.main, row.surveyId).catch(() => null);
-      if (pid) {
-        await this.prisma.main.expense.update({ where: { id }, data: { projectId: pid } });
-        (row as any).projectId = pid;
-      }
-    }
-
-    // Posting Akuntansi E8a / E8b: Biaya Operasional
-    try {
-      const mappings = await this.mappingService.getAll();
-      const cat = row.categoryId
-        ? await this.prisma.main.expenseCategory.findUnique({ where: { id: row.categoryId } })
-        : null;
-      const expenseCoa = cat?.coaAccount || undefined;
-      const expCode = `EXP-${String(row.id).padStart(3, "0")}`;
-      const who = updated.reporter?.name || undefined;
-      const what = row.description || cat?.name || undefined;
-
-      if (isPettyCash) {
-        if (effStatus === "DIBAYAR") {
-          // keperluan (survey / proyek / surat jalan) supaya buku besar Uang Muka Karyawan jelas dipakai untuk apa
-          const usage = pettyCashUsage({
-            survey: row.surveyId
-              ? await this.prisma.main.survey.findUnique({ where: { id: row.surveyId }, select: { location: true, lead: { select: { name: true } } } })
-              : null,
-            project: row.projectId ? await this.prisma.main.project.findUnique({ where: { id: row.projectId }, select: { name: true } }) : null,
-            deliveryNote: row.deliveryNoteId
-              ? await this.prisma.main.deliveryNote.findUnique({ where: { id: row.deliveryNoteId }, select: { number: true } })
-              : null,
-          });
-          // Dr Beban  Cr Uang Muka Karyawan (saldo petty cash berkurang) — tanpa kas keluar
-          await this.postingService.post({
-            sourceType: "Expense",
-            sourceId: row.id,
-            event: "approved",
-            source: "EXPENSE",
-            date: row.date,
-            memo: `Pemakaian petty cash ${expCode} — ${what || "operasional"}${usage ? ` untuk ${usage}` : ""} (${who || "Karyawan"})`,
-            refNo: expCode,
-            projectId: row.projectId,
-            createdById: user.id,
-            lines: buildPettyCashSpendLines(
-              {
-                number: expCode,
-                amount: Number(row.amount),
-                employeeId: row.reporterId,
-                employeeName: who,
-                expenseAccountCode: expenseCoa,
-                projectId: row.projectId,
-                description: row.description,
-                categoryName: cat?.name,
-                usage,
-              },
-              mappings,
-            ),
-          });
-        }
-      } else if (effStatus === "DISETUJUI") {
-        const aLines = PostingRules.buildExpenseApprovedLines(
-          {
-            id: row.id,
-            number: expCode,
-            amount: Number(row.amount),
-            expenseAccountCode: expenseCoa,
-            projectId: row.projectId,
-            partyId: row.reporterId,
-            description: row.description || undefined,
-            reporterName: who,
-            categoryName: cat?.name || undefined,
-          },
-          mappings,
-        );
-        await this.postingService.post({
-          sourceType: "Expense",
-          sourceId: row.id,
-          event: "approved",
-          source: "EXPENSE",
-          date: row.date,
-          memo: `Beban ${cat?.name || "Operasional"}${row.description ? `: ${row.description}` : ""} (${who || "Karyawan"})`,
-          refNo: expCode,
-          projectId: row.projectId,
-          createdById: user.id,
-          lines: aLines,
-        });
-      } else if (effStatus === "DIBAYAR") {
-        // Jika belum ada jurnal pengakuan beban (misal langsung bypass DIBAYAR), catat dulu pengakuan bebannya
-        const existingAccrual = await (this.prisma.main as any).journalEntry.findFirst({
-          where: {
-            sourceType: "Expense",
-            sourceId: row.id,
-            status: "POSTED",
-            event: "approved",
-          },
-        });
-        if (!existingAccrual) {
-          const aLines = PostingRules.buildExpenseApprovedLines(
-            {
-              id: row.id,
-              number: expCode,
-              amount: Number(row.amount),
-              expenseAccountCode: expenseCoa,
-              projectId: row.projectId,
-              partyId: row.reporterId,
-              description: row.description || undefined,
-              reporterName: who,
-              categoryName: cat?.name || undefined,
-            },
-            mappings,
-          );
-          await this.postingService.post({
-            sourceType: "Expense",
-            sourceId: row.id,
-            event: "approved",
-            source: "EXPENSE",
-            date: row.date,
-            memo: `Beban ${cat?.name || "Operasional"}${row.description ? `: ${row.description}` : ""} (${who || "Karyawan"})`,
-            refNo: expCode,
-            projectId: row.projectId,
-            createdById: user.id,
-            lines: aLines,
-          });
-        }
-
-        const payAccount = dto.paidAccountCode || mappings.CASH_DEFAULT || "1000.02";
-        const pLines = PostingRules.buildExpensePaidLines(
-          {
-            id: row.id,
-            number: `${expCode}/PAY`,
-            amount: Number(row.amount),
-            paidAccountCode: payAccount,
-            projectId: row.projectId,
-            partyId: row.reporterId,
-            description: row.description || undefined,
-            reporterName: who,
-            categoryName: cat?.name || undefined,
-          },
-          mappings,
-        );
-        await this.postingService.post({
-          sourceType: "Expense",
-          sourceId: row.id,
-          event: "paid",
-          source: "EXPENSE_PAYMENT",
-          date: new Date(),
-          memo: `Pelunasan Biaya/Reimbursement ${expCode} kepada ${who || "Karyawan"}`,
-          refNo: `${expCode}/PAY`,
-          projectId: row.projectId,
-          createdById: user.id,
-          lines: pLines,
-        });
-      }
-    } catch (err) {
-      console.error("Posting expense error:", err);
     }
 
     this.notifications.dataChange("expenses", "status", updated.id);
@@ -706,13 +592,192 @@ export class ExpensesService {
     return { id, deleted: true };
   }
 
+  private resolveExpensePayAccount(
+    paidAccountCode: string | null | undefined,
+    paymentMethod: string | null | undefined,
+    mappings: Record<string, string>,
+  ): string {
+    const explicit = (paidAccountCode || "").trim();
+    if (explicit) return explicit;
+    if (paymentMethod && /kas\s*kecil|tunai|cash/i.test(paymentMethod)) {
+      return mappings.CASH_PETTY || "1000.01";
+    }
+    return mappings.CASH_DEFAULT || "1000.02";
+  }
+
+  /**
+   * Sinkronisasi jurnal pengeluaran secara atomik di dalam transaksi pemanggil.
+   * mode "post": membuat jurnal baru jika belum ada; mode "repost": memperbarui jurnal saat sumber kas / nominal / kategori diubah.
+   */
+  private async syncExpenseJournals(
+    tx: any,
+    exp: {
+      id: number;
+      date: Date;
+      paidAt?: Date | null;
+      amount: unknown;
+      description?: string | null;
+      status: string;
+      fundingSource?: string | null;
+      paymentMethod?: string | null;
+      paidAccountCode?: string | null;
+      categoryId?: number | null;
+      reporterId: number;
+      projectId?: number | null;
+      surveyId?: number | null;
+      deliveryNoteId?: number | null;
+      reporter?: { name?: string | null } | null;
+    },
+    mode: "post" | "repost",
+    actorId: number | null,
+    preloadedMappings?: Record<string, string>,
+  ) {
+    const mappings = preloadedMappings ?? (await this.mappingService.getAll());
+    const cat = exp.categoryId
+      ? await tx.expenseCategory.findUnique({ where: { id: exp.categoryId } })
+      : null;
+    const expenseCoa = cat?.coaAccount || undefined;
+    const expCode = `EXP-${String(exp.id).padStart(3, "0")}`;
+    const who =
+      exp.reporter?.name ||
+      (await tx.user.findUnique({ where: { id: exp.reporterId }, select: { name: true } }))?.name ||
+      undefined;
+    const what = exp.description || cat?.name || undefined;
+    const isPettyCash = exp.fundingSource === PETTY_CASH_SOURCE;
+    const runPost = (req: Parameters<PostingService["post"]>[0]) =>
+      mode === "repost" ? this.postingService.repost(req, tx) : this.postingService.post(req, tx);
+
+    if (isPettyCash) {
+      if (exp.status !== "DIBAYAR") return;
+      const usage = pettyCashUsage({
+        survey: exp.surveyId
+          ? await tx.survey.findUnique({
+              where: { id: exp.surveyId },
+              select: { location: true, lead: { select: { name: true } } },
+            })
+          : null,
+        project: exp.projectId
+          ? await tx.project.findUnique({ where: { id: exp.projectId }, select: { name: true } })
+          : null,
+        deliveryNote: exp.deliveryNoteId
+          ? await tx.deliveryNote.findUnique({ where: { id: exp.deliveryNoteId }, select: { number: true } })
+          : null,
+      });
+      await runPost({
+        sourceType: "Expense",
+        sourceId: exp.id,
+        event: "approved",
+        source: "EXPENSE",
+        date: exp.date,
+        memo: `Pemakaian petty cash ${expCode} — ${what || "operasional"}${usage ? ` untuk ${usage}` : ""} (${who || "Karyawan"})`,
+        refNo: expCode,
+        projectId: exp.projectId,
+        createdById: actorId,
+        lines: buildPettyCashSpendLines(
+          {
+            number: expCode,
+            amount: Number(exp.amount),
+            employeeId: exp.reporterId,
+            employeeName: who,
+            expenseAccountCode: expenseCoa,
+            projectId: exp.projectId,
+            description: exp.description,
+            categoryName: cat?.name,
+            usage,
+          },
+          mappings,
+        ),
+      });
+      return;
+    }
+
+    if (exp.status === "DISETUJUI" || exp.status === "DIBAYAR") {
+      const aLines = PostingRules.buildExpenseApprovedLines(
+        {
+          id: exp.id,
+          number: expCode,
+          amount: Number(exp.amount),
+          expenseAccountCode: expenseCoa,
+          projectId: exp.projectId,
+          partyId: exp.reporterId,
+          description: exp.description || undefined,
+          reporterName: who,
+          categoryName: cat?.name || undefined,
+        },
+        mappings,
+      );
+      await runPost({
+        sourceType: "Expense",
+        sourceId: exp.id,
+        event: "approved",
+        source: "EXPENSE",
+        date: exp.date,
+        memo: `Beban ${cat?.name || "Operasional"}${exp.description ? `: ${exp.description}` : ""} (${who || "Karyawan"})`,
+        refNo: expCode,
+        projectId: exp.projectId,
+        createdById: actorId,
+        lines: aLines,
+      });
+    }
+
+    if (exp.status === "DIBAYAR") {
+      const payAccount = this.resolveExpensePayAccount(exp.paidAccountCode, exp.paymentMethod, mappings);
+      const pLines = PostingRules.buildExpensePaidLines(
+        {
+          id: exp.id,
+          number: `${expCode}/PAY`,
+          amount: Number(exp.amount),
+          paidAccountCode: payAccount,
+          projectId: exp.projectId,
+          partyId: exp.reporterId,
+          description: exp.description || undefined,
+          reporterName: who,
+          categoryName: cat?.name || undefined,
+        },
+        mappings,
+      );
+      await runPost({
+        sourceType: "Expense",
+        sourceId: exp.id,
+        event: "paid",
+        source: "EXPENSE_PAYMENT",
+        date: exp.paidAt ?? new Date(),
+        memo: `Pelunasan Biaya/Reimbursement ${expCode} kepada ${who || "Karyawan"}`,
+        refNo: `${expCode}/PAY`,
+        projectId: exp.projectId,
+        createdById: actorId,
+        lines: pLines,
+      });
+    }
+  }
+
   private async onApproval(entityId: number, status: ApprovalStatus) {
     const row = await this.prisma.main.expense.findUnique({ where: { id: entityId } });
     if (!row || ["DISETUJUI", "DIBAYAR", "DITOLAK"].includes(row.status)) return;
-    const next = status === "DISETUJUI" ? "DISETUJUI" : "DITOLAK";
-    await this.prisma.main.expense.update({
-      where: { id: entityId },
-      data: { status: next, ...(next === "DITOLAK" ? { rejectReason: "Ditolak lewat persetujuan" } : {}) },
+    const isPettyCash = row.fundingSource === PETTY_CASH_SOURCE;
+    const next = status === "DISETUJUI" ? (isPettyCash ? "DIBAYAR" : "DISETUJUI") : "DITOLAK";
+
+    await this.prisma.main.$transaction(async (tx) => {
+      let resolvedProjectId = row.projectId;
+      if (!resolvedProjectId && row.surveyId && (next === "DISETUJUI" || next === "DIBAYAR")) {
+        const pid = await projectIdForSurvey(tx, row.surveyId).catch(() => null);
+        if (pid) resolvedProjectId = pid;
+      }
+      const saved = await tx.expense.update({
+        where: { id: entityId },
+        data: {
+          status: next,
+          ...(resolvedProjectId !== row.projectId ? { projectId: resolvedProjectId } : {}),
+          ...(next === "DITOLAK" ? { rejectReason: "Ditolak lewat persetujuan" } : {}),
+          ...(isPettyCash && next === "DIBAYAR"
+            ? { paidAt: new Date(), paidAmount: row.amount, paidAccountCode: null }
+            : {}),
+        },
+        include: { reporter: { select: { id: true, name: true } } },
+      });
+      if (next === "DISETUJUI" || next === "DIBAYAR") {
+        await this.syncExpenseJournals(tx, saved, "post", null);
+      }
     });
     if (row.surveyId) {
       await this.syncSurveyCost(row.surveyId);
