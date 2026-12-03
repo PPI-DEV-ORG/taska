@@ -1186,14 +1186,14 @@ export class RequestsService {
       this.prisma.main.purchaseRequestItem.aggregate({
         where: {
           productId,
-          purchaseRequest: { projectId, status: { in: ["DIKIRIM", "DITERIMA"] } },
+          request: { projectId, status: { in: ["DIKIRIM", "DITERIMA"] } },
         },
         _sum: { qty: true },
       }),
       this.prisma.main.purchaseRequestItem.aggregate({
         where: {
           productId,
-          purchaseRequest: { projectId, status: { notIn: ["DITOLAK", "DIBATALKAN"] } },
+          request: { projectId, status: { notIn: ["DITOLAK", "DIBATALKAN"] } },
         },
         _sum: { qty: true },
       }),
