@@ -1,5 +1,6 @@
 import * as React from "react";
-import { Platform, TextInput, View } from "react-native";
+import { Platform, View } from "react-native";
+import { NativeTextInput as TextInput } from "@/components/ui/native-text-input";
 import { Trash2, ScanLine, Camera, CircleCheck, CircleAlert } from "lucide-react-native";
 import { Pressable } from "react-native";
 import { Text } from "@/components/ui/text";

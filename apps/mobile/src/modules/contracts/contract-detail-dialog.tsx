@@ -1,5 +1,6 @@
 import * as React from "react";
-import { Alert, Linking, Platform, ScrollView, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Linking, Platform, ScrollView, TouchableOpacity, View } from "react-native";
+import { NativeTextInput as TextInput } from "@/components/ui/native-text-input";
 import {
   Check,
   CheckCircle2,

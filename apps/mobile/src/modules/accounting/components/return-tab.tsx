@@ -1,5 +1,6 @@
 import * as React from "react";
-import { View, TextInput, Pressable } from "react-native";
+import { View, Pressable } from "react-native";
+import { NativeTextInput as TextInput } from "@/components/ui/native-text-input";
 import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/akuntra/basics";
