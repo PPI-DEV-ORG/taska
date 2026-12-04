@@ -155,6 +155,33 @@ export function DocumentGeneratorModal({
     () => (data.warehouses ?? []).map((w: any) => String(w.nama || w.name || "")).filter(Boolean),
     [data.warehouses],
   );
+  const poSoLookup = React.useMemo(() => {
+    const entries: { label: string; docNo: string }[] = [];
+    const seen = new Set<string>();
+    for (const so of data["po-client"] ?? []) {
+      const soNo = String((so as any).nomorSo || (so as any).nomor || "").trim();
+      const poClientNo = String((so as any).nomorPoClient || "").trim();
+      const cust = String((so as any).customer || "").trim();
+      if (soNo && !seen.has(`so:${soNo}`)) {
+        seen.add(`so:${soNo}`);
+        entries.push({ label: cust ? `SO · ${soNo} (${cust})` : `SO · ${soNo}`, docNo: soNo });
+      }
+      if (poClientNo && poClientNo !== "-" && poClientNo !== soNo && !seen.has(`poc:${poClientNo}`)) {
+        seen.add(`poc:${poClientNo}`);
+        entries.push({ label: cust ? `PO Klien · ${poClientNo} (${cust})` : `PO Klien · ${poClientNo}`, docNo: poClientNo });
+      }
+    }
+    for (const po of data["supplier-pos"] ?? []) {
+      const poNo = String((po as any).nomor || (po as any).number || "").trim();
+      const sup = String((po as any).supplier || "").trim();
+      if (poNo && !seen.has(`po:${poNo}`)) {
+        seen.add(`po:${poNo}`);
+        entries.push({ label: sup ? `PO · ${poNo} (${sup})` : `PO · ${poNo}`, docNo: poNo });
+      }
+    }
+    return entries;
+  }, [data]);
+  const poSoOptions = React.useMemo(() => poSoLookup.map((e) => e.label), [poSoLookup]);
   const [form, setForm] = React.useState<DocumentGeneratePayload>(initialPayload);
   const [notesText, setNotesText] = React.useState<string>((initialPayload.notes ?? []).join("\n"));
   const [generating, setGenerating] = React.useState<"pdf" | "excel" | null>(null);
@@ -510,9 +537,24 @@ export function DocumentGeneratorModal({
               {(form.docType === "surat-jalan" || form.docType === "transfer") ? (
                 <>
                   {form.docType === "surat-jalan" ? (
-                    <View className="flex-1 min-w-[150px] gap-1">
-                      <Text className="text-xs font-semibold">Nomor PO / SPK</Text>
-                      <Input value={form.refPoNumber || ""} onChangeText={(v) => updateField("refPoNumber", v)} />
+                    <View className="flex-1 min-w-[200px] gap-1.5">
+                      <Text className="text-xs font-semibold">Nomor PO / SO / SPK (Opsional)</Text>
+                      {poSoOptions.length > 0 ? (
+                        <SearchableSelect
+                          value={poSoLookup.find((e) => e.docNo === form.refPoNumber)?.label ?? ""}
+                          onChange={(pickedLabel) => {
+                            const found = poSoLookup.find((e) => e.label === pickedLabel);
+                            updateField("refPoNumber", found ? found.docNo : pickedLabel);
+                          }}
+                          options={poSoOptions}
+                          placeholder="Pilih dari SO / PO (opsional)..."
+                        />
+                      ) : null}
+                      <Input
+                        value={form.refPoNumber || ""}
+                        onChangeText={(v) => updateField("refPoNumber", v)}
+                        placeholder="Atau ketik / ubah nomor PO / SO / SPK..."
+                      />
                     </View>
                   ) : (
                     <View className="flex-1 min-w-[150px] gap-1">

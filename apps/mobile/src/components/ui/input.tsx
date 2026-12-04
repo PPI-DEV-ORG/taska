@@ -4,22 +4,69 @@ import { colors } from "@/tokens";
 import { Eye, EyeOff } from "lucide-react-native";
 import { Platform, Pressable, TextInput, View } from "react-native";
 
+type TextInputHandle = React.ComponentRef<typeof TextInput>;
+
 type InputProps = React.ComponentProps<typeof TextInput> &
-  React.RefAttributes<React.ComponentRef<typeof TextInput>> & {
+  React.RefAttributes<TextInputHandle> & {
     showPasswordToggle?: boolean;
   };
 
 function Input({
+  ref,
   className,
   secureTextEntry,
   showPasswordToggle = true,
+  value,
+  defaultValue,
+  onChangeText,
   ...props
 }: InputProps) {
   const [passwordVisible, setPasswordVisible] = React.useState(false);
   const canTogglePassword = Boolean(secureTextEntry && showPasswordToggle);
 
+  const isAndroidControlled = Platform.OS === "android" && value !== undefined;
+  const innerRef = React.useRef<TextInputHandle | null>(null);
+  const lastNativeTextRef = React.useRef<string>(value ?? defaultValue ?? "");
+  const [androidDefaultValue] = React.useState(() => value);
+
+  // Pada Android (Fabric + IME composing), mengirim prop `value` balik di setiap keystroke
+  // membuat kursor melompat / teks di depan tertimpa saat user mengedit di tengah teks.
+  // Biarkan native EditText memegang teks saat diketik, dan sinkronkan hanya jika `value`
+  // diubah secara programatik dari luar (misal reset form, prefill, atau format angka).
+  React.useEffect(() => {
+    if (!isAndroidControlled) return;
+    const next = value ?? "";
+    if (next !== lastNativeTextRef.current) {
+      lastNativeTextRef.current = next;
+      innerRef.current?.setNativeProps({ text: next });
+    }
+  }, [isAndroidControlled, value]);
+
+  const setMergedRef = React.useCallback(
+    (node: TextInputHandle | null) => {
+      innerRef.current = node;
+      if (typeof ref === "function") {
+        ref(node);
+      } else if (ref && "current" in ref) {
+        ref.current = node;
+      }
+    },
+    [ref],
+  );
+
+  const handleChangeText = React.useCallback(
+    (text: string) => {
+      if (isAndroidControlled) {
+        lastNativeTextRef.current = text;
+      }
+      onChangeText?.(text);
+    },
+    [isAndroidControlled, onChangeText],
+  );
+
   const inputEl = (
     <TextInput
+      ref={setMergedRef}
       className={cn(
         "dark:bg-input/30 border-input bg-background text-foreground flex h-10 w-full min-w-0 flex-row items-center rounded-md border px-3 py-1 text-base leading-5 shadow-sm shadow-black/5 sm:h-9",
         props.editable === false &&
@@ -42,6 +89,9 @@ function Input({
       )}
       secureTextEntry={canTogglePassword ? !passwordVisible : secureTextEntry}
       {...props}
+      value={isAndroidControlled ? undefined : value}
+      defaultValue={isAndroidControlled ? androidDefaultValue : defaultValue}
+      onChangeText={handleChangeText}
     />
   );
 
