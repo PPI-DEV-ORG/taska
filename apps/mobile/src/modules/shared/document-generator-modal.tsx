@@ -193,54 +193,83 @@ export function DocumentGeneratorModal({
     [companyProfile, compName],
   );
 
-  // Inisialisasi saat modal dibuka
+  const wasOpenRef = React.useRef(false);
+  const notesDirtyRef = React.useRef(false);
+  const initialPayloadRef = React.useRef(initialPayload);
+  const buildFreshRef = React.useRef(buildFresh);
+
   React.useEffect(() => {
-    if (!open) return;
-    let active = true;
+    initialPayloadRef.current = initialPayload;
+    buildFreshRef.current = buildFresh;
+  });
 
-    const loadInitial = async () => {
-      let settingsNotes = "";
+  // Inisialisasi HANYA sekali saat modal berubah dari tertutup -> terbuka agar re-render parent / polling tidak mereset input user
+  React.useEffect(() => {
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
+    notesDirtyRef.current = false;
+
+    const basePayload = initialPayloadRef.current;
+    const fresh = buildFreshRef.current(basePayload);
+    let restoredDraft = false;
+
+    if (persistDraftKey) {
       try {
-        const allNotes = await getTemplateNotes();
-        settingsNotes = allNotes[DOC_NOTES_KEY[initialPayload.docType]] ?? "";
-      } catch {
-        // Fallback tanpa error bila offline
-      }
-      if (!active) return;
+        const raw = getStorageItem(persistDraftKey);
+        if (raw) {
+          const saved = JSON.parse(raw) as Partial<DocumentGeneratePayload>;
+          const merged: DocumentGeneratePayload = {
+            ...fresh,
+            ...saved,
+            docType: fresh.docType,
+            items: Array.isArray(saved.items) && saved.items.length > 0 ? saved.items : fresh.items,
+            signatures:
+              Array.isArray(saved.signatures) && saved.signatures.length > 0
+                ? saved.signatures
+                : fresh.signatures,
+          };
+          setForm(merged);
+          setNotesText((merged.notes ?? []).join("\n"));
+          setHasDraft(true);
+          restoredDraft = true;
+        }
+      } catch {}
+    }
 
-      const fresh = buildFresh(initialPayload, settingsNotes);
-      if (persistDraftKey) {
-        try {
-          const raw = getStorageItem(persistDraftKey);
-          if (raw) {
-            const saved = JSON.parse(raw) as Partial<DocumentGeneratePayload>;
-            const merged: DocumentGeneratePayload = {
-              ...fresh,
-              ...saved,
-              docType: fresh.docType,
-              items: Array.isArray(saved.items) && saved.items.length > 0 ? saved.items : fresh.items,
-              signatures:
-                Array.isArray(saved.signatures) && saved.signatures.length > 0
-                  ? saved.signatures
-                  : fresh.signatures,
-            };
-            setForm(merged);
-            setNotesText((merged.notes ?? []).join("\n"));
-            setHasDraft(true);
-            return;
-          }
-        } catch {}
-      }
+    if (!restoredDraft) {
       setForm(fresh);
       setNotesText((fresh.notes ?? []).join("\n"));
       setHasDraft(false);
-    };
+    }
 
-    void loadInitial();
+    // Muat catatan default dari Pengaturan di latar belakang tanpa menimpa field lain yang sudah diketik user
+    if (restoredDraft || (basePayload.notes && basePayload.notes.length > 0)) return;
+    let active = true;
+    void (async () => {
+      try {
+        const allNotes = await getTemplateNotes();
+        const settingsNotes = allNotes[DOC_NOTES_KEY[basePayload.docType]] ?? "";
+        if (!active || notesDirtyRef.current || !settingsNotes.trim()) return;
+        const parsedNotes = settingsNotes
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean);
+        if (parsedNotes.length === 0) return;
+        setForm((prev) => ({ ...prev, notes: parsedNotes }));
+        setNotesText(parsedNotes.join("\n"));
+      } catch {
+        // Fallback tanpa error bila offline
+      }
+    })();
+
     return () => {
       active = false;
     };
-  }, [open, initialPayload, persistDraftKey, buildFresh]);
+  }, [open, persistDraftKey]);
 
   const persistIfEnabled = React.useCallback(
     (next: DocumentGeneratePayload) => {
@@ -831,6 +860,7 @@ export function DocumentGeneratorModal({
               <Textarea
                 value={notesText}
                 onChangeText={(v) => {
+                  notesDirtyRef.current = true;
                   setNotesText(v);
                   const arr = v
                     .split(/\r?\n/)
