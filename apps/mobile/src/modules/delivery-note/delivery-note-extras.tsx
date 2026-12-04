@@ -286,26 +286,75 @@ export function DeliveryNotesExtras({ row, onRefresh }: { row: Row; onRefresh?: 
                 : undefined,
             items:
               items.length > 0
-                ? items.map((it: any) => {
-                    const snText = Array.isArray(it.serials)
-                      ? it.serials.filter(Boolean).join(", ")
-                      : it.serials
-                        ? String(it.serials).trim()
-                        : Array.isArray(it.serialNumbers)
-                          ? it.serialNumbers.filter(Boolean).join(", ")
-                          : it.serialNumber || it.sn || "";
-                    const rawNote = String(it.note || "").trim();
-                    const cleanRemark = snText && rawNote.includes(snText) ? "" : rawNote;
-                    return {
-                      sku: it.product?.sku || it.sku || "",
-                      description: it.product?.name || it.name || it.note || "Barang",
-                      serialNumber: snText,
-                      qty: Number(it.qty) || 1,
-                      unit: it.product?.unit || it.unit || "Unit",
-                      condition: "Baik",
-                      remark: cleanRemark,
-                    };
-                  })
+                ? (() => {
+                    const grouped = new Map<
+                      string,
+                      {
+                        sku: string;
+                        description: string;
+                        sns: string[];
+                        qty: number;
+                        unit: string;
+                        condition: string;
+                        remarks: string[];
+                      }
+                    >();
+                    for (const it of items) {
+                      const sku = String(it.product?.sku || it.sku || "").trim();
+                      const desc = String(it.product?.name || it.name || it.note || "Barang").trim();
+                      const unit = String(it.product?.unit || it.unit || "Unit").trim();
+                      const rawSn: string = Array.isArray(it.serials)
+                        ? it.serials.filter(Boolean).join(", ")
+                        : it.serials
+                          ? String(it.serials).trim()
+                          : Array.isArray(it.serialNumbers)
+                            ? it.serialNumbers.filter(Boolean).join(", ")
+                            : String(it.serialNumber || it.sn || "").trim();
+                      const snParts: string[] = rawSn
+                        ? rawSn.split(",").map((s: string) => s.trim()).filter(Boolean)
+                        : [];
+                      const rawNote = String(it.note || "").trim();
+                      const cleanRemark =
+                        rawNote &&
+                        rawNote.toLowerCase() !== desc.toLowerCase() &&
+                        !snParts.some((sn: string) => rawNote.includes(sn))
+                          ? rawNote
+                          : "";
+                      const prodId = it.productId ?? it.product?.id;
+                      const key = prodId != null
+                        ? `p:${prodId}:${unit.toLowerCase()}`
+                        : `d:${desc.toLowerCase()}:${sku.toLowerCase()}:${unit.toLowerCase()}`;
+                      const existing = grouped.get(key);
+                      if (existing) {
+                        existing.qty += Number(it.qty) || 1;
+                        for (const sn of snParts) {
+                          if (!existing.sns.includes(sn)) existing.sns.push(sn);
+                        }
+                        if (cleanRemark && !existing.remarks.includes(cleanRemark)) {
+                          existing.remarks.push(cleanRemark);
+                        }
+                      } else {
+                        grouped.set(key, {
+                          sku,
+                          description: desc,
+                          sns: Array.from(new Set(snParts)),
+                          qty: Number(it.qty) || 1,
+                          unit,
+                          condition: "Baik",
+                          remarks: cleanRemark ? [cleanRemark] : [],
+                        });
+                      }
+                    }
+                    return Array.from(grouped.values()).map((g) => ({
+                      sku: g.sku,
+                      description: g.description,
+                      serialNumber: g.sns.join(", "),
+                      qty: g.qty,
+                      unit: g.unit,
+                      condition: g.condition,
+                      remark: g.remarks.join("; "),
+                    }));
+                  })()
                 : [{ description: row.barang && row.barang !== "-" ? String(row.barang) : "Pengiriman Barang", serialNumber: "", qty: 1, unit: "Unit", condition: "Baik", remark: "" }],
             noteText: row.catatanSerahTerima || (row.alasan && row.alasan !== "-" ? String(row.alasan) : ""),
           }}
