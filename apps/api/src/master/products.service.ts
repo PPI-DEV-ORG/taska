@@ -9,6 +9,7 @@ import { PostingService } from "../accounting/posting.service.js";
 import { PostingRules } from "../accounting/posting.rules.js";
 import { ProductDto } from "./dto.js";
 import { can } from "../rbac/permissions.js";
+import { canSeeProductSellPrice, stripAllPrices } from "../common/utils/price-privacy.js";
 
 /** Harga beli & harga pokok rata-rata hanya untuk peran dengan hak "harga & laba" (P) di Master Barang. */
 const canSeeCost = (user: RequestUser) => can(user.role, "products", "P");
@@ -32,6 +33,7 @@ export class ProductsService {
   }
 
   private shape(row: Row, user: RequestUser) {
+    if (!canSeeProductSellPrice(user.role)) return stripAllPrices(row);
     const { purchasePrice, avgCost, ...rest } = row ?? ({} as Row);
     return canSeeCost(user) ? { ...rest, purchasePrice, avgCost } : rest;
   }
@@ -150,7 +152,15 @@ export class ProductsService {
     if (dto.hargaBeli !== undefined && dto.purchasePrice === undefined) {
       dto.purchasePrice = dto.hargaBeli;
     }
-    if (dto.purchasePrice !== undefined && user && !canSeeCost(user)) delete (dto as any).purchasePrice;
+    const hideAllPrice = Boolean(user && !canSeeProductSellPrice(user.role));
+    if (dto.purchasePrice !== undefined && user && (!canSeeCost(user) || hideAllPrice)) {
+      delete (dto as any).purchasePrice;
+    }
+    if (hideAllPrice) {
+      delete (dto as any).price;
+      delete (dto as any).sellPrice;
+      delete (dto as any).hargaJual;
+    }
     delete (dto as any).hargaBeli;
 
     const sku = dto.sku || `SKU-${Date.now()}`;
@@ -171,7 +181,7 @@ export class ProductsService {
     if (initialStock > 0) {
       if (isJasa) throw new BadRequestException("Jasa tidak dapat memiliki stok awal fisik");
       if (!warehouseId) throw new BadRequestException("Gudang wajib dipilih untuk stok awal");
-      if (purchasePrice <= 0) {
+      if (purchasePrice <= 0 && !hideAllPrice) {
         throw new BadRequestException("Harga beli/modal wajib lebih dari 0 untuk stok awal");
       }
       if (hasSerial) {
@@ -289,33 +299,35 @@ export class ProductsService {
         }
       }
 
-      const lines = PostingRules.buildInitialStockLines(
-        {
-          productId: product.id,
-          productName: product.name,
-          qty: initialStock,
-          cost: purchasePrice,
-          unit: product.unit,
-        },
-        mappings,
-      );
+      if (purchasePrice > 0) {
+        const lines = PostingRules.buildInitialStockLines(
+          {
+            productId: product.id,
+            productName: product.name,
+            qty: initialStock,
+            cost: purchasePrice,
+            unit: product.unit,
+          },
+          mappings,
+        );
 
-      await this.postingService.post(
-        {
-          date: entryDate,
-          source: "INITIAL_STOCK",
-          sourceType: "Product",
-          sourceId: product.id,
-          event: "initial-stock",
-          memo: `Saldo Awal Persediaan Gudang: ${product.name} (${initialStock} ${product.unit})`,
-          refNo: product.sku,
-          createdById: user?.id ?? null,
-          lines,
-        },
-        tx,
-      );
+        await this.postingService.post(
+          {
+            date: entryDate,
+            source: "INITIAL_STOCK",
+            sourceType: "Product",
+            sourceId: product.id,
+            event: "initial-stock",
+            memo: `Saldo Awal Persediaan Gudang: ${product.name} (${initialStock} ${product.unit})`,
+            refNo: product.sku,
+            createdById: user?.id ?? null,
+            lines,
+          },
+          tx,
+        );
+      }
 
-      return product;
+      return user ? this.shape(product as Row, user) : product;
     });
   }
 
@@ -334,15 +346,22 @@ export class ProductsService {
       dto.minStock = dto.min;
     }
     delete (dto as any).min;
-    // Peran tanpa hak harga (mis. Gudang) tetap boleh mengubah data barang; harga belinya diabaikan.
-    if (dto.purchasePrice !== undefined && !canSeeCost(user)) {
+    // Peran tanpa hak harga (mis. Gudang / custom role tanpa products:P) tetap boleh mengubah data barang; harga diabaikan.
+    const hideAllPrice = !canSeeProductSellPrice(user?.role);
+    if (dto.purchasePrice !== undefined && (!canSeeCost(user) || hideAllPrice)) {
       delete (dto as any).purchasePrice;
+    }
+    if (hideAllPrice) {
+      delete (dto as any).price;
+      delete (dto as any).sellPrice;
+      delete (dto as any).hargaJual;
     }
     if (dto.sku && dto.sku !== row.sku) {
       const dup = await this.prisma.main.product.findUnique({ where: { sku: dto.sku } });
       if (dup) throw new ConflictException(`SKU ${dto.sku} sudah dipakai`);
     }
-    return this.prisma.main.product.update({ where: { id }, data: dto, include: INCLUDE });
+    const updated = await this.prisma.main.product.update({ where: { id }, data: dto, include: INCLUDE });
+    return this.shape(updated as Row, user);
   }
 
   async remove(id: number) {

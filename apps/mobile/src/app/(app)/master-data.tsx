@@ -22,7 +22,7 @@ import { MasterKategoriAsetView } from "@/modules/master-data/components/master-
 import { MasterLokasiAsetView } from "@/modules/master-data/components/master-lokasi-aset-view";
 
 export default function MasterDataScreen() {
-  const { data, user, addRow, patchRow, deleteRow, toast, reload, refreshModule, isPackageEnabled } = useApp();
+  const { data, user, can, addRow, patchRow, deleteRow, toast, reload, refreshModule, isPackageEnabled } = useApp();
   const [selectedCategory, setSelectedCategory] = React.useState<MasterKey | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<DeleteTarget | null>(null);
   const [importOpen, setImportOpen] = React.useState(false);
@@ -41,14 +41,13 @@ export default function MasterDataScreen() {
     }
   }, [refreshModule, isPackageEnabled]);
 
-  const isSuper = user?.role === "super_admin";
-  const canAddKategori = isSuper || user?.role === "gudang" || user?.role === "bos" || user?.role === "admin" || user?.role === "procurement";
-  const canAddBarang = isSuper || user?.role === "gudang" || user?.role === "bos" || user?.role === "admin" || user?.role === "procurement";
-  const canAddGudang = isSuper || user?.role === "procurement" || user?.role === "bos" || user?.role === "admin";
-  const canAddLeadSource = isSuper || user?.role === "sales" || user?.role === "bos" || user?.role === "admin";
-  const canAddLostReason = isSuper || user?.role === "sales" || user?.role === "bos" || user?.role === "admin";
-  const canAddExpenseCat = isSuper || user?.role === "finance" || user?.role === "bos" || user?.role === "admin";
-  const canAddCostCenter = isSuper || user?.role === "finance" || user?.role === "bos" || user?.role === "admin";
+  const canAddKategori = can("products", "C");
+  const canAddBarang = can("products", "C");
+  const canAddGudang = can("warehouses", "C");
+  const canAddLeadSource = can("leads", "C");
+  const canAddLostReason = can("leads", "C");
+  const canAddExpenseCat = can("accounting", "C");
+  const canAddCostCenter = can("accounting", "C");
 
   function deleteActions(module: string, singular: string, canDelete: boolean) {
     if (!canDelete) return undefined;

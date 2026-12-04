@@ -32,7 +32,7 @@
  * (peran kustom tidak disentuh) — lihat SettingsService.upgradeRoleMatrix.
  */
 
-export const ROLE_MATRIX_VERSION = 16;
+export const ROLE_MATRIX_VERSION = 18;
 
 export const ROLE_MODULE_KEYS = [
   "leads", "quotations", "surveys", "poc-reports", "visit-reports", "maintenance-reports", "maintenance", "fixed-assets", "subscriptions", "contracts", "file-management", "general-files", "customers", "po-client",
@@ -98,7 +98,7 @@ export const STANDARD_ROLES: Record<string, { name: string; description: string;
       customers: "MLCUA",
       "po-client": "MLCUE",
       invoices: "MLCUE", // buat & kirim tagihan; catat bayar / lunas / batal tetap Finance
-      "delivery-notes": "ML",
+      "delivery-notes": "MLP",
       "damage-reports": "MLC", // retur / klaim dari customer
       projects: "L",
       stock: "L",
@@ -125,8 +125,8 @@ export const STANDARD_ROLES: Record<string, { name: string; description: string;
       maintenance: "MLCUE",
       "fixed-assets": "MLCU",
       "subscriptions": "MLU",
-      "purchase-requests": "MLCU",
-      "delivery-notes": "MLCU",
+      "purchase-requests": "MLCUP",
+      "delivery-notes": "MLCUP",
       "damage-reports": "MLC",
       approvals: "MLV",
       leads: "L",
@@ -183,7 +183,7 @@ export const STANDARD_ROLES: Record<string, { name: string; description: string;
       projects: "ML",
       tasks: "MLU",
       "purchase-requests": "MLC",
-      "delivery-notes": "ML",
+      "delivery-notes": "MLP",
       "damage-reports": "MLC",
       stock: "L",
     },
@@ -194,18 +194,18 @@ export const STANDARD_ROLES: Record<string, { name: string; description: string;
     description: "Proses request barang, PO supplier & tagihannya, pengiriman PO, penerimaan, harga beli & vendor",
     permissions: {
       ...EMPLOYEE,
-      "purchase-requests": "MLCU",
+      "purchase-requests": "MLCUP",
       "supplier-pos": "MLCUAPE",
       "supplier-bills": "LCUAPE", // catat tagihan supplier; pembayaran tetap Finance
       shipments: "MLCU",
-      receiving: "MLCUV", // persetujuan penerimaan tahap 2
+      receiving: "MLCUPV", // persetujuan penerimaan tahap 2
       stock: "MLCUP",
       opname: "MLCUV",
       "damage-reports": "MLCUV",
       suppliers: "MLCUAE",
       products: "MLCUAP",
       warehouses: "MLCU",
-      "delivery-notes": "ML",
+      "delivery-notes": "MLP",
       "maintenance-reports": "ML",
       maintenance: "ML",
       "fixed-assets": "MLCU",
@@ -234,15 +234,15 @@ export const STANDARD_ROLES: Record<string, { name: string; description: string;
       hr: FULL, // payroll & slip gaji
       "po-client": "MLCUAPE",
       quotations: "MLPVE",
-      "purchase-requests": "MLUV", // setujui & bayar request
+      "purchase-requests": "MLUPV", // setujui & bayar request
       "supplier-pos": "MLUPVE", // setujui & lunasi PO — TANPA buat PO (pemisahan tugas, dibuat Procurement)
       "supplier-bills": "LCUAPVE", // catat, ubah & bayar tagihan supplier
-      "delivery-notes": "MLV",
+      "delivery-notes": "MLPV",
       opname: "MLV",
       "damage-reports": "MLV",
       surveys: "MLV",
       "maintenance-reports": "ML",
-      receiving: "ML",
+      receiving: "MLP",
       shipments: "L",
       stock: "MLP",
       products: "LP",
@@ -267,15 +267,16 @@ export const STANDARD_ROLES: Record<string, { name: string; description: string;
       receiving: "MLCU", // konfirmasi fisik barang; persetujuan oleh Procurement
       "delivery-notes": "MLCU",
       "damage-reports": "MLCU",
-      maintenance: "MLCU",
-      "fixed-assets": "MLCU",
+      maintenance: "", // tanpa akses Manajemen Maintenance
+      "maintenance-reports": "", // tanpa akses Laporan Maintenance
+      "fixed-assets": "", // tanpa akses Aset Tetap
       // Tanpa menu Pembelian. Lihat & ubah tetap perlu untuk cek stok & serah barang stok ke proyek
       // (tugas Gudang — tampil di dashboard Gudang), bukan untuk membuat permintaan pembelian.
       "purchase-requests": "LU",
       "supplier-pos": "L", // data PO untuk penerimaan (tanpa menu PO Keluar)
       "supplier-bills": "", // tanpa akses tagihan supplier
       shipments: "L", // barang yang dikirim tampil di Penerimaan Barang
-      warehouses: "MLCU",
+      warehouses: "L", // hanya baca untuk dropdown gudang (kelola Master Gudang di Procurement/Admin/Bos)
       products: "MLCU", // tanpa harga beli / laba
       approvals: "", // tanpa akses Persetujuan
       "master-data": "ML",
@@ -324,12 +325,12 @@ export const STANDARD_ROLES: Record<string, { name: string; description: string;
       "po-client": "MLPE",
       projects: "MLPE",
       tasks: "MLE",
-      "delivery-notes": "MLE",
+      "delivery-notes": "MLPE",
       "purchase-requests": "MLPE",
       "supplier-pos": "MLPE",
       "supplier-bills": "MLPE",
       shipments: "MLE",
-      receiving: "MLE",
+      receiving: "MLPE",
       stock: "MLPE",
       opname: "MLE",
       "damage-reports": "MLE",

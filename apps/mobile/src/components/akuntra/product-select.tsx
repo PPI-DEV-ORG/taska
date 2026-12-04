@@ -57,8 +57,10 @@ export function ProductSelect({
   onToggleMultiple,
 }: ProductSelectProps) {
   const { isMobile } = useBreakpoint();
-  const { data, isPackageEnabled } = useApp();
+  const { data, can, isPackageEnabled } = useApp();
   const hasSupplyChain = isPackageEnabled("supply_chain");
+  const canSeeCost = can("products", "P");
+  const canSeeSellPrice = canSeeCost || can("quotations", "L") || can("invoices", "L");
   const effectivePlaceholder =
     placeholder ?? (hasSupplyChain ? "Pilih Produk dari Master Stok..." : "Pilih Produk / Jasa...");
   const [open, setOpen] = React.useState(false);
@@ -336,16 +338,22 @@ export function ProductSelect({
                     </View>
 
                     <View className="flex-row items-center justify-between border-t border-border/40 pt-2 mt-0.5">
-                      <View>
-                        <Text className="text-xs font-bold text-primary">
-                          {rupiah(sellPrice)} <Text className="text-[10px] text-muted-foreground font-normal">/ {unit}</Text>
-                        </Text>
-                        {buyPrice > 0 ? (
-                          <Text className="text-[10px] text-muted-foreground">
-                            HPP: {rupiah(buyPrice)}
-                          </Text>
-                        ) : null}
-                      </View>
+                      {canSeeSellPrice || canSeeCost ? (
+                        <View>
+                          {canSeeSellPrice ? (
+                            <Text className="text-xs font-bold text-primary">
+                              {rupiah(sellPrice)} <Text className="text-[10px] text-muted-foreground font-normal">/ {unit}</Text>
+                            </Text>
+                          ) : null}
+                          {canSeeCost && buyPrice > 0 ? (
+                            <Text className="text-[10px] text-muted-foreground">
+                              HPP: {rupiah(buyPrice)}
+                            </Text>
+                          ) : null}
+                        </View>
+                      ) : (
+                        <View />
+                      )}
 
                       {isSelected ? (
                         <View className="size-7 rounded-full bg-primary/20 items-center justify-center shrink-0">
@@ -380,8 +388,12 @@ export function ProductSelect({
                     {hasSupplyChain ? (
                       <Text className="text-[11px] font-bold text-muted-foreground w-28 text-center px-1">Stok Gudang</Text>
                     ) : null}
-                    <Text className="text-[11px] font-bold text-muted-foreground w-36 text-right px-2">Harga Jual (Rp)</Text>
-                    <Text className="text-[11px] font-bold text-muted-foreground w-36 text-right px-2">Harga Beli / HPP</Text>
+                    {canSeeSellPrice ? (
+                      <Text className="text-[11px] font-bold text-muted-foreground w-36 text-right px-2">Harga Jual (Rp)</Text>
+                    ) : null}
+                    {canSeeCost ? (
+                      <Text className="text-[11px] font-bold text-muted-foreground w-36 text-right px-2">Harga Beli / HPP</Text>
+                    ) : null}
                     <Text className="text-[11px] font-bold text-muted-foreground w-20 text-center">Aksi</Text>
                   </View>
 
@@ -458,19 +470,23 @@ export function ProductSelect({
                           ) : null}
 
                           {/* Kolom 4: Harga Jual */}
-                          <View className="w-36 text-right px-2 items-end">
-                            <Text className="text-xs font-semibold text-foreground">
-                              {rupiah(sellPrice)}
-                            </Text>
-                            <Text className="text-[10px] text-muted-foreground">/ {unit}</Text>
-                          </View>
+                          {canSeeSellPrice ? (
+                            <View className="w-36 text-right px-2 items-end">
+                              <Text className="text-xs font-semibold text-foreground">
+                                {rupiah(sellPrice)}
+                              </Text>
+                              <Text className="text-[10px] text-muted-foreground">/ {unit}</Text>
+                            </View>
+                          ) : null}
 
                           {/* Kolom 5: Harga Beli / HPP */}
-                          <View className="w-36 text-right px-2 items-end">
-                            <Text className="text-xs font-medium text-muted-foreground">
-                              {buyPrice > 0 ? rupiah(buyPrice) : "-"}
-                            </Text>
-                          </View>
+                          {canSeeCost ? (
+                            <View className="w-36 text-right px-2 items-end">
+                              <Text className="text-xs font-medium text-muted-foreground">
+                                {buyPrice > 0 ? rupiah(buyPrice) : "-"}
+                              </Text>
+                            </View>
+                          ) : null}
 
                           {/* Kolom 6: Aksi */}
                           <View className="w-20 items-center">

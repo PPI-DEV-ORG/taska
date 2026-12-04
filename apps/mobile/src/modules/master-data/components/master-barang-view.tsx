@@ -39,7 +39,7 @@ export function MasterBarangView({
 }: MasterBarangViewProps) {
   const router = useRouter();
   const { can } = useApp();
-  // Gudang dll. tanpa hak "harga & laba": kolom & isian harga disembunyikan (server juga menyaringnya)
+  // Berbasis izin RBAC "P" (Lihat harga & laba) pada modul products — berlaku juga untuk custom role
   const canPrice = can("products", "P");
   const [barangOpen, setBarangOpen] = React.useState(false);
   const [barangNama, setBarangNama] = React.useState("");
@@ -69,9 +69,8 @@ export function MasterBarangView({
   const [editMinStokVal, setEditMinStokVal] = React.useState("");
   const [isSavingPrice, setIsSavingPrice] = React.useState(false);
 
-  const isSuper = user?.role === "super_admin";
-  const canAddBarang = isSuper || user?.role === "gudang" || user?.role === "bos" || user?.role === "admin" || user?.role === "procurement";
-  const canEditPrice = isSuper || user?.role === "procurement" || user?.role === "finance" || user?.role === "pm" || user?.role === "bos" || user?.role === "admin" || user?.role === "gudang";
+  const canAddBarang = can("products", "C");
+  const canEditPrice = can("products", "U");
 
   const stockSummary: any[] = React.useMemo(() => data.stockSummary ?? [], [data.stockSummary]);
   const serials: any[] = React.useMemo(() => data.serials ?? [], [data.serials]);

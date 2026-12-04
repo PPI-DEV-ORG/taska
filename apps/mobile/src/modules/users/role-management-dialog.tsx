@@ -38,7 +38,7 @@ const ACTION_LABEL: Record<ActionCode, { label: string; hint: string }> = {
   C: { label: "Buat", hint: "Tambah data / dokumen baru" },
   U: { label: "Ubah", hint: "Edit data & ubah status" },
   A: { label: "Hapus / batal", hint: "Hapus atau batalkan dokumen" },
-  P: { label: "Lihat harga & laba", hint: "HPP, margin, laba/rugi" },
+  P: { label: "Lihat harga & laba", hint: "Harga barang, HPP, margin, total nilai" },
   V: { label: "Setujui", hint: "Approve / tolak pengajuan" },
   E: { label: "Ekspor / cetak", hint: "PDF, Excel, E-Faktur" },
 };
