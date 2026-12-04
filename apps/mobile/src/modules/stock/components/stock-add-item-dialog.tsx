@@ -235,7 +235,9 @@ export function StockAddItemDialog({
                 <View className="flex-1">
                   <Text className="text-foreground text-sm font-semibold">Input Saldo Awal Gudang (Opsional)</Text>
                   <Text className="text-muted-foreground mt-0.5 text-[11px]">
-                    Catat stok fisik awal sekaligus posting jurnal persediaan otomatis.
+                    {canPrice
+                      ? "Catat stok fisik awal sekaligus posting jurnal persediaan otomatis."
+                      : "Stok fisik langsung tercatat; penilaian harga & jurnal akan dilengkapi tim Finance."}
                   </Text>
                 </View>
                 <Switch

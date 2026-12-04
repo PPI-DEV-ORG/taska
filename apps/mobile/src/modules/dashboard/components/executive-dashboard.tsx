@@ -15,6 +15,7 @@ import {
 } from "@/components/akuntra/charts";
 import { StatusBadge } from "@/components/akuntra/status-badge";
 import {
+  AlertTriangle,
   FolderKanban,
   TrendingUp,
   ClipboardCheck,
@@ -32,6 +33,7 @@ import { useApp } from "@/store/app-store";
 import { DashboardGreeting } from "./dashboard-greeting";
 import { ProjectOverviewCard } from "./project-overview-card";
 import { QuickActionsCard } from "./quick-actions-card";
+import { PendingValuationCard } from "./pending-valuation-banner";
 import { getLastMonths } from "../types";
 
 interface ExecutiveDashboardProps {
@@ -367,6 +369,14 @@ export function ExecutiveDashboard({
             }
           >
             <View className="gap-3">
+              {pendingApprovals.length > 0 ? (
+                <View className="bg-amber-500/15 border border-amber-500/40 rounded-xl px-3 py-2 flex-row items-center gap-2">
+                  <AlertTriangle size={15} color={colors.warning} />
+                  <Text className="text-xs font-semibold text-amber-800 dark:text-amber-200 flex-1">
+                    {pendingApprovals.length} dokumen menunggu persetujuan Anda.
+                  </Text>
+                </View>
+              ) : null}
               {pendingApprovals.slice(0, 3).map((a: any) => (
                 <View
                   key={a.id}
@@ -398,6 +408,10 @@ export function ExecutiveDashboard({
               ) : null}
             </View>
           </Panel>
+        </View>
+
+        <View className={isMobile ? "w-full" : "flex-1"}>
+          <PendingValuationCard />
         </View>
       </View>
 

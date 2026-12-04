@@ -21,8 +21,9 @@ export default function DashboardScreen() {
 
   const role = user.role;
 
+  let content: React.ReactNode;
   if (role === "super_admin" || role === "admin" || role === "bos") {
-    return (
+    content = (
       <ExecutiveDashboard
         user={user}
         data={data}
@@ -31,22 +32,14 @@ export default function DashboardScreen() {
         isMobile={isMobile}
       />
     );
-  }
-
-  if (role === "sales") {
-    return <SalesDashboard user={user} data={data} isMobile={isMobile} />;
-  }
-
-  if (role === "pm") {
-    return <PmDashboard user={user} data={data} isMobile={isMobile} />;
-  }
-
-  if (role === "teknisi") {
-    return <TeknisiDashboard user={user} data={data} isMobile={isMobile} />;
-  }
-
-  if (role === "procurement") {
-    return (
+  } else if (role === "sales") {
+    content = <SalesDashboard user={user} data={data} isMobile={isMobile} />;
+  } else if (role === "pm") {
+    content = <PmDashboard user={user} data={data} isMobile={isMobile} />;
+  } else if (role === "teknisi") {
+    content = <TeknisiDashboard user={user} data={data} isMobile={isMobile} />;
+  } else if (role === "procurement") {
+    content = (
       <ProcurementDashboard
         user={user}
         data={data}
@@ -54,11 +47,22 @@ export default function DashboardScreen() {
         isMobile={isMobile}
       />
     );
-  }
-
-  if (role === "finance" || role === "hr") {
-    return (
+  } else if (role === "finance" || role === "hr") {
+    content = (
       <FinanceDashboard
+        user={user}
+        data={data}
+        approvals={approvals}
+        isMobile={isMobile}
+      />
+    );
+  } else if (role === "gudang") {
+    content = <GudangDashboard user={user} data={data} isMobile={isMobile} />;
+  } else if (role === "se") {
+    content = <SeDashboard user={user} data={data} isMobile={isMobile} />;
+  } else {
+    content = (
+      <CustomRoleDashboard
         user={user}
         data={data}
         approvals={approvals}
@@ -67,20 +71,5 @@ export default function DashboardScreen() {
     );
   }
 
-  if (role === "gudang") {
-    return <GudangDashboard user={user} data={data} isMobile={isMobile} />;
-  }
-
-  if (role === "se") {
-    return <SeDashboard user={user} data={data} isMobile={isMobile} />;
-  }
-
-  return (
-    <CustomRoleDashboard
-      user={user}
-      data={data}
-      approvals={approvals}
-      isMobile={isMobile}
-    />
-  );
+  return <>{content}</>;
 }

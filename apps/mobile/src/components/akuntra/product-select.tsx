@@ -339,16 +339,30 @@ export function ProductSelect({
 
                     <View className="flex-row items-center justify-between border-t border-border/40 pt-2 mt-0.5">
                       {canSeeSellPrice || canSeeCost ? (
-                        <View>
+                        <View className="flex-row flex-wrap items-center gap-1.5">
                           {canSeeSellPrice ? (
-                            <Text className="text-xs font-bold text-primary">
-                              {rupiah(sellPrice)} <Text className="text-[10px] text-muted-foreground font-normal">/ {unit}</Text>
-                            </Text>
+                            sellPrice > 0 ? (
+                              <Text className="text-xs font-bold text-primary">
+                                {rupiah(sellPrice)} <Text className="text-[10px] text-muted-foreground font-normal">/ {unit}</Text>
+                              </Text>
+                            ) : (
+                              <View className="px-2 py-0.5 rounded-full border bg-danger/10 border-danger/30 flex-row items-center gap-1">
+                                <AlertTriangle size={10} color={colors.danger} />
+                                <Text className="text-[10px] font-bold text-danger">Harga Rp 0</Text>
+                              </View>
+                            )
                           ) : null}
-                          {canSeeCost && buyPrice > 0 ? (
-                            <Text className="text-[10px] text-muted-foreground">
-                              HPP: {rupiah(buyPrice)}
-                            </Text>
+                          {canSeeCost ? (
+                            buyPrice > 0 ? (
+                              <Text className="text-[10px] text-muted-foreground">
+                                HPP: {rupiah(buyPrice)}
+                              </Text>
+                            ) : (
+                              <View className="px-2 py-0.5 rounded-full border bg-danger/10 border-danger/30 flex-row items-center gap-1">
+                                <AlertTriangle size={10} color={colors.danger} />
+                                <Text className="text-[10px] font-bold text-danger">HPP Rp 0</Text>
+                              </View>
+                            )
                           ) : null}
                         </View>
                       ) : (
@@ -472,19 +486,35 @@ export function ProductSelect({
                           {/* Kolom 4: Harga Jual */}
                           {canSeeSellPrice ? (
                             <View className="w-36 text-right px-2 items-end">
-                              <Text className="text-xs font-semibold text-foreground">
-                                {rupiah(sellPrice)}
-                              </Text>
-                              <Text className="text-[10px] text-muted-foreground">/ {unit}</Text>
+                              {sellPrice > 0 ? (
+                                <>
+                                  <Text className="text-xs font-semibold text-foreground">
+                                    {rupiah(sellPrice)}
+                                  </Text>
+                                  <Text className="text-[10px] text-muted-foreground">/ {unit}</Text>
+                                </>
+                              ) : (
+                                <View className="px-2.5 py-0.5 rounded-full border bg-danger/10 border-danger/30 flex-row items-center gap-1">
+                                  <AlertTriangle size={10} color={colors.danger} />
+                                  <Text className="text-[10px] font-bold text-danger">Harga Rp 0</Text>
+                                </View>
+                              )}
                             </View>
                           ) : null}
 
                           {/* Kolom 5: Harga Beli / HPP */}
                           {canSeeCost ? (
                             <View className="w-36 text-right px-2 items-end">
-                              <Text className="text-xs font-medium text-muted-foreground">
-                                {buyPrice > 0 ? rupiah(buyPrice) : "-"}
-                              </Text>
+                              {buyPrice > 0 ? (
+                                <Text className="text-xs font-medium text-muted-foreground">
+                                  {rupiah(buyPrice)}
+                                </Text>
+                              ) : (
+                                <View className="px-2.5 py-0.5 rounded-full border bg-danger/10 border-danger/30 flex-row items-center gap-1">
+                                  <AlertTriangle size={10} color={colors.danger} />
+                                  <Text className="text-[10px] font-bold text-danger">HPP Rp 0</Text>
+                                </View>
+                              )}
                             </View>
                           ) : null}
 

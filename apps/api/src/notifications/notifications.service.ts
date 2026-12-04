@@ -2,6 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { NotificationsGateway } from "./notifications.gateway.js";
 import type { NotifKind } from "../generated/prisma/client.js";
+import { can, type Action } from "../rbac/permissions.js";
 
 export type NotifyInput = {
   userIds?: number[];
@@ -78,6 +79,35 @@ export class NotificationsService {
     this.logger.debug(`notifikasi dikirim ke ${users.size} pengguna`);
     void this.sendExpoPush([...users], { title, body: input.text, href: input.href, kind });
     return users.size;
+  }
+
+  /**
+   * Kirim notifikasi ke seluruh pengguna AKTIF yang memiliki izin RBAC (module, action),
+   * termasuk custom role (tanpa hardcode nama peran).
+   */
+  async notifyByPermission(input: {
+    module: string;
+    action: Action;
+    kind?: NotifKind;
+    title?: string;
+    text: string;
+    href: string;
+  }): Promise<number> {
+    const activeUsers = await this.prisma.main.user.findMany({
+      where: { status: "AKTIF" },
+      select: { id: true, role: true },
+    });
+    const userIds = activeUsers
+      .filter((u) => can(String(u.role), input.module, input.action))
+      .map((u) => u.id);
+    if (!userIds.length) return 0;
+    return this.notify({
+      userIds,
+      kind: input.kind,
+      title: input.title,
+      text: input.text,
+      href: input.href,
+    });
   }
 
   async registerPushToken(userId: number, token: string, platform?: string, deviceName?: string) {

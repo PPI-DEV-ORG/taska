@@ -1098,6 +1098,15 @@ export function SerialItemPickerModal({
                       ) : null}
                     </View>
 
+                    {!hidePrice && parseDecimalId(goodsPrice) <= 0 ? (
+                      <View className="flex-row items-center gap-1.5 px-2.5 py-1.5 rounded-lg border bg-danger/10 border-danger/30">
+                        <AlertCircle size={13} color={colors.danger} />
+                        <Text className="text-xs text-danger font-medium flex-1">
+                          Harga barang masih Rp 0 (barang baru / belum ada harga di katalog). Pastikan mengisi harga satuan.
+                        </Text>
+                      </View>
+                    ) : null}
+
                     {!hidePrice ? (
                     <View className="gap-1.5">
                       <View className="flex-row items-center justify-between">

@@ -21,6 +21,7 @@ import {
   SummaryQuery,
   TransferBatchDto,
   TransferDto,
+  ValuateMovementDto,
 } from "./dto.js";
 import type { OpnameListQuery } from "./opname.service.js";
 import { Require } from "../common/decorators/require-permission.decorator.js";
@@ -57,6 +58,22 @@ export class MovementsController {
   @Require("stock", "C")
   transferBatch(@Body() dto: TransferBatchDto, @CurrentUser() user: RequestUser) {
     return this.service.transferBatch(dto, user);
+  }
+
+  @Get("pending-valuation")
+  @Require("accounting", "L")
+  pendingValuation() {
+    return this.service.listPendingValuation();
+  }
+
+  @Post(":id/valuate")
+  @Require("accounting", "C")
+  valuate(
+    @Param("id", ParseIntPipe) id: number,
+    @Body() dto: ValuateMovementDto,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.service.valuate(id, dto, user);
   }
 }
 

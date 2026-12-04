@@ -7,6 +7,7 @@ import type { RequestUser } from "../common/decorators/current-user.decorator.js
 import { MappingService } from "../accounting/mapping.service.js";
 import { PostingService } from "../accounting/posting.service.js";
 import { PostingRules } from "../accounting/posting.rules.js";
+import { NotificationsService } from "../notifications/notifications.service.js";
 import { ProductDto } from "./dto.js";
 import { can } from "../rbac/permissions.js";
 import { canSeeProductSellPrice, stripAllPrices } from "../common/utils/price-privacy.js";
@@ -26,6 +27,7 @@ export class ProductsService {
     private readonly postingService: PostingService,
     private readonly mappingService: MappingService,
     @Optional() private readonly entitlements?: EntitlementsService,
+    @Optional() private readonly notifications?: NotificationsService,
   ) {}
 
   private hasSupplyChain(): boolean {
@@ -204,7 +206,7 @@ export class ProductsService {
 
     const mappings: Record<string, string> = initialStock > 0 ? await this.mappingService.getAll() : {};
 
-    return this.prisma.main.$transaction(async (tx) => {
+    const created = await this.prisma.main.$transaction(async (tx) => {
       const exists = await tx.product.findUnique({ where: { sku } });
       if (exists) throw new ConflictException(`SKU ${sku} sudah dipakai`);
 
@@ -329,6 +331,24 @@ export class ProductsService {
 
       return user ? this.shape(product as Row, user) : product;
     });
+
+    // Setelah commit: bila stok awal masuk tanpa harga (diinput Gudang / peran tanpa izin harga), beri notifikasi ke tim Finance/Akuntansi
+    if (initialStock > 0 && purchasePrice <= 0 && this.notifications) {
+      const actorName = user?.name || "Gudang";
+      const unitLabel = dto.unit || "unit";
+      void this.notifications
+        .notifyByPermission({
+          module: "accounting",
+          action: "C",
+          kind: "STOK",
+          title: "Stok Masuk Menunggu Valuasi",
+          text: `${actorName} mencatat saldo awal ${dto.name} (${initialStock} ${unitLabel}) tanpa harga. Lengkapi HPP di menu Akuntansi → Valuasi Stok.`,
+          href: "/accounting?tab=valuation",
+        })
+        .catch(() => {});
+    }
+
+    return created;
   }
 
   async update(id: number, dto: ProductDto, user: RequestUser) {

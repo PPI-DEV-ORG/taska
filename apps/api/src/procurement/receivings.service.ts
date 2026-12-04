@@ -1099,11 +1099,14 @@ export class ReceivingsService {
       }
 
       let totalVal = 0;
+      let unpricedCount = 0;
       for (const item of (receiving.items || [])) {
         // Harga sebelum PPN: harga "include PPN" dibagi 1,11 — PPN-nya masuk PPN Masukan, bukan Persediaan.
-        let pPrice = await receivingUnitCost(this.prisma.main, receiving as any, item);
+        // Bila harga belum ada (barang baru/non-PO diinput Gudang), jangan pakai harga dummy — masuk antrean Valuasi Stok.
+        const pPrice = await receivingUnitCost(this.prisma.main, receiving as any, item);
         if (pPrice <= 0) {
-          pPrice = 100_000;
+          if (Number(item.qtyReceived || 0) > 0) unpricedCount += 1;
+          continue;
         }
         if (item.productId) {
           const updateData: any = {};
@@ -1121,6 +1124,18 @@ export class ReceivingsService {
           }
         }
         totalVal += Number(item.qtyReceived || 0) * pPrice;
+      }
+      if (unpricedCount > 0) {
+        void this.notifications
+          .notifyByPermission({
+            module: "accounting",
+            action: "C",
+            kind: "STOK",
+            title: "Penerimaan Menunggu Valuasi",
+            text: `Penerimaan ${receiving.number} memiliki ${unpricedCount} barang tanpa harga. Lengkapi HPP di menu Akuntansi → Valuasi Stok.`,
+            href: "/accounting?tab=valuation",
+          })
+          .catch(() => {});
       }
       if (totalVal <= 0) return;
 

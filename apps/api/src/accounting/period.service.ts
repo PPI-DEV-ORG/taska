@@ -150,6 +150,39 @@ export class PeriodService {
       );
     }
 
+    // 3b. Pastikan tidak ada stok masuk (diinput tanpa harga) yang belum divaluasi sampai akhir periode
+    const unvaluatedMoves = await (this.prisma.main as any).stockMovement.findMany({
+      where: {
+        type: "IN",
+        category: { in: ["SALDO_AWAL", "PENERIMAAN_SUPPLIER", "PENYESUAIAN_OPNAME", "LAINNYA"] },
+        qty: { gt: 0 },
+        date: { lte: endDate },
+        OR: [{ unitCost: null }, { unitCost: { lte: 0 } }],
+      },
+      select: { id: true, receivingId: true },
+    });
+    if (unvaluatedMoves.length > 0) {
+      const recIds = Array.from(
+        new Set(unvaluatedMoves.map((m: any) => m.receivingId).filter((x: unknown): x is number => typeof x === "number")),
+      );
+      let postedRecIds = new Set<number>();
+      if (recIds.length > 0) {
+        const posted = await (this.prisma.main as any).journalEntry.findMany({
+          where: { sourceType: "Receiving", sourceId: { in: recIds }, status: "POSTED" },
+          select: { sourceId: true },
+        });
+        postedRecIds = new Set(posted.map((j: any) => Number(j.sourceId)));
+      }
+      const pendingCount = unvaluatedMoves.filter(
+        (m: any) => !(m.receivingId && postedRecIds.has(m.receivingId)),
+      ).length;
+      if (pendingCount > 0) {
+        throw new BadRequestException(
+          `Masih ada ${pendingCount} mutasi stok masuk yang belum divaluasi harganya. Lengkapi di tab Valuasi Stok sebelum menutup periode.`,
+        );
+      }
+    }
+
     // 4. Saldo GRNI (2108) tidak minus dan tidak hanging debit
     const grniCode = await this.mappingService.get("GRNI", "2108");
     const grniLines = await (this.prisma.main as any).journalLine.findMany({
