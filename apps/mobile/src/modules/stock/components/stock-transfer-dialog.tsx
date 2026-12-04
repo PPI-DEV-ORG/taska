@@ -233,19 +233,59 @@ export function StockTransferDialog({
     });
   }
 
-  async function handleSubmit(mode: "save" | "generate") {
+  function validateTransferInput(): boolean {
     if (!fromWh || !toWh) {
       toast("Pilih gudang asal dan gudang tujuan", "danger");
-      return;
+      return false;
     }
     if (String(fromWh.id) === String(toWh.id)) {
       toast("Gudang asal dan gudang tujuan tidak boleh sama", "danger");
-      return;
+      return false;
     }
     if (selectedEntries.length === 0) {
       toast("Pilih minimal 1 barang dari tabel di bawah", "danger");
-      return;
+      return false;
     }
+    return true;
+  }
+
+  function handleGenerateFileOnly() {
+    if (!validateTransferInput() || !fromWh || !toWh || !onOpenDocument) return;
+    const docItems = selectedEntries.map(([pid, entry]) => {
+      const p = products.find((x) => String(x.id) === pid);
+      return {
+        sku: p?.sku || "",
+        description: p?.nama || "Barang",
+        serialNumber: entry.serials.join(", "),
+        qty: entry.qty,
+        unit: p?.satuan || "Unit",
+        condition: "Baik",
+      };
+    });
+
+    const now = new Date();
+    const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
+    onOpenDocument({
+      docType: "transfer",
+      docNumber: `TG-DRAFT-${ymd}`,
+      city: companyCity,
+      showSerialColumn: true,
+      transferReason: reason.trim() || "Transfer antar gudang",
+      partyLeft: {
+        company: String(fromWh.nama),
+        address: String(fromWh.alamat || ""),
+      },
+      partyRight: {
+        company: String(toWh.nama),
+        address: String(toWh.alamat || ""),
+      },
+      items: docItems,
+      noteText: reason.trim(),
+    });
+  }
+
+  async function handleSubmit() {
+    if (!validateTransferInput() || !fromWh || !toWh) return;
 
     const itemsPayload = selectedEntries.map(([pid, entry]) => ({
       productId: Number(pid),
@@ -253,7 +293,7 @@ export function StockTransferDialog({
       ...(entry.serials.length > 0 ? { serials: entry.serials } : {}),
     }));
 
-    setSubmitting(mode);
+    setSubmitting("save");
     try {
       const res = await api<any>("POST", "/movements/transfer-batch", {
         fromWarehouseId: Number(fromWh.id),
@@ -266,48 +306,6 @@ export function StockTransferDialog({
         `Transfer ${res?.transferNumber || ""} (${selectedEntries.length} barang · ${totalSelectedUnits} unit) berhasil dicatat`,
       );
       await onSuccess();
-
-      if (mode === "generate" && onOpenDocument) {
-        const docItems = Array.isArray(res?.items)
-          ? res.items.map((it: any) => ({
-              sku: it.sku || "",
-              description: it.name || "Barang",
-              serialNumber: Array.isArray(it.serials) ? it.serials.join(", ") : "",
-              qty: Number(it.qty) || 1,
-              unit: it.unit || "Unit",
-              condition: "Baik",
-            }))
-          : selectedEntries.map(([pid, entry]) => {
-              const p = products.find((x) => String(x.id) === pid);
-              return {
-                sku: p?.sku || "",
-                description: p?.nama || "Barang",
-                serialNumber: entry.serials.join(", "),
-                qty: entry.qty,
-                unit: p?.satuan || "Unit",
-                condition: "Baik",
-              };
-            });
-
-        onOpenDocument({
-          docType: "transfer",
-          docNumber: res?.transferNumber || `TG/${Date.now()}`,
-          dateText: res?.date || undefined,
-          city: companyCity,
-          showSerialColumn: true,
-          transferReason: reason.trim() || "Transfer antar gudang",
-          partyLeft: {
-            company: res?.fromWarehouse?.name || String(fromWh.nama),
-            address: res?.fromWarehouse?.address || String(fromWh.alamat || ""),
-          },
-          partyRight: {
-            company: res?.toWarehouse?.name || String(toWh.nama),
-            address: res?.toWarehouse?.address || String(toWh.alamat || ""),
-          },
-          items: docItems,
-          noteText: reason.trim(),
-        });
-      }
     } catch (e: unknown) {
       toast(e instanceof Error ? e.message : "Gagal memproses transfer", "danger");
     } finally {
@@ -322,7 +320,7 @@ export function StockTransferDialog({
         <DialogHeader className="pr-8">
           <DialogTitle>Transfer Antar Gudang</DialogTitle>
           <Text className="text-xs text-muted-foreground mt-0.5">
-            Pilih gudang asal & tujuan, centang barang dari tabel di bawah, tentukan jumlah kirim, lalu simpan atau langsung generate dokumen transfer.
+            Pilih gudang asal & tujuan, centang barang dari tabel di bawah, tentukan jumlah kirim, lalu generate dokumen atau kirim transfer secara terpisah.
           </Text>
         </DialogHeader>
 
@@ -498,21 +496,23 @@ export function StockTransferDialog({
           <Button variant="outline" onPress={() => handleDialogOpenChange(false)} disabled={submitting !== null}>
             <Text>Batal</Text>
           </Button>
+          {onOpenDocument ? (
+            <Button
+              variant="outline"
+              onPress={handleGenerateFileOnly}
+              disabled={submitting !== null || selectedEntries.length === 0}
+            >
+              <FileDown size={14} color={colors.text} />
+              <Text>Generate File</Text>
+            </Button>
+          ) : null}
           <Button
-            variant="outline"
-            onPress={() => void handleSubmit("save")}
+            onPress={() => void handleSubmit()}
             disabled={submitting !== null || selectedEntries.length === 0}
           >
-            <Send size={14} color={colors.text} />
-            <Text>{submitting === "save" ? "Memproses..." : "Kirim Transfer"}</Text>
-          </Button>
-          <Button
-            onPress={() => void handleSubmit("generate")}
-            disabled={submitting !== null || selectedEntries.length === 0}
-          >
-            <FileDown size={14} color="#fff" />
+            <Send size={14} color="#fff" />
             <Text className="text-white font-semibold">
-              {submitting === "generate" ? "Memproses..." : "Kirim & Generate File"}
+              {submitting === "save" ? "Memproses..." : "Kirim Transfer"}
             </Text>
           </Button>
         </DialogFooter>

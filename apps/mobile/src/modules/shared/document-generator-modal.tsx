@@ -7,9 +7,11 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Text } from "@/components/ui/text";
 import { SearchableSelect } from "@/components/akuntra/dialogs";
+import { openFilePreview } from "@/components/akuntra/file-preview-modal";
 import { useApp } from "@/store/app-store";
 import {
   generateDocumentFile,
+  generateDocumentPreview,
   getTemplateNotes,
   type DocumentGeneratePayload,
   type DocumentItemPayload,
@@ -394,8 +396,19 @@ export function DocumentGeneratorModal({
     persistIfEnabled(payload);
     setGenerating(format);
     try {
-      const filename = await generateDocumentFile(format, payload);
-      toast(`${format === "pdf" ? "PDF" : "Excel"} berhasil dibuat: ${filename}`);
+      if (format === "pdf") {
+        const preview = await generateDocumentPreview("pdf", payload);
+        openFilePreview({
+          url: preview.url,
+          fileName: preview.filename,
+          mimeType: preview.mimeType,
+          title: DOC_LABELS[form.docType],
+          revokeOnClose: preview.revokeOnClose,
+        });
+      } else {
+        const filename = await generateDocumentFile("excel", payload);
+        toast(`Excel berhasil dibuat: ${filename}`);
+      }
     } catch (err: unknown) {
       toast(err instanceof Error ? err.message : "Gagal menghasilkan file dokumen", "danger");
     } finally {

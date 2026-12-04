@@ -14,6 +14,7 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Printer,
   Share2,
   X,
   ZoomIn,
@@ -31,6 +32,8 @@ export type FilePreviewOptions = {
   fileName?: string | null;
   mimeType?: string | null;
   title?: string | null;
+  /** Bila true, URL blob: (web) atau file:// cache sementara (native) dibersihkan saat modal ditutup. */
+  revokeOnClose?: boolean;
 };
 
 type PreviewKind = "image" | "pdf" | "spreadsheet" | "docx" | "text" | "other" | "unknown";
@@ -464,8 +467,22 @@ export function FilePreviewHost() {
   }, [current]);
 
   const handleClose = React.useCallback(() => {
+    if (current?.revokeOnClose && current.url) {
+      const targetUrl = current.url;
+      if (Platform.OS === "web" && targetUrl.startsWith("blob:")) {
+        setTimeout(() => {
+          try {
+            URL.revokeObjectURL(targetUrl);
+          } catch {}
+        }, 1000);
+      } else if (Platform.OS !== "web" && targetUrl.startsWith("file://")) {
+        import("expo-file-system/legacy")
+          .then((fs) => fs.deleteAsync(targetUrl, { idempotent: true }))
+          .catch(() => {});
+      }
+    }
     resetStateFor(null);
-  }, [resetStateFor]);
+  }, [current, resetStateFor]);
 
   const handleDownloadOrShare = React.useCallback(async () => {
     if (!current?.url) return;
@@ -476,6 +493,15 @@ export function FilePreviewHost() {
     if (Platform.OS === "web") {
       setSharing(true);
       try {
+        if (current.url.startsWith("blob:")) {
+          const a = document.createElement("a");
+          a.href = current.url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          return;
+        }
         const res = await fetch(current.url, { headers });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const blob = await res.blob();
@@ -528,6 +554,60 @@ export function FilePreviewHost() {
       setSharing(false);
     }
   }, [current, kind, resolvedMime, resolvedName]);
+
+  const handlePrint = React.useCallback(async () => {
+    if (!current?.url) return;
+    if (Platform.OS !== "web") {
+      // Di Android/iOS tanpa expo-print: buka Share/Print Sheet sistem agar user bisa pilih layanan Print atau viewer PDF
+      await handleShareNative();
+      return;
+    }
+
+    setSharing(true);
+    let tempObjectUrl: string | null = null;
+    try {
+      let targetUrl = current.url;
+      if (!targetUrl.startsWith("blob:")) {
+        const token = getAccess();
+        const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+        const res = await fetch(targetUrl, { headers });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        tempObjectUrl = URL.createObjectURL(new Blob([blob], { type: resolvedMime || "application/pdf" }));
+        targetUrl = tempObjectUrl;
+      }
+
+      const iframe = document.createElement("iframe");
+      iframe.style.position = "fixed";
+      iframe.style.right = "0";
+      iframe.style.bottom = "0";
+      iframe.style.width = "0";
+      iframe.style.height = "0";
+      iframe.style.border = "0";
+      iframe.src = targetUrl;
+      iframe.onload = () => {
+        try {
+          iframe.contentWindow?.focus();
+          iframe.contentWindow?.print();
+        } catch {
+          openExternalUrl(targetUrl);
+        }
+        setTimeout(() => {
+          iframe.remove();
+          if (tempObjectUrl) {
+            try {
+              URL.revokeObjectURL(tempObjectUrl);
+            } catch {}
+          }
+        }, 60_000);
+      };
+      document.body.appendChild(iframe);
+    } catch {
+      openExternalUrl(current.url);
+    } finally {
+      setSharing(false);
+    }
+  }, [current, handleShareNative, resolvedMime]);
 
   // Di Web, gunakan dua lapis container (outer -> inner):
   // React 19 mendelegasikan event portal di `inner`, lalu `outer` menghentikan
@@ -632,6 +712,19 @@ export function FilePreviewHost() {
                 </>
               ) : null}
 
+              {kind === "pdf" && !previewError ? (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onPress={handlePrint}
+                  disabled={sharing}
+                  className="h-8 px-2.5"
+                >
+                  <Printer size={14} color={colors.text} />
+                  <Text className="text-xs font-medium text-foreground">Cetak</Text>
+                </Button>
+              ) : null}
+
               <Button
                 size="sm"
                 variant="outline"
@@ -641,7 +734,7 @@ export function FilePreviewHost() {
               >
                 <Download size={14} color={colors.text} />
                 <Text className="text-xs font-medium text-foreground">
-                  {sharing ? "Mengunduh..." : "Unduh"}
+                  {sharing ? "Memproses..." : "Unduh"}
                 </Text>
               </Button>
 
