@@ -1,5 +1,6 @@
 import * as React from "react";
-import { Platform, Pressable, ScrollView, TextInput, View } from "react-native";
+import { Platform, Pressable, ScrollView, View } from "react-native";
+import { NativeTextInput as TextInput } from "@/components/ui/native-text-input";
 import {
   Check,
   ChevronDown,

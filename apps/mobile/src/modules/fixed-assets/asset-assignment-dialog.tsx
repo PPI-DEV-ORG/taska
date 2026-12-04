@@ -1,5 +1,6 @@
 import * as React from "react";
-import { View, TouchableOpacity, ScrollView, ActivityIndicator, TextInput } from "react-native";
+import { View, TouchableOpacity, ScrollView, ActivityIndicator } from "react-native";
+import { NativeTextInput as TextInput } from "@/components/ui/native-text-input";
 import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

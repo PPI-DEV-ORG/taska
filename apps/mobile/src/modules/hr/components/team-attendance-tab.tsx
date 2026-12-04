@@ -1,5 +1,6 @@
 import React from "react";
-import { View, ScrollView, TextInput, Pressable, ActivityIndicator } from "react-native";
+import { View, ScrollView, Pressable, ActivityIndicator } from "react-native";
+import { NativeTextInput as TextInput } from "@/components/ui/native-text-input";
 import { Text } from "@/components/ui/text";
 import { Search, X, RefreshCw, Camera, MapPin, AlertTriangle } from "lucide-react-native";
 import { colors } from "@/tokens";

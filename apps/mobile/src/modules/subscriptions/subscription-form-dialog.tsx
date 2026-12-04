@@ -1,5 +1,6 @@
 import * as React from "react";
-import { ScrollView, TextInput, TouchableOpacity, View } from "react-native";
+import { ScrollView, TouchableOpacity, View } from "react-native";
+import { NativeTextInput as TextInput } from "@/components/ui/native-text-input";
 import { Plus, Trash2, X } from "lucide-react-native";
 import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
