@@ -121,12 +121,13 @@ function warehouseLines(party?: DocumentPartyDto): PdfNode[] {
 }
 
 function defaultSignatures(dto: GenerateDocumentDto, companyName: string): DocumentSignatureDto[] {
-  if (dto.signatures && dto.signatures.length > 0) return dto.signatures;
+  if (dto.signatures && dto.signatures.length > 0) return dto.signatures.slice(0, 4);
   switch (dto.docType) {
     case "serah-terima":
       return [
         { heading: "PIHAK PERTAMA", subtitle: "Yang Menyerahkan", company: companyName },
         { heading: "PIHAK KEDUA", subtitle: "Yang Menerima", company: dto.partyRight?.company || "" },
+        { heading: "Mengetahui", subtitle: "", company: companyName },
       ];
     case "surat-jalan":
       return [
@@ -135,13 +136,13 @@ function defaultSignatures(dto: GenerateDocumentDto, companyName: string): Docum
         { heading: "Penerima", subtitle: "Stempel dan tanggal terima" },
       ];
     case "penawaran":
+      return [{ heading: "Hormat kami", title: "Sales", company: companyName }];
     case "invoice":
       return [{ heading: "Hormat kami", company: companyName }];
     case "po":
       return [
-        { heading: "Dibuat oleh", company: companyName },
-        { heading: "Disetujui oleh", company: companyName },
-        { heading: "Konfirmasi vendor", subtitle: "Nama dan stempel", company: dto.partyLeft?.company || "" },
+        { heading: "Dibuat oleh", title: "Procurement", company: companyName },
+        { heading: "Disetujui oleh", title: "Finance", company: companyName },
       ];
     case "so":
       return [
@@ -159,12 +160,13 @@ function defaultSignatures(dto: GenerateDocumentDto, companyName: string): Docum
 }
 
 function buildSignatureBlock(signatures: DocumentSignatureDto[], accentHex: string): PdfNode {
-  const cols = signatures.map((s) => {
+  const list = signatures.slice(0, 4);
+  const makeStack = (s: DocumentSignatureDto, align: "left" | "center" | "right"): PdfNode[] => {
     const stack: PdfNode[] = [
-      { text: s.heading || "", bold: true, fontSize: 9, color: INK_HEX, alignment: "center" },
+      { text: s.heading || "", bold: true, fontSize: 9, color: INK_HEX, alignment: align },
     ];
     if (s.subtitle?.trim()) {
-      stack.push({ text: s.subtitle.trim(), fontSize: 8, color: MUTED_HEX, alignment: "center", margin: [0, 1, 0, 0] });
+      stack.push({ text: s.subtitle.trim(), fontSize: 8, color: MUTED_HEX, alignment: align, margin: [0, 1, 0, 0] });
     }
     stack.push({ text: " ", margin: [0, 0, 0, 44] });
     stack.push({
@@ -172,18 +174,46 @@ function buildSignatureBlock(signatures: DocumentSignatureDto[], accentHex: stri
       fontSize: 9,
       bold: Boolean(s.name?.trim()),
       color: INK_HEX,
-      alignment: "center",
+      alignment: align,
     });
     const cleanTitle = s.title?.trim();
     if (cleanTitle && cleanTitle !== "-") {
-      stack.push({ text: cleanTitle, fontSize: 8, color: MUTED_HEX, alignment: "center", margin: [0, 1, 0, 0] });
+      stack.push({ text: cleanTitle, fontSize: 8, color: MUTED_HEX, alignment: align, margin: [0, 1, 0, 0] });
     }
     const cleanCompany = s.company?.trim();
     if (cleanCompany && cleanCompany !== "-") {
-      stack.push({ text: cleanCompany, fontSize: 8, color: INK_HEX, alignment: "center", margin: [0, 1, 0, 0] });
+      stack.push({ text: cleanCompany, fontSize: 8, color: INK_HEX, alignment: align, margin: [0, 1, 0, 0] });
     }
-    return { width: "*", stack };
-  });
+    return stack;
+  };
+
+  let cols: PdfNode[];
+  if (list.length === 1) {
+    // 1 TTD: rata kiri
+    cols = [
+      { width: 200, stack: makeStack(list[0], "left") },
+      { width: "*", text: "" },
+    ];
+  } else if (list.length === 2) {
+    // 2 TTD: rata kiri & kanan
+    cols = [
+      { width: 190, stack: makeStack(list[0], "center") },
+      { width: "*", text: "" },
+      { width: 190, stack: makeStack(list[1], "center") },
+    ];
+  } else if (list.length === 3) {
+    // 3 TTD: rata kiri, tengah, kanan
+    cols = [
+      { width: 162, stack: makeStack(list[0], "center") },
+      { width: "*", text: "" },
+      { width: 162, stack: makeStack(list[1], "center") },
+      { width: "*", text: "" },
+      { width: 162, stack: makeStack(list[2], "center") },
+    ];
+  } else {
+    // 4 TTD: 4 kolom merata
+    cols = list.map((s) => ({ width: "*", stack: makeStack(s, "center") }));
+  }
 
   return {
     unbreakable: true,
@@ -205,7 +235,7 @@ function buildSignatureBlock(signatures: DocumentSignatureDto[], accentHex: stri
       },
       {
         columns: cols,
-        columnGap: 12,
+        columnGap: 10,
       },
     ],
   };
@@ -468,7 +498,7 @@ export function buildUnifiedDocDefinition(
         "Proyek",
         [kvLine("Nama proyek", dto.projectName)],
         "Dokumen",
-        [kvLine("Nomor PO/SPK", dto.refPoNumber)],
+        [kvLine(dto.refPoLabel?.trim() || "Ref. SO", dto.refPoNumber)],
         panelHex,
       ),
       sectionTitle("Pernyataan Serah Terima", accentHex),
@@ -488,7 +518,7 @@ export function buildUnifiedDocDefinition(
         partyAddressLines(dto.partyLeft),
         "Pengiriman",
         [
-          kvLine("Nomor PO/SPK", dto.refPoNumber),
+          kvLine(dto.refPoLabel?.trim() || "Ref. SO", dto.refPoNumber),
           kvLine("Kendaraan / No. polisi", dto.vehicle),
           kvLine("Pengemudi/Kurir", dto.driver),
         ],
@@ -527,7 +557,7 @@ export function buildUnifiedDocDefinition(
     );
   } else if (dto.docType === "invoice") {
     if (dto.dueDate?.trim()) content.push(kvLine("Jatuh tempo", dto.dueDate));
-    if (dto.refPoNumber?.trim()) content.push(kvLine("Ref. PO/SPK", dto.refPoNumber));
+    if (dto.refPoNumber?.trim()) content.push(kvLine(dto.refPoLabel?.trim() || "Ref. SO", dto.refPoNumber));
     if (dto.refDeliveryNumber?.trim()) content.push(kvLine("Ref. surat jalan", dto.refDeliveryNumber));
     const billLines: PdfNode[] = [{ text: "Ditagihkan kepada:", bold: true, fontSize: 9, color: INK_HEX }];
     if (dto.partyLeft?.company?.trim()) billLines.push({ text: dto.partyLeft.company.trim(), fontSize: 9, color: INK_HEX });
@@ -552,7 +582,7 @@ export function buildUnifiedDocDefinition(
       ),
     );
   } else if (dto.docType === "so") {
-    if (dto.refPoNumber?.trim()) content.push(kvLine("Ref. PO Pelanggan / Penawaran", dto.refPoNumber));
+    if (dto.refPoNumber?.trim()) content.push(kvLine(dto.refPoLabel?.trim() || "Ref. PO Pelanggan / Penawaran", dto.refPoNumber));
     content.push(
       twoColBox(
         "Pelanggan",
