@@ -175,17 +175,21 @@ export function PdfWebView({ url, onError }: PdfWebViewProps) {
     (async () => {
       try {
         const FileSystem = await import("expo-file-system/legacy");
-        const dir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
-        if (!dir) throw new Error("Direktori cache perangkat tidak tersedia.");
-        tempUri = `${dir}akuntra_preview_${Date.now()}.pdf`;
-        const token = getAccess();
-        const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
-        const res = await FileSystem.downloadAsync(url, tempUri, headers ? { headers } : undefined);
-        if (cancelled) return;
-        if (res.status < 200 || res.status >= 300) {
-          throw new Error(`Gagal memuat PDF (HTTP ${res.status})`);
+        let readUri = url;
+        if (!url.startsWith("file://")) {
+          const dir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
+          if (!dir) throw new Error("Direktori cache perangkat tidak tersedia.");
+          tempUri = `${dir}akuntra_preview_${Date.now()}.pdf`;
+          const token = getAccess();
+          const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+          const res = await FileSystem.downloadAsync(url, tempUri, headers ? { headers } : undefined);
+          if (cancelled) return;
+          if (res.status < 200 || res.status >= 300) {
+            throw new Error(`Gagal memuat PDF (HTTP ${res.status})`);
+          }
+          readUri = res.uri;
         }
-        const b64 = await FileSystem.readAsStringAsync(res.uri, {
+        const b64 = await FileSystem.readAsStringAsync(readUri, {
           encoding: FileSystem.EncodingType.Base64,
         });
         if (!cancelled) {

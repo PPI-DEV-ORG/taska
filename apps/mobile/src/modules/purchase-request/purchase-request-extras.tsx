@@ -52,7 +52,7 @@ export function PurchaseRequestExtras({
   onRefresh?: () => Promise<void> | void;
 }) {
   const router = useRouter();
-  const { user, can, data, addRow, setStatus, decide, toast, reload, approvals } = useApp();
+  const { user, can, data, addRow, setStatus, decide, toast, reload, approvals, isPackageEnabled } = useApp();
   const [rejectOpen, setRejectOpen] = React.useState(false);
   const [rejectReason, setRejectReason] = React.useState("");
   const [confirmSendOpen, setConfirmSendOpen] = React.useState(false);
@@ -79,7 +79,7 @@ export function PurchaseRequestExtras({
   const isRequester = String(row.pemohonId) === String(user?.id);
   const isGudang = role === "gudang" || isAdmin; // serah barang stok gudang (server: peran Gudang)
   const canCheckStock = isGudang || role === "procurement";
-  const canPay = can("purchase-requests", "V"); // bayar request = hak "Setujui" Request Barang
+  const canPay = isPackageEnabled("finance") && can("purchase-requests", "V"); // bayar request = hak "Setujui" Request Barang (hanya jika paket finance aktif)
   const canApprove = can("purchase-requests", "V");
   const canCreatePo = can("supplier-pos", "C");
   const canShip = can("supplier-pos", "U") || can("shipments", "U");

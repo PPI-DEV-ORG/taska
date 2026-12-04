@@ -1077,6 +1077,56 @@ async function deliverDownloadedResponse(
   return saved.filename;
 }
 
+/**
+ * Generate dokumen resmi (PDF) untuk pratinjau terlebih dahulu tanpa langsung mengunduh.
+ * Web mengembalikan blob: URL, Android/iOS menyimpan ke cache privat (file://...).
+ */
+export async function generateDocumentPreview(
+  format: "pdf" | "excel",
+  payload: DocumentGeneratePayload,
+): Promise<{ url: string; filename: string; mimeType: string; revokeOnClose: boolean }> {
+  await hydrateTokens();
+  const token = getAccess();
+  const mimeType =
+    format === "pdf"
+      ? "application/pdf"
+      : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+  const ext = format === "pdf" ? "pdf" : "xlsx";
+  const fallbackFilename = `${payload.docType}-${(payload.docNumber || "dokumen").replace(/[^a-zA-Z0-9._-]+/g, "-")}.${ext}`;
+
+  const res = await fetch(`${apiBase()}/documents/generate/${format}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    let msg = `Gagal menghasilkan file (HTTP ${res.status})`;
+    try {
+      const parsed = JSON.parse(errText);
+      if (parsed?.message) msg = Array.isArray(parsed.message) ? parsed.message.join(", ") : String(parsed.message);
+    } catch {}
+    throw new Error(msg);
+  }
+  const cd = res.headers.get("content-disposition") || "";
+  const match = cd.match(/filename="?([^";]+)"?/i);
+  const filename = match?.[1] ? decodeURIComponent(match[1]) : fallbackFilename;
+
+  if (Platform.OS === "web" && typeof window !== "undefined") {
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(new Blob([blob], { type: mimeType }));
+    return { url, filename, mimeType, revokeOnClose: true };
+  }
+
+  const ab = await res.arrayBuffer();
+  const { saveBytesToCache } = await import("@/lib/native-download");
+  const localUri = await saveBytesToCache(new Uint8Array(ab), filename);
+  return { url: localUri, filename, mimeType, revokeOnClose: true };
+}
+
 /** Generate & unduh dokumen resmi (PDF atau Excel) dari payload modal editor. */
 export async function generateDocumentFile(
   format: "pdf" | "excel",

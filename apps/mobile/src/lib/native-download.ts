@@ -43,7 +43,7 @@ async function shareUri(uri: string, mimeType?: string, dialogTitle?: string): P
   return true;
 }
 
-/** Unduh file dari URL API ke cache perangkat native lalu buka Share Sheet (simpan / kirim WA). */
+/** Unduh file dari URL API (atau langsung pakai URI file:// lokal) lalu buka Share Sheet (simpan / cetak / kirim WA). */
 export async function downloadAndShareUrl(
   url: string,
   filename: string,
@@ -51,6 +51,9 @@ export async function downloadAndShareUrl(
   mimeType?: string,
 ): Promise<boolean> {
   if (Platform.OS === "web") return false;
+  if (url.startsWith("file://")) {
+    return shareUri(url, mimeType, filename);
+  }
   const FileSystem = await import("expo-file-system/legacy");
   const dir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
   if (!dir) return false;
@@ -82,16 +85,21 @@ export async function saveUrlToDevice(
   }
 
   const FileSystem = await import("expo-file-system/legacy");
+  const isLocalFile = url.startsWith("file://");
   const dir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
-  if (!dir) throw new Error("Direktori cache perangkat tidak tersedia.");
+  if (!isLocalFile && !dir) throw new Error("Direktori cache perangkat tidak tersedia.");
 
-  const tempUri = `${dir}dl_${Date.now()}_${safeName}`;
+  const tempUri = isLocalFile ? url : `${dir}dl_${Date.now()}_${safeName}`;
   try {
-    const res = await FileSystem.downloadAsync(url, tempUri, headers ? { headers } : undefined);
-    if (res.status < 200 || res.status >= 300) {
-      throw new Error(`Gagal mengunduh berkas (HTTP ${res.status})`);
+    let readUri = tempUri;
+    if (!isLocalFile) {
+      const res = await FileSystem.downloadAsync(url, tempUri, headers ? { headers } : undefined);
+      if (res.status < 200 || res.status >= 300) {
+        throw new Error(`Gagal mengunduh berkas (HTTP ${res.status})`);
+      }
+      readUri = res.uri;
     }
-    const base64 = await FileSystem.readAsStringAsync(res.uri, {
+    const base64 = await FileSystem.readAsStringAsync(readUri, {
       encoding: FileSystem.EncodingType.Base64,
     });
     const resolvedMime =
@@ -138,7 +146,9 @@ export async function saveUrlToDevice(
     await writeToSafDir(perm.directoryUri);
     return { saved: true, filename: safeName };
   } finally {
-    await FileSystem.deleteAsync(tempUri, { idempotent: true }).catch(() => {});
+    if (!isLocalFile) {
+      await FileSystem.deleteAsync(tempUri, { idempotent: true }).catch(() => {});
+    }
   }
 }
 
@@ -157,6 +167,18 @@ export async function saveAndShareTextFile(
     encoding: FileSystem.EncodingType.UTF8,
   });
   return shareUri(target, mimeType, filename);
+}
+
+/** Simpan binary bytes (PDF/XLSX) ke cache privat perangkat native untuk pratinjau tanpa langsung mengunduh. */
+export async function saveBytesToCache(bytes: Uint8Array, filename: string): Promise<string> {
+  const FileSystem = await import("expo-file-system/legacy");
+  const dir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
+  if (!dir) throw new Error("Direktori cache perangkat tidak tersedia.");
+  const target = `${dir}preview_${Date.now()}_${sanitizeFilename(filename)}`;
+  await FileSystem.writeAsStringAsync(target, uint8ToBase64(bytes), {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+  return target;
 }
 
 /** Simpan binary bytes (PDF/XLSX) ke cache perangkat native lalu buka Share Sheet. */

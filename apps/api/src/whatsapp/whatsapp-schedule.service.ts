@@ -1,5 +1,6 @@
-import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { EntitlementsService } from "../entitlements/entitlements.service.js";
 import { WhatsappService } from "./whatsapp.service.js";
 
 const SETTINGS_KEY = "wa_schedule_notification_settings";
@@ -300,6 +301,7 @@ export class WhatsappScheduleService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly wa: WhatsappService,
+    @Optional() private readonly entitlements?: EntitlementsService,
   ) {}
 
   private get db(): any {
@@ -307,6 +309,9 @@ export class WhatsappScheduleService implements OnModuleInit, OnModuleDestroy {
   }
 
   onModuleInit() {
+    if (this.entitlements && !this.entitlements.isEnabled("wa_bot")) {
+      return;
+    }
     this.timer = setInterval(() => {
       void this.tickScheduler();
     }, 60_000);

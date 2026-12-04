@@ -3,8 +3,10 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { EntitlementsService } from "../entitlements/entitlements.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { LeadsService } from "../crm/leads.service.js";
 import { FollowUpsService } from "../crm/follow-ups.service.js";
@@ -162,11 +164,17 @@ export class AiActionsService {
     private readonly tasks: TasksService,
     private readonly customers: CustomersService,
     private readonly requests: RequestsService,
+    @Optional() private readonly entitlements?: EntitlementsService,
   ) {}
+
+  private canCreateEntity(role: string, moduleKey: string): boolean {
+    if (this.entitlements && !this.entitlements.isModuleEnabled(moduleKey)) return false;
+    return can(role, moduleKey, "C");
+  }
 
   getAllowedCreatableEntities(user: RequestUser): CreatableEntityType[] {
     return (Object.keys(ENTITY_PERMISSION_MAP) as CreatableEntityType[]).filter((entity) =>
-      can(user.role, ENTITY_PERMISSION_MAP[entity].module, "C"),
+      this.canCreateEntity(user.role, ENTITY_PERMISSION_MAP[entity].module),
     );
   }
 
@@ -363,7 +371,7 @@ export class AiActionsService {
     if (!meta) {
       throw new BadRequestException(`Jenis dokumen "${entityType}" tidak didukung.`);
     }
-    if (!can(user.role, meta.module, "C")) {
+    if (!this.canCreateEntity(user.role, meta.module)) {
       throw new ForbiddenException(
         `Peran Anda tidak memiliki hak membuat ${meta.label}.`,
       );
@@ -683,7 +691,7 @@ export class AiActionsService {
 
     const entityType = action.entityType as CreatableEntityType;
     const meta = ENTITY_PERMISSION_MAP[entityType];
-    if (!meta || !can(user.role, meta.module, "C")) {
+    if (!meta || !this.canCreateEntity(user.role, meta.module)) {
       throw new ForbiddenException("Peran Anda tidak lagi memiliki izin untuk membuat dokumen ini.");
     }
 

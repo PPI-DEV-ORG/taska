@@ -59,7 +59,8 @@ export function QuotationTemplateGenerator({
     asVersion?: boolean,
   ) => Promise<void> | void;
 }) {
-  const { data, toast, companyProfile } = useApp();
+  const { data, toast, companyProfile, isPackageEnabled } = useApp();
+  const hasSupplyChain = isPackageEnabled("supply_chain");
   const defaultKopFromProfile = React.useMemo(() => {
     return [
       companyProfile.name,
@@ -447,14 +448,16 @@ export function QuotationTemplateGenerator({
             <View className="bg-panel/70 border-border/70 rounded-xl border p-3.5 gap-3">
               <View className="flex-row items-center justify-between flex-wrap gap-2">
                 <Text className="text-xs font-bold text-primary uppercase tracking-wide">3. Rincian Item / Jasa</Text>
-                <Button size="sm" onPress={() => setPickerOpen(true)}>
-                  <Package size={14} color={colors.background} />
-                  <Text className="text-xs">+ Pilih dari Stok & SN / Jasa</Text>
-                </Button>
+                {hasSupplyChain ? (
+                  <Button size="sm" onPress={() => setPickerOpen(true)}>
+                    <Package size={14} color={colors.background} />
+                    <Text className="text-xs">+ Pilih dari Stok & SN / Jasa</Text>
+                  </Button>
+                ) : null}
               </View>
               <View className="bg-card border-border/80 rounded-xl border p-3 gap-2">
                 <Text className="text-xs font-semibold">Tambah Cepat Teks / Jasa (Non-Barang)</Text>
-                {products.length > 0 && (
+                {hasSupplyChain && products.length > 0 && (
                   <View className="mb-1">
                     <SearchableSelect
                       value={newItemName ? (products.find((p) => p.nama === newItemName) ? `${newItemName} (${products.find((p) => p.nama === newItemName)?.sku})` : newItemName) : ""}
