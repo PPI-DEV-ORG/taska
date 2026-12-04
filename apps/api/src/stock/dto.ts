@@ -4,6 +4,7 @@ import {
   IsDateString,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   Max,
@@ -368,4 +369,21 @@ export class DamageReplaceDto {
 
   @IsOptional() @IsDateString()
   warrantyEndsAt?: string;
+}
+
+export class ValuateMovementDto {
+  @Type(() => Number)
+  @IsNumber({}, { message: "Harga modal per unit harus berupa angka" })
+  @Min(1, { message: "Harga modal per unit harus lebih dari 0" })
+  unitCost!: number;
+
+  @IsOptional()
+  @IsIn(["EQUITY_INITIAL", "ADJUSTMENT", "GRNI"], {
+    message: "Akun lawan harus salah satu dari: EQUITY_INITIAL, ADJUSTMENT, GRNI",
+  })
+  contraMode?: "EQUITY_INITIAL" | "ADJUSTMENT" | "GRNI";
+
+  @IsOptional()
+  @IsString()
+  note?: string;
 }

@@ -1,15 +1,33 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { StockService } from "./stock.service.js";
+import { MappingService } from "../accounting/mapping.service.js";
+import { PostingService } from "../accounting/posting.service.js";
+import { PostingRules } from "../accounting/posting.rules.js";
 import type { RequestUser } from "../common/decorators/current-user.decorator.js";
-import type { MovementListQuery, SummaryQuery, TransferBatchDto, TransferDto } from "./dto.js";
+import type {
+  MovementListQuery,
+  SummaryQuery,
+  TransferBatchDto,
+  TransferDto,
+  ValuateMovementDto,
+} from "./dto.js";
 import { toWibDateIso } from "../common/utils/wib.js";
+
+const VALUATION_CATEGORIES = [
+  "SALDO_AWAL",
+  "PENERIMAAN_SUPPLIER",
+  "PENYESUAIAN_OPNAME",
+  "LAINNYA",
+] as const;
 
 @Injectable()
 export class MovementsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly stock: StockService,
+    @Optional() private readonly postingService?: PostingService,
+    @Optional() private readonly mappingService?: MappingService,
   ) {}
 
   async list(q: MovementListQuery) {
@@ -309,5 +327,157 @@ export class MovementsService {
       reason: cleanReason,
       items: results,
     };
+  }
+
+  /**
+   * Daftar mutasi stok masuk yang belum memiliki valuasi harga (unitCost = 0 / null),
+   * mis. barang baru / saldo awal / penerimaan non-PO yang diinput oleh Gudang tanpa harga.
+   */
+  async listPendingValuation() {
+    const rows = await this.prisma.main.stockMovement.findMany({
+      where: {
+        type: "IN",
+        category: { in: [...VALUATION_CATEGORIES] as never },
+        qty: { gt: 0 },
+        OR: [{ unitCost: null }, { unitCost: { lte: 0 } }],
+      },
+      include: {
+        product: { select: { id: true, name: true, sku: true, unit: true, purchasePrice: true, avgCost: true } },
+        toWarehouse: { select: { id: true, name: true } },
+        creator: { select: { id: true, name: true } },
+        receiving: { select: { id: true, number: true, supplierPoId: true } },
+      },
+      orderBy: [{ date: "desc" }, { id: "desc" }],
+      take: 200,
+    });
+
+    // Kecualikan mutasi penerimaan yang jurnal Receiving-nya sudah terposting (agar data lama dari PO tidak muncul ganda)
+    const receivingIds = Array.from(
+      new Set(rows.map((r) => r.receivingId).filter((id): id is number => typeof id === "number")),
+    );
+    let postedReceivingIds = new Set<number>();
+    if (receivingIds.length > 0) {
+      const posted = await (this.prisma.main as any).journalEntry.findMany({
+        where: {
+          sourceType: "Receiving",
+          sourceId: { in: receivingIds },
+          status: "POSTED",
+        },
+        select: { sourceId: true },
+      });
+      postedReceivingIds = new Set(posted.map((j: any) => Number(j.sourceId)));
+    }
+
+    const items = rows.filter((r) => !(r.receivingId && postedReceivingIds.has(r.receivingId)));
+    return { items, total: items.length };
+  }
+
+  /**
+   * Melengkapi harga modal (HPP) mutasi stok masuk & langsung mem-posting jurnal persediaan dalam satu transaksi.
+   */
+  async valuate(id: number, dto: ValuateMovementDto, user: RequestUser) {
+    const unitCost = Number(dto.unitCost);
+    if (!Number.isFinite(unitCost) || unitCost <= 0) {
+      throw new BadRequestException("Harga modal per unit harus lebih dari 0.");
+    }
+    const mappings: Record<string, string> = this.mappingService
+      ? await this.mappingService.getAll()
+      : {};
+
+    return this.prisma.main.$transaction(async (tx) => {
+      const movement = await tx.stockMovement.findUnique({
+        where: { id },
+        include: {
+          product: true,
+          toWarehouse: { select: { id: true, name: true } },
+          receiving: { select: { id: true, number: true } },
+        },
+      });
+      if (!movement) {
+        throw new NotFoundException("Mutasi stok tidak ditemukan.");
+      }
+      if (movement.type !== "IN" || movement.qty <= 0) {
+        throw new BadRequestException("Hanya mutasi stok masuk dengan qty > 0 yang dapat divaluasi.");
+      }
+      if (Number(movement.unitCost ?? 0) > 0) {
+        throw new BadRequestException("Mutasi stok ini sudah divaluasi sebelumnya.");
+      }
+
+      const totalCost = Math.round(movement.qty * unitCost);
+      const updatedMovement = await tx.stockMovement.update({
+        where: { id },
+        data: { unitCost, totalCost },
+      });
+
+      // Hitung ulang rata-rata tertimbang avgCost & isi purchasePrice jika masih 0
+      const balances = await tx.stockBalance.findMany({
+        where: { productId: movement.productId },
+        select: { qty: true },
+      });
+      const totalCurrentQty = balances.reduce((sum, b) => sum + Math.max(0, Number(b.qty || 0)), 0);
+      const priorQty = Math.max(0, totalCurrentQty - movement.qty);
+      const oldAvg = Number(movement.product.avgCost || movement.product.purchasePrice || 0);
+      const newAvg =
+        totalCurrentQty > 0 && oldAvg > 0
+          ? (priorQty * oldAvg + movement.qty * unitCost) / totalCurrentQty
+          : unitCost;
+
+      const prodUpdate: Record<string, unknown> = { avgCost: newAvg };
+      if (Number(movement.product.purchasePrice || 0) <= 0) {
+        prodUpdate.purchasePrice = unitCost;
+      }
+      await tx.product.update({
+        where: { id: movement.productId },
+        data: prodUpdate,
+      });
+
+      const contraMode: "EQUITY_INITIAL" | "ADJUSTMENT" | "GRNI" =
+        dto.contraMode ??
+        (movement.category === "PENERIMAAN_SUPPLIER"
+          ? "GRNI"
+          : movement.category === "SALDO_AWAL"
+            ? "EQUITY_INITIAL"
+            : "ADJUSTMENT");
+
+      const lines = PostingRules.buildInventoryValuationLines(
+        {
+          productName: movement.product.name,
+          qty: movement.qty,
+          unitCost,
+          unit: movement.product.unit,
+          contraMode,
+          note: dto.note,
+        },
+        mappings,
+      );
+
+      let journalId: number | null = null;
+      if (this.postingService && lines.length > 0) {
+        const entry = await this.postingService.post(
+          {
+            date: movement.date,
+            source: "INVENTORY_VALUATION",
+            sourceType: "StockMovement",
+            sourceId: movement.id,
+            event: "valuate",
+            memo: lines[0]!.memo || `Valuasi Stok Masuk: ${movement.product.name}`,
+            refNo: movement.receiving?.number || movement.product.sku,
+            projectId: movement.projectId ?? null,
+            createdById: user.id,
+            lines,
+          },
+          tx,
+        );
+        journalId = entry?.id ?? null;
+      }
+
+      return {
+        movement: updatedMovement,
+        unitCost,
+        totalCost,
+        contraMode,
+        journalId,
+      };
+    });
   }
 }

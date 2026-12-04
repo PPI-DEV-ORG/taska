@@ -1,6 +1,6 @@
 import { CoaAccount } from "@/lib/accounting";
 
-export type AccountingTab = "journal" | "coa" | "ledger" | "summary" | "tax" | "period";
+export type AccountingTab = "journal" | "coa" | "ledger" | "summary" | "tax" | "valuation" | "period";
 
 export const COA_CATEGORIES: CoaAccount["category"][] = [
   "Aset Lancar",

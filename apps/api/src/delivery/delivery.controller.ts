@@ -20,6 +20,7 @@ import {
 } from "./dto.js";
 import { Require } from "../common/decorators/require-permission.decorator.js";
 import { CurrentUser, type RequestUser } from "../common/decorators/current-user.decorator.js";
+import { stripPricesForModule } from "../common/utils/price-privacy.js";
 import { LetterheadService } from "../common/letterhead/letterhead.service.js";
 import { buildUnifiedDocumentPdf } from "../common/documents/document-pdf.builder.js";
 import { IsOptional, IsString } from "class-validator";
@@ -38,8 +39,8 @@ export class DeliveryController {
 
   @Get()
   @Require("delivery", "L")
-  list(@Query() q: DeliveryListQuery) {
-    return this.service.list(q);
+  async list(@Query() q: DeliveryListQuery, @CurrentUser() user: RequestUser) {
+    return stripPricesForModule(await this.service.list(q), user?.role, "delivery-notes");
   }
 
   @Get("suggest-number")
@@ -50,8 +51,8 @@ export class DeliveryController {
 
   @Get(":id")
   @Require("delivery", "L")
-  get(@Param("id", ParseIntPipe) id: number) {
-    return this.service.get(id);
+  async get(@Param("id", ParseIntPipe) id: number, @CurrentUser() user: RequestUser) {
+    return stripPricesForModule(await this.service.get(id), user?.role, "delivery-notes");
   }
 
   @Get(":id/pdf")

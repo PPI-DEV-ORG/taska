@@ -38,7 +38,8 @@ type SourceType = "DRAFT" | "REQUEST" | "PO" | "DIRECT";
 export default function NewReceivingScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ receivingId?: string; requestId?: string; poId?: string }>();
-  const { data, user, addRow, patchRow, toast } = useApp();
+  const { data, user, can, addRow, patchRow, toast } = useApp();
+  const hidePrice = !can("receiving", "P");
 
   const pos = data["supplier-pos"] || [];
   const warehouses = data.warehouses || [];
@@ -404,7 +405,7 @@ export default function NewReceivingScreen() {
       unit: newSatuan,
       berSN: newHasSerial,
       hasSerial: newHasSerial,
-      hargaBeli: Number(newHargaBeli.replace(/\D/g, "")) || 0,
+      ...(!hidePrice ? { hargaBeli: Number(newHargaBeli.replace(/\D/g, "")) || 0 } : {}),
       min: 5,
     };
 
@@ -1118,14 +1119,16 @@ export default function NewReceivingScreen() {
               </View>
             </FormField>
 
-            <FormField label="Estimasi Harga Beli (Rp)">
-              <Input
-                value={newHargaBeli}
-                onChangeText={(v) => setNewHargaBeli(v.replace(/\D/g, ""))}
-                keyboardType="numeric"
-                placeholder="Contoh: 750000"
-              />
-            </FormField>
+            {!hidePrice ? (
+              <FormField label="Estimasi Harga Beli (Rp)">
+                <Input
+                  value={newHargaBeli}
+                  onChangeText={(v) => setNewHargaBeli(v.replace(/\D/g, ""))}
+                  keyboardType="numeric"
+                  placeholder="Contoh: 750000"
+                />
+              </FormField>
+            ) : null}
           </View>
 
           <DialogFooter>

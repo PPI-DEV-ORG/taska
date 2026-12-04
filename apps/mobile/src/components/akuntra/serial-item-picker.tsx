@@ -77,7 +77,8 @@ export function SerialItemPickerModal({
   existingItems,
   mode = "qty",
 }: Props) {
-  const { data, reload, toast, refreshModule } = useApp();
+  const { data, can, reload, toast, refreshModule } = useApp();
+  const hidePrice = !(can("products", "P") || can("quotations", "L") || can("invoices", "L"));
 
   const [tab, setTab] = React.useState<"GOODS" | "SERVICE">("GOODS");
   const [selectedProductId, setSelectedProductId] = React.useState<string>(() => (initialProductId ? String(initialProductId) : ""));
@@ -854,18 +855,21 @@ export function SerialItemPickerModal({
                       />
                     </FormField>
                   </View>
-                  <View className="flex-1">
-                    <FormField label="Harga Satuan (Rp)">
-                      <Input
-                        value={servicePrice}
-                        onChangeText={(v) => setServicePrice(formatDecimalId(v))}
-                        keyboardType="decimal-pad"
-                        placeholder="1.500.000"
-                      />
-                    </FormField>
-                  </View>
+                  {!hidePrice ? (
+                    <View className="flex-1">
+                      <FormField label="Harga Satuan (Rp)">
+                        <Input
+                          value={servicePrice}
+                          onChangeText={(v) => setServicePrice(formatDecimalId(v))}
+                          keyboardType="decimal-pad"
+                          placeholder="1.500.000"
+                        />
+                      </FormField>
+                    </View>
+                  ) : null}
                 </View>
 
+                {!hidePrice ? (
                 <View className="gap-1.5 pt-1">
                   <View className="flex-row items-center justify-between">
                     <Text className="text-xs text-muted-foreground font-medium">Diskon Item Ini (Opsional)</Text>
@@ -906,7 +910,9 @@ export function SerialItemPickerModal({
                     placeholder={serviceDiscType === "percent" ? "Contoh: 10" : "Contoh: 250.000"}
                   />
                 </View>
+                ) : null}
 
+                {!hidePrice ? (
                 <View className="gap-1.5 pt-1">
                   <Text className="text-xs text-muted-foreground font-medium">Tarif Pajak PPh Jasa</Text>
                   <View className="flex-row items-center gap-1.5 flex-wrap">
@@ -934,6 +940,7 @@ export function SerialItemPickerModal({
                     })}
                   </View>
                 </View>
+                ) : null}
               </View>
             ) : (
               <View className="gap-3.5">
@@ -1077,18 +1084,30 @@ export function SerialItemPickerModal({
                           <Input value={goodsUnit} onChangeText={setGoodsUnit} />
                         </FormField>
                       </View>
-                      <View className="w-36">
-                        <FormField label="Harga Satuan (Rp)">
-                          <Input
-                            value={goodsPrice}
-                            onChangeText={(v) => setGoodsPrice(formatDecimalId(v))}
-                            keyboardType="decimal-pad"
-                            placeholder="0"
-                          />
-                        </FormField>
-                      </View>
+                      {!hidePrice ? (
+                        <View className="w-36">
+                          <FormField label="Harga Satuan (Rp)">
+                            <Input
+                              value={goodsPrice}
+                              onChangeText={(v) => setGoodsPrice(formatDecimalId(v))}
+                              keyboardType="decimal-pad"
+                              placeholder="0"
+                            />
+                          </FormField>
+                        </View>
+                      ) : null}
                     </View>
 
+                    {!hidePrice && parseDecimalId(goodsPrice) <= 0 ? (
+                      <View className="flex-row items-center gap-1.5 px-2.5 py-1.5 rounded-lg border bg-danger/10 border-danger/30">
+                        <AlertCircle size={13} color={colors.danger} />
+                        <Text className="text-xs text-danger font-medium flex-1">
+                          Harga barang masih Rp 0 (barang baru / belum ada harga di katalog). Pastikan mengisi harga satuan.
+                        </Text>
+                      </View>
+                    ) : null}
+
+                    {!hidePrice ? (
                     <View className="gap-1.5">
                       <View className="flex-row items-center justify-between">
                         <Text className="text-xs text-muted-foreground font-medium">Diskon Item Ini (Opsional)</Text>
@@ -1146,7 +1165,9 @@ export function SerialItemPickerModal({
                         );
                       })()}
                     </View>
+                    ) : null}
 
+                    {!hidePrice ? (
                     <View className="gap-1.5">
                       <Text className="text-xs text-muted-foreground font-medium">Tarif Pajak PPh Barang</Text>
                       <View className="flex-row items-center gap-1.5 flex-wrap">
@@ -1174,6 +1195,7 @@ export function SerialItemPickerModal({
                         })}
                       </View>
                     </View>
+                    ) : null}
 
                     {mode !== "serial" || !selectedProduct.berSN ? (
                       <View className="flex-row items-center gap-3 pt-1">

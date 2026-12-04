@@ -39,6 +39,7 @@ import { LedgerTab } from "@/modules/accounting/components/ledger-tab";
 import { SummaryTab } from "@/modules/accounting/components/summary-tab";
 import { TaxTab } from "@/modules/accounting/components/tax-tab";
 import { PeriodTab } from "@/modules/accounting/components/period-tab";
+import { ValuationTab } from "@/modules/accounting/components/valuation-tab";
 import { ManualJournalDialog } from "@/modules/accounting/components/manual-journal-dialog";
 import { CreateCoaDialog } from "@/modules/accounting/components/create-coa-dialog";
 
@@ -65,12 +66,12 @@ function formatJournalDateTime(dateVal: any, createdAtVal?: any): string {
 
 export default function AccountingScreen() {
   const router = useRouter();
-  const { data, user, toast, refreshModule } = useApp();
-  const roleLower = (user?.role || "").toLowerCase();
-  const canAccess = ["super_admin", "admin", "bos", "finance"].includes(roleLower);
+  const { data, user, can, toast, refreshModule, isPackageEnabled } = useApp();
+  const canAccess = user?.role === "super_admin" || can("accounting", "L");
 
   const params = useLocalSearchParams<{ tab?: AccountingTab; account?: string }>();
   const [activeTab, setActiveTab] = React.useState<AccountingTab>(params.tab || "journal");
+  const [pendingValuationCount, setPendingValuationCount] = React.useState<number | null>(null);
 
   // Persistent Manual Journals, Custom COA & Deleted COA
   const [manualJournals, setManualJournals] = React.useState<ManualJournal[]>(
@@ -952,6 +953,9 @@ export default function AccountingScreen() {
               { id: "ledger", label: "Buku Besar", icon: FileText, count: ledgerLines.length },
               { id: "summary", label: "Ringkasan Saldo", icon: TrendingUp, count: null },
               { id: "tax", label: "Pajak & PPN", icon: Scale, count: null },
+              ...(isPackageEnabled("supply_chain")
+                ? [{ id: "valuation", label: "Valuasi Stok", icon: BookOpen, count: pendingValuationCount }]
+                : []),
               { id: "period", label: "Tutup Buku", icon: BookOpen, count: null },
             ].map((t) => {
               const active = activeTab === t.id;
@@ -1086,6 +1090,14 @@ export default function AccountingScreen() {
 
         {/* TAB 5: PAJAK & PPN */}
         {activeTab === "tax" && <TaxTab onRefreshParent={refreshAccountingData} />}
+
+        {/* TAB 5B: VALUASI STOK MASUK */}
+        {activeTab === "valuation" && (
+          <ValuationTab
+            onRefreshParent={refreshAccountingData}
+            onCountChange={setPendingValuationCount}
+          />
+        )}
 
         {/* TAB 6: TUTUP BUKU */}
         {activeTab === "period" && <PeriodTab onRefreshParent={refreshAccountingData} />}

@@ -802,6 +802,13 @@ function CreateSupplierPoForm({
                         </Button>
                       </View>
                     </View>
+                    {selectedProductId && parseDecimalId(masterPrice) <= 0 ? (
+                      <View className="px-3 py-2 rounded-lg border bg-danger/10 border-danger/30">
+                        <Text className="text-xs font-medium text-danger">
+                          Harga beli produk ini masih Rp 0 di katalog (barang baru / belum divaluasi). Isi harga beli satuan sebelum menambahkan ke PO.
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
                 ) : addItemMode === "new" ? (
                   <View className="gap-2.5">

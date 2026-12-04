@@ -13,6 +13,7 @@ import { ROLE_LABEL, type Role } from "@/constants/modules";
 import { DashboardGreeting } from "./dashboard-greeting";
 import { ProjectOverviewCard } from "./project-overview-card";
 import { QuickActionsCard } from "./quick-actions-card";
+import { PendingValuationCard } from "./pending-valuation-banner";
 import { getLastMonths } from "../types";
 
 interface FinanceDashboardProps {
@@ -218,6 +219,14 @@ export function FinanceDashboard({ user, data, approvals, isMobile }: FinanceDas
             icon={ClipboardCheck}
           >
             <View className="gap-3">
+              {pendingApprovals.length > 0 ? (
+                <View className="bg-amber-500/15 border border-amber-500/40 rounded-xl px-3 py-2 flex-row items-center gap-2">
+                  <AlertTriangle size={15} color={colors.warning} />
+                  <Text className="text-xs font-semibold text-amber-800 dark:text-amber-200 flex-1">
+                    {pendingApprovals.length} pengajuan menunggu verifikasi & keputusan keuangan.
+                  </Text>
+                </View>
+              ) : null}
               {pendingApprovals.slice(0, 2).map((a: any) => (
                 <View key={a.id} className="bg-card border-border/70 rounded-xl border p-3.5 gap-2">
                   <Text className="text-sm font-bold text-foreground" numberOfLines={1}>{a.judul}</Text>
@@ -234,6 +243,10 @@ export function FinanceDashboard({ user, data, approvals, isMobile }: FinanceDas
               ) : null}
             </View>
           </Panel>
+        </View>
+
+        <View className={isMobile ? "w-full" : "flex-1"}>
+          <PendingValuationCard />
         </View>
       </View>
 

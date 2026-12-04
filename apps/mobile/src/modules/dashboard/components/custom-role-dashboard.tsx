@@ -27,6 +27,7 @@ import { tanggal } from "@/lib/format";
 import { DashboardGreeting } from "./dashboard-greeting";
 import { ProjectOverviewCard } from "./project-overview-card";
 import { QuickActionsCard } from "./quick-actions-card";
+import { PendingValuationCard } from "./pending-valuation-banner";
 
 interface CustomRoleDashboardProps {
   user: {
@@ -77,6 +78,7 @@ export function CustomRoleDashboard({ user, data, approvals, isMobile }: CustomR
   const canVisit = hasAccess("visit-reports");
   const canMaintenance = hasAccess("maintenance-reports");
   const canInvoices = hasAccess("invoices");
+  const canAccounting = hasAccess("accounting");
   const canStock = hasAccess("stock");
 
   const allProjects = React.useMemo(() => data.projects ?? [], [data.projects]);
@@ -320,7 +322,7 @@ export function CustomRoleDashboard({ user, data, approvals, isMobile }: CustomR
     lowStockCount,
   ]);
 
-  const showRightPanel = canTasks || canApprovals || canSurveys;
+  const showRightPanel = canTasks || canApprovals || canSurveys || canAccounting;
 
   return (
     <View className="gap-6">
@@ -430,6 +432,8 @@ export function CustomRoleDashboard({ user, data, approvals, isMobile }: CustomR
                   </View>
                 </Panel>
               ) : null}
+
+              {canAccounting ? <PendingValuationCard /> : null}
 
               {!canTasks && canSurveys ? (
                 <Panel
