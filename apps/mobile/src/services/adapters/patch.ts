@@ -558,6 +558,12 @@ export function buildPatchBody(
     if (patch.status !== undefined) {
       out.status = toEnum("delivery-notes", patch.status) || patch.status;
     }
+    if (patch.clientPoId !== undefined) {
+      out.clientPoId = patch.clientPoId ? Number(patch.clientPoId) : null;
+    }
+    if (patch.invoiceId !== undefined) {
+      out.invoiceId = patch.invoiceId ? Number(patch.invoiceId) : null;
+    }
     if (patch.locations !== undefined) {
       out.locations = patch.locations;
     } else if (
@@ -571,9 +577,11 @@ export function buildPatchBody(
           destination: patch.tujuan || "-",
           reason: patch.alasan || "Dinas luar",
           projectId:
-            patch.projectId != null
-              ? Number(patch.projectId)
-              : findId(db?.projects, patch.project),
+            patch.projectId === null
+              ? null
+              : patch.projectId != null
+                ? Number(patch.projectId)
+                : findId(db?.projects, patch.project) ?? null,
         },
       ];
     }

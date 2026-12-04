@@ -66,8 +66,20 @@ export class DeliveryService implements OnModuleInit {
     const texts = [dto.reportText ?? "", ...(dto.locations ?? []).map((l) => l.reason ?? "")].join(" ");
     const soTag = texts.match(/\[so:(\d+)\]/i)?.[1];
     const invTag = texts.match(/\[inv:(\d+)\]/i)?.[1];
-    const clientPoId = dto.clientPoId ?? dto.soId ?? (soTag ? Number(soTag) : undefined);
-    const invoiceId = dto.invoiceId ?? (invTag ? Number(invTag) : undefined);
+    const clientPoId =
+      dto.clientPoId !== undefined
+        ? dto.clientPoId
+        : dto.soId !== undefined
+          ? dto.soId
+          : soTag
+            ? Number(soTag)
+            : undefined;
+    const invoiceId =
+      dto.invoiceId !== undefined
+        ? dto.invoiceId
+        : invTag
+          ? Number(invTag)
+          : undefined;
     const locations = dto.locations?.map((l) => ({ ...l, reason: (l.reason ?? "").replace(tagRe, "").trim() || "Pengiriman barang" }));
     const reportText = dto.reportText !== undefined ? dto.reportText.replace(tagRe, "").trim() : undefined;
     return { clientPoId, invoiceId, locations, reportText };
@@ -238,11 +250,55 @@ export class DeliveryService implements OnModuleInit {
   async update(id: number, dto: DeliveryCreateDto, user: RequestUser) {
     const row = await this.prisma.main.deliveryNote.findUnique({
       where: { id },
-      include: { locations: true },
+      include: { locations: true, items: true },
     });
     if (!row) throw new NotFoundException("Surat jalan tidak ditemukan");
+    if (row.status === "DIBATALKAN") {
+      throw new BadRequestException("Surat jalan yang sudah dibatalkan tidak dapat diubah");
+    }
+
     const links = this.takeLinks(dto);
     dto = { ...dto, locations: links.locations ?? dto.locations, reportText: links.reportText ?? dto.reportText };
+
+    const isStockLocked = row.status === "DIKIRIM" || row.status === "DITERIMA";
+    const nextWithGoods =
+      dto.withGoods !== undefined ? dto.withGoods === true || dto.withGoods === "true" : undefined;
+
+    if (isStockLocked) {
+      if (nextWithGoods !== undefined && nextWithGoods !== row.withGoods) {
+        throw new BadRequestException(
+          "Status membawa barang tidak dapat diubah setelah surat jalan berstatus Dikirim/Diterima. Batalkan surat jalan terlebih dahulu jika ingin mengubah barang.",
+        );
+      }
+      if (dto.items !== undefined) {
+        const norm = (list: { productId: number; qty: number; serials?: string | null }[]) =>
+          list.map((i) => ({
+            productId: Number(i.productId),
+            qty: Number(i.qty ?? 1),
+            serials: (i.serials ?? "")
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean)
+              .sort()
+              .join(","),
+          }));
+        const curNorm = norm(row.items);
+        const nextNorm = norm(dto.items);
+        const sameItems =
+          curNorm.length === nextNorm.length &&
+          curNorm.every(
+            (c, idx) =>
+              c.productId === nextNorm[idx].productId &&
+              c.qty === nextNorm[idx].qty &&
+              c.serials === nextNorm[idx].serials,
+          );
+        if (!sameItems) {
+          throw new BadRequestException(
+            "Daftar barang dan SN tidak dapat diubah setelah surat jalan berstatus Dikirim/Diterima. Batalkan surat jalan terlebih dahulu jika ingin mengubah barang.",
+          );
+        }
+      }
+    }
 
     if (dto.status === "DIKIRIM" && row.status !== "DIKIRIM" && row.status !== "DITERIMA") {
       await this.assertApproved(id);
@@ -259,13 +315,16 @@ export class DeliveryService implements OnModuleInit {
       await this.postingService.reverse("DeliveryNote", id, "shipped", dto.reason || "Surat jalan dibatalkan", user.id).catch(() => {});
     }
 
+    const shouldUpdateItems = !isStockLocked && (dto.items !== undefined || nextWithGoods === false);
+    const itemsToCreate = nextWithGoods === false ? [] : (dto.items ?? []);
+
     const signers = await this.signerData(dto, dto.locations ?? row.locations, user, row);
     const updated = await this.prisma.main.deliveryNote.update({
       where: { id },
       data: {
         ...signers,
         ...(dto.date ? { date: new Date(dto.date) } : {}),
-        ...(dto.withGoods !== undefined ? { withGoods: dto.withGoods === true || dto.withGoods === "true" } : {}),
+        ...(nextWithGoods !== undefined && !isStockLocked ? { withGoods: nextWithGoods } : {}),
         ...(dto.status ? { status: dto.status } : {}),
         ...(links.clientPoId !== undefined ? { clientPoId: links.clientPoId } : {}),
         ...(links.invoiceId !== undefined ? { invoiceId: links.invoiceId } : {}),
@@ -284,16 +343,20 @@ export class DeliveryService implements OnModuleInit {
               },
             }
           : {}),
-        ...(dto.items?.length
+        ...(shouldUpdateItems
           ? {
               items: {
                 deleteMany: {},
-                create: dto.items.map((i) => ({
-                  productId: i.productId,
-                  qty: i.qty ?? 1,
-                  serials: i.serials ?? null,
-                  note: i.note ?? null,
-                })),
+                ...(itemsToCreate.length
+                  ? {
+                      create: itemsToCreate.map((i) => ({
+                        productId: i.productId,
+                        qty: i.qty ?? 1,
+                        serials: i.serials ?? null,
+                        note: i.note ?? null,
+                      })),
+                    }
+                  : {}),
               },
             }
           : {}),
@@ -312,7 +375,7 @@ export class DeliveryService implements OnModuleInit {
     });
 
     const effectiveStatus = dto.status || row.status;
-    if (["DIKIRIM", "DITERIMA"].includes(effectiveStatus) && dto.items?.length) {
+    if (!isStockLocked && ["DIKIRIM", "DITERIMA"].includes(effectiveStatus) && dto.items?.length) {
       const firstLoc = updated.locations?.[0] || row.locations?.[0];
       await this.syncSerialsOnUpdate(id, row.number, effectiveStatus, firstLoc, dto.items, user);
     }

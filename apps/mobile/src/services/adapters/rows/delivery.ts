@@ -23,14 +23,21 @@ export function mapDeliveryNotes(raw: any, base: Row): Row {
       }
     } catch {
       const matchNama = raw.reportText.match(/Penerima:\s*([^(\n-]+)/i);
-      const matchJabatan = raw.reportText.match(/\(([^)]+)\)/);
+      // Hanya ekstrak jabatan dari tanda kurung yang mengikuti "Penerima: Nama (Jabatan)" dan bukan teks SN
+      const matchJabatan = matchNama
+        ? raw.reportText.match(/Penerima:\s*[^(\n-]+\(([^)]+)\)/i)
+        : null;
       const matchKontak = raw.reportText.match(
         /\[(?:Telp|Kontak):\s*([^\]]+)\]/i,
       );
       const matchCatatan = raw.reportText.match(/-\s*(.+)$/);
       if (matchNama && !raw.recipientName) penerimaNama = matchNama[1].trim();
-      if (matchJabatan && !raw.recipientTitle)
-        penerimaJabatan = matchJabatan[1].trim();
+      if (matchJabatan && !raw.recipientTitle) {
+        const parsedTitle = matchJabatan[1].trim();
+        if (!/^sn\s*:/i.test(parsedTitle)) {
+          penerimaJabatan = parsedTitle;
+        }
+      }
       if (matchKontak && !raw.recipientPhone)
         penerimaKontak = matchKontak[1].trim();
       if (matchCatatan) catatanSerahTerima = matchCatatan[1].trim();
