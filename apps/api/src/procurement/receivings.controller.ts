@@ -3,6 +3,7 @@ import { ReceivingsService } from "./receivings.service.js";
 import { IssueDto, ReceivingDto, ReceivingListQuery } from "./dto.js";
 import { Require } from "../common/decorators/require-permission.decorator.js";
 import { CurrentUser, type RequestUser } from "../common/decorators/current-user.decorator.js";
+import { stripPricesForModule } from "../common/utils/price-privacy.js";
 import { PageQuery } from "../common/dto/page-query.js";
 import { IsIn, IsOptional, IsString } from "class-validator";
 
@@ -22,8 +23,8 @@ export class ReceivingsController {
 
   @Get()
   @Require("receiving", "L")
-  list(@Query() q: ReceivingListQuery) {
-    return this.service.list(q);
+  async list(@Query() q: ReceivingListQuery, @CurrentUser() user: RequestUser) {
+    return stripPricesForModule(await this.service.list(q), user?.role, "receiving");
   }
 
   @Get("suggest-number")
@@ -34,8 +35,8 @@ export class ReceivingsController {
 
   @Get(":id")
   @Require("receiving", "L")
-  get(@Param("id", ParseIntPipe) id: number) {
-    return this.service.get(id);
+  async get(@Param("id", ParseIntPipe) id: number, @CurrentUser() user: RequestUser) {
+    return stripPricesForModule(await this.service.get(id), user?.role, "receiving");
   }
 
   @Post()

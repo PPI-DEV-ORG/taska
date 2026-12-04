@@ -181,7 +181,8 @@ function Footer({ onBack, next }: { onBack?: () => void; next: React.ReactNode }
 export default function NewPurchaseRequestScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ projectId?: string }>();
-  const { data, user, addRow, toast } = useApp();
+  const { data, user, can, addRow, toast } = useApp();
+  const hidePrice = !can("purchase-requests", "P");
 
   const products: Row[] = React.useMemo(() => data.products ?? [], [data.products]);
   const projects: Row[] = React.useMemo(() => data.projects ?? [], [data.projects]);
@@ -641,16 +642,18 @@ export default function NewPurchaseRequestScreen() {
                         />
                       </FormField>
                     </View>
-                    <View className="flex-1 min-w-[140px]">
-                      <FormField label="Perkiraan harga / satuan">
-                        <Input
-                          value={newCustomPrice}
-                          onChangeText={(v) => setNewCustomPrice(formatDecimalId(v))}
-                          keyboardType="decimal-pad"
-                          placeholder="Rp"
-                        />
-                      </FormField>
-                    </View>
+                    {!hidePrice ? (
+                      <View className="flex-1 min-w-[140px]">
+                        <FormField label="Perkiraan harga / satuan">
+                          <Input
+                            value={newCustomPrice}
+                            onChangeText={(v) => setNewCustomPrice(formatDecimalId(v))}
+                            keyboardType="decimal-pad"
+                            placeholder="Rp"
+                          />
+                        </FormField>
+                      </View>
+                    ) : null}
                   </View>
 
                   {isProject ? (
@@ -691,16 +694,18 @@ export default function NewPurchaseRequestScreen() {
                             <Input value={newCustomSku} onChangeText={setNewCustomSku} placeholder="Otomatis" />
                           </FormField>
                         </View>
-                        <View className="flex-1 min-w-[140px]">
-                          <FormField label="Perkiraan harga jual">
-                            <Input
-                              value={newCustomSellPrice}
-                              onChangeText={(v) => setNewCustomSellPrice(formatDecimalId(v))}
-                              keyboardType="decimal-pad"
-                              placeholder="Rp"
-                            />
-                          </FormField>
-                        </View>
+                        {!hidePrice ? (
+                          <View className="flex-1 min-w-[140px]">
+                            <FormField label="Perkiraan harga jual">
+                              <Input
+                                value={newCustomSellPrice}
+                                onChangeText={(v) => setNewCustomSellPrice(formatDecimalId(v))}
+                                keyboardType="decimal-pad"
+                                placeholder="Rp"
+                              />
+                            </FormField>
+                          </View>
+                        ) : null}
                       </View>
                       <View className="flex-row flex-wrap gap-2">
                         <Button size="sm" variant={newCustomBerSN ? "default" : "outline"} onPress={() => setNewCustomBerSN((v) => !v)}>
@@ -775,7 +780,7 @@ export default function NewPurchaseRequestScreen() {
                           />
                           <Text className="text-xs text-muted-foreground">{item.satuan}</Text>
                         </View>
-                        {!isStockTakeMode ? (
+                        {!isStockTakeMode && !hidePrice ? (
                           <>
                             <Text className="text-xs text-muted-foreground">×</Text>
                             <Input
@@ -810,8 +815,8 @@ export default function NewPurchaseRequestScreen() {
               </View>
             )}
 
-            {/* PPN & total (bukan untuk ambil stok) */}
-            {selectedItems.length > 0 && !isStockTakeMode ? (
+            {/* PPN & total (bukan untuk ambil stok / role gudang) */}
+            {selectedItems.length > 0 && !isStockTakeMode && !hidePrice ? (
               <View className="gap-3">
                 <View className="gap-1.5">
                   <Text className="text-xs font-semibold text-foreground">Harga di atas sudah termasuk PPN?</Text>

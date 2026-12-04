@@ -30,7 +30,7 @@ export function StockAddItemDialog({
   toast,
 }: StockAddItemDialogProps) {
   const { can } = useApp();
-  // Gudang tanpa hak "harga & laba": isian harga disembunyikan & tidak dikirim
+  // Berbasis izin RBAC "P" (Lihat harga & laba) pada modul products — berlaku juga untuk custom role
   const canPrice = can("products", "P");
   const [newItemKind, setNewItemKind] = React.useState<ItemKind>("BARANG_SN");
   const [newItemName, setNewItemName] = React.useState("");
@@ -76,7 +76,7 @@ export function StockAddItemDialog({
         toast("Gudang penyimpanan stok awal wajib dipilih", "danger");
         return;
       }
-      if (initialCost <= 0) {
+      if (canPrice && initialCost <= 0) {
         toast("Harga modal / harga beli per unit wajib lebih dari 0", "danger");
         return;
       }
@@ -104,7 +104,7 @@ export function StockAddItemDialog({
         merk: isJasa ? "-" : (newItemBrand.trim() || undefined),
         kategori: newItemCategory || categories?.[0]?.nama || "Umum",
         satuan: newItemUnit || (isJasa ? "lot" : "unit"),
-        ...(canPrice || initialStock > 0
+        ...(canPrice
           ? {
               hargaBeli: parseDecimalId(newItemPrice) || 0,
               hargaJual: parseDecimalId(newItemSellPrice) || 0,
@@ -235,7 +235,9 @@ export function StockAddItemDialog({
                 <View className="flex-1">
                   <Text className="text-foreground text-sm font-semibold">Input Saldo Awal Gudang (Opsional)</Text>
                   <Text className="text-muted-foreground mt-0.5 text-[11px]">
-                    Catat stok fisik awal sekaligus posting jurnal persediaan otomatis.
+                    {canPrice
+                      ? "Catat stok fisik awal sekaligus posting jurnal persediaan otomatis."
+                      : "Stok fisik langsung tercatat; penilaian harga & jurnal akan dilengkapi tim Finance."}
                   </Text>
                 </View>
                 <Switch
@@ -280,16 +282,18 @@ export function StockAddItemDialog({
                         />
                       </FormField>
                     </View>
-                    <View className="flex-1">
-                      <FormField label="Harga Modal / Unit (Rp)" required>
-                        <Input
-                          value={newItemPrice}
-                          onChangeText={(value) => setNewItemPrice(formatDecimalId(value))}
-                          keyboardType="decimal-pad"
-                          placeholder="0"
-                        />
-                      </FormField>
-                    </View>
+                    {canPrice ? (
+                      <View className="flex-1">
+                        <FormField label="Harga Modal / Unit (Rp)" required>
+                          <Input
+                            value={newItemPrice}
+                            onChangeText={(value) => setNewItemPrice(formatDecimalId(value))}
+                            keyboardType="decimal-pad"
+                            placeholder="0"
+                          />
+                        </FormField>
+                      </View>
+                    ) : null}
                   </View>
 
                   {isSn ? (
@@ -312,20 +316,22 @@ export function StockAddItemDialog({
                     </FormField>
                   ) : null}
 
-                  <View className="bg-background/60 border-border rounded-lg border p-3">
-                    <View className="flex-row items-center justify-between gap-3">
-                      <Text className="text-muted-foreground text-xs">Total nilai saldo awal</Text>
-                      <Text className="text-foreground text-sm font-semibold">{rupiah(initialTotalValue)}</Text>
-                    </View>
-                    <Text className="text-muted-foreground mt-1 text-[11px]">
-                      Nilai ini otomatis dijurnal ke COA Persediaan (Dr) dan Ekuitas Saldo Awal (Cr).
-                    </Text>
-                    {initialStockQty > 0 && initialCost <= 0 ? (
-                      <Text className="text-danger mt-1 text-[11px]">
-                        Harga beli/modal wajib lebih dari 0 agar jurnal memiliki nilai.
+                  {canPrice ? (
+                    <View className="bg-background/60 border-border rounded-lg border p-3">
+                      <View className="flex-row items-center justify-between gap-3">
+                        <Text className="text-muted-foreground text-xs">Total nilai saldo awal</Text>
+                        <Text className="text-foreground text-sm font-semibold">{rupiah(initialTotalValue)}</Text>
+                      </View>
+                      <Text className="text-muted-foreground mt-1 text-[11px]">
+                        Nilai ini otomatis dijurnal ke COA Persediaan (Dr) dan Ekuitas Saldo Awal (Cr).
                       </Text>
-                    ) : null}
-                  </View>
+                      {initialStockQty > 0 && initialCost <= 0 ? (
+                        <Text className="text-danger mt-1 text-[11px]">
+                          Harga beli/modal wajib lebih dari 0 agar jurnal memiliki nilai.
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : null}
                 </>
               ) : null}
             </View>

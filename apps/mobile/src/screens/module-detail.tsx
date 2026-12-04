@@ -166,9 +166,16 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
       if (editableKeySet.has(f.key) || f.key === def.statusKey) return false;
       if (moduleKey === "purchase-requests" && (f.key === "item" || f.key === "estimasi")) return false;
       if (moduleKey === "suppliers" && (f.key === "tagSummary" || f.key === "tagInput" || f.key === "tags")) return false;
+      if (
+        ["supplier-pos", "purchase-requests", "receiving", "delivery-notes", "products", "stock", "opname", "damage-reports"].includes(moduleKey) &&
+        !serverCan(moduleKey, "P") &&
+        f.fmt === "rupiah"
+      ) {
+        return false;
+      }
       return true;
     });
-  }, [def, editableKeySet, moduleKey]);
+  }, [def, editableKeySet, moduleKey, serverCan]);
 
   const getInitialFieldValue = React.useCallback(
     (f: CreateField, r: Row) => {
@@ -1149,11 +1156,17 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
           >
             <InfoGrid
               fields={
-                moduleKey === "suppliers"
+                (moduleKey === "suppliers"
                   ? def.fields.filter((f) => f.key !== "tagSummary" && f.key !== "tagInput" && f.key !== "tags")
                   : moduleKey === "purchase-requests"
                   ? def.fields.filter((f) => f.key !== "item" && f.key !== "estimasi")
                   : def.fields
+                ).filter((f) =>
+                  ["supplier-pos", "purchase-requests", "receiving", "delivery-notes", "products", "stock", "opname", "damage-reports"].includes(moduleKey) &&
+                  !serverCan(moduleKey, "P")
+                    ? f.fmt !== "rupiah"
+                    : true,
+                )
               }
               row={row}
             />

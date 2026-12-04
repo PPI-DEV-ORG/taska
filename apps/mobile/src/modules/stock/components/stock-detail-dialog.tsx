@@ -36,7 +36,7 @@ export function StockDetailDialog({
   const router = useRouter();
   const { data, can, companyProfile } = useApp();
   const [transferDocOpen, setTransferDocOpen] = React.useState(false);
-  // Harga beli / jual hanya untuk peran dengan hak "harga & laba" (Gudang tidak)
+  // Berbasis izin RBAC "P" (Lihat harga & laba) pada modul products — berlaku juga untuk custom role
   const canPrice = can("products", "P");
   const warehouses = propWarehouses ?? data.warehouses ?? [];
   const [showShipped, setShowShipped] = React.useState(false);

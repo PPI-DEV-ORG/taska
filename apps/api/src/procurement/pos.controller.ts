@@ -4,6 +4,7 @@ import { PosService } from "./pos.service.js";
 import { PoDto, PoListQuery, ShipmentDto } from "./dto.js";
 import { Require } from "../common/decorators/require-permission.decorator.js";
 import { CurrentUser, type RequestUser } from "../common/decorators/current-user.decorator.js";
+import { stripPricesForModule } from "../common/utils/price-privacy.js";
 
 class PoStatusDto {
   @IsString()
@@ -20,8 +21,8 @@ export class PosController {
 
   @Get()
   @Require("procurement", "L")
-  list(@Query() q: PoListQuery) {
-    return this.service.list(q);
+  async list(@Query() q: PoListQuery, @CurrentUser() user: RequestUser) {
+    return stripPricesForModule(await this.service.list(q), user?.role, "supplier-pos");
   }
 
   @Get("suggest-number")
@@ -32,8 +33,8 @@ export class PosController {
 
   @Get(":id")
   @Require("procurement", "L")
-  get(@Param("id", ParseIntPipe) id: number) {
-    return this.service.get(id);
+  async get(@Param("id", ParseIntPipe) id: number, @CurrentUser() user: RequestUser) {
+    return stripPricesForModule(await this.service.get(id), user?.role, "supplier-pos");
   }
 
   @Post()

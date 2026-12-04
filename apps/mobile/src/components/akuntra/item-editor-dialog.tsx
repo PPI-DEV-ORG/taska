@@ -507,6 +507,14 @@ function ItemEditorInner({
             </View>
           </View>
 
+          {name.trim() && parsedPrice <= 0 ? (
+            <View className="flex-row items-center gap-2 px-3 py-2 rounded-lg border bg-danger/10 border-danger/30">
+              <Text className="text-xs font-medium text-danger flex-1">
+                Harga barang masih Rp 0 (kemungkinan barang baru dari Gudang / belum ada harga di katalog). Pastikan mengisi harga sebelum menyimpan.
+              </Text>
+            </View>
+          ) : null}
+
           {/* Diskon per item (opsional) */}
           {allowDiscount ? (
             <View className="gap-1.5">

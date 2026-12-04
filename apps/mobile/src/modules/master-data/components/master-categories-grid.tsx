@@ -23,6 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { PageHeader } from "@/components/akuntra/basics";
 import { isPackageEnabled, type PackageKey } from "@/lib/entitlements";
+import { useApp } from "@/store/app-store";
 import { colors } from "@/tokens";
 import type { MasterKey } from "../types";
 
@@ -40,6 +41,7 @@ export function MasterCategoriesGrid({
   onOpenImport,
 }: MasterCategoriesGridProps) {
   const router = useRouter();
+  const { can } = useApp();
 
   const ALL_MASTER_CARDS: {
     id: MasterKey;
@@ -49,7 +51,7 @@ export function MasterCategoriesGrid({
     count: string;
     icon: any;
     tag: string;
-    roles: string[];
+    canView: boolean;
     onPress: () => void;
   }[] = [
     {
@@ -60,7 +62,7 @@ export function MasterCategoriesGrid({
       count: `${data.customers?.length || 0} Klien`,
       icon: Building2,
       tag: "Dikelola Sales",
-      roles: ["admin", "bos", "sales"],
+      canView: can("customers", "M") || can("customers", "C") || can("customers", "U"),
       onPress: () => router.push("/customers"),
     },
     {
@@ -71,7 +73,7 @@ export function MasterCategoriesGrid({
       count: `${data.leadSources?.length || 0} Kanal`,
       icon: Radio,
       tag: "Dikelola Sales",
-      roles: ["admin", "bos", "sales"],
+      canView: can("leads", "C") || can("leads", "U"),
       onPress: () => onSelectCategory("sumber-lead"),
     },
     {
@@ -82,7 +84,7 @@ export function MasterCategoriesGrid({
       count: `${data.lostReasons?.length || 0} Alasan`,
       icon: HelpCircle,
       tag: "Dikelola Sales",
-      roles: ["admin", "bos", "sales"],
+      canView: can("leads", "C") || can("leads", "U"),
       onPress: () => onSelectCategory("alasan-lost"),
     },
     {
@@ -93,7 +95,7 @@ export function MasterCategoriesGrid({
       count: `${data.dealTypes?.length || 0} Jenis`,
       icon: Briefcase,
       tag: "Dikelola Sales",
-      roles: ["admin", "bos", "sales"],
+      canView: can("leads", "C") || can("leads", "U"),
       onPress: () => onSelectCategory("jenis-transaksi"),
     },
     {
@@ -104,7 +106,7 @@ export function MasterCategoriesGrid({
       count: `${(data["visit-activity-types"]?.length || 0)} Jenis`,
       icon: Handshake,
       tag: "Dikelola Sales & PM",
-      roles: ["admin", "bos", "sales", "pm"],
+      canView: can("leads", "C") || can("visit-reports", "C") || can("projects", "C"),
       onPress: () => onSelectCategory("jenis-kunjungan"),
     },
     {
@@ -115,7 +117,7 @@ export function MasterCategoriesGrid({
       count: `${data.suppliers?.length || 0} Supplier`,
       icon: Truck,
       tag: "Dikelola Procurement",
-      roles: ["admin", "bos", "procurement"],
+      canView: can("suppliers", "M") || can("suppliers", "C") || can("suppliers", "U"),
       onPress: () => router.push("/suppliers"),
     },
     {
@@ -125,8 +127,8 @@ export function MasterCategoriesGrid({
       desc: "Lokasi gudang fisik, kota, dan penanggung jawab inventori",
       count: `${data.warehouses?.length || 0} Gudang`,
       icon: Warehouse,
-      tag: "Dikelola Admin & Procurement",
-      roles: ["admin", "bos", "procurement"],
+      tag: "Dikelola Procurement",
+      canView: can("warehouses", "C") || can("warehouses", "U"),
       onPress: () => onSelectCategory("gudang"),
     },
     {
@@ -137,7 +139,7 @@ export function MasterCategoriesGrid({
       count: `${data.products?.length || 0} Barang`,
       icon: Boxes,
       tag: "Dikelola Gudang",
-      roles: ["admin", "bos", "gudang", "procurement", "pm"],
+      canView: can("products", "M") || can("products", "C") || can("products", "U"),
       onPress: () => onSelectCategory("barang"),
     },
     {
@@ -148,7 +150,7 @@ export function MasterCategoriesGrid({
       count: `${data.productCategories?.length || 0} Kategori`,
       icon: Layers,
       tag: "Dikelola Gudang",
-      roles: ["admin", "bos", "gudang", "procurement", "pm"],
+      canView: can("products", "M") || can("products", "C") || can("products", "U"),
       onPress: () => onSelectCategory("kategori-barang"),
     },
     {
@@ -159,7 +161,7 @@ export function MasterCategoriesGrid({
       count: `${data.expenseCategories?.length || 0} Pos Biaya`,
       icon: Receipt,
       tag: "Dikelola Finance",
-      roles: ["admin", "bos", "finance"],
+      canView: can("accounting", "L"),
       onPress: () => onSelectCategory("kategori-pengeluaran"),
     },
     {
@@ -170,7 +172,7 @@ export function MasterCategoriesGrid({
       count: `${data.costCenters?.length || 0} Cost Center`,
       icon: PieChart,
       tag: "Dikelola Finance",
-      roles: ["admin", "bos", "finance"],
+      canView: can("accounting", "L"),
       onPress: () => onSelectCategory("cost-center"),
     },
     {
@@ -181,7 +183,7 @@ export function MasterCategoriesGrid({
       count: "Aset Tetap",
       icon: FolderKanban,
       tag: "Dikelola Finance",
-      roles: ["admin", "bos", "finance"],
+      canView: can("fixed-assets", "C") || can("fixed-assets", "U"),
       onPress: () => onSelectCategory("kategori-aset"),
     },
     {
@@ -192,7 +194,7 @@ export function MasterCategoriesGrid({
       count: "Aset Tetap",
       icon: MapPin,
       tag: "Dikelola Operasional & GA",
-      roles: ["admin", "bos", "finance", "gudang", "procurement"],
+      canView: can("fixed-assets", "C") || can("fixed-assets", "U"),
       onPress: () => onSelectCategory("lokasi-aset"),
     },
     {
@@ -203,7 +205,7 @@ export function MasterCategoriesGrid({
       count: "Sistem",
       icon: Settings,
       tag: "Dikelola Admin / Bos",
-      roles: ["admin", "bos"],
+      canView: can("users", "U"),
       onPress: () => onSelectCategory("pengaturan-sistem"),
     },
   ];
@@ -211,7 +213,7 @@ export function MasterCategoriesGrid({
   const visibleCards = ALL_MASTER_CARDS.filter(
     (card) =>
       isPackageEnabled(card.pkg) &&
-      (user ? user.role === "super_admin" || card.roles.includes(user.role) : false),
+      (user ? user.role === "super_admin" || card.canView : false),
   );
 
   return (

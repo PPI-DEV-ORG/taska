@@ -480,6 +480,52 @@ export class PostingRules {
   }
 
   /**
+   * E4b: Valuasi Stok Masuk (Two-Step Inventory Valuation)
+   * Dipakai saat Finance/Procurement melengkapi HPP atas barang masuk yang diinput Gudang tanpa harga.
+   * Dr Persediaan (INVENTORY) / Cr Ekuitas Saldo Awal | Penyesuaian Persediaan | GRNI.
+   */
+  static buildInventoryValuationLines(
+    payload: {
+      productName: string;
+      qty: number;
+      unitCost: number;
+      unit?: string;
+      contraMode: "EQUITY_INITIAL" | "ADJUSTMENT" | "GRNI";
+      note?: string;
+    },
+    map: Record<string, string>,
+  ): JournalLineSpec[] {
+    const qty = Number(payload.qty || 0);
+    const unitCost = Number(payload.unitCost || 0);
+    const total = round(qty * unitCost);
+    if (qty <= 0 || total <= 0) return [];
+
+    const contraAccount =
+      payload.contraMode === "GRNI"
+        ? map.GRNI || "2108"
+        : payload.contraMode === "ADJUSTMENT"
+          ? map.INVENTORY_ADJUSTMENT || map.OTHER_INCOME || "7100"
+          : map.EQUITY_INITIAL || map.CAPITAL || "3101";
+
+    const suffix = payload.note?.trim() ? ` — ${payload.note.trim()}` : "";
+    const memo = `Valuasi Stok Masuk: ${payload.productName} (${qty}${payload.unit ? ` ${payload.unit}` : ""})${suffix}`;
+    return [
+      {
+        accountCode: map.INVENTORY || "1200",
+        debit: total,
+        credit: 0,
+        memo,
+      },
+      {
+        accountCode: contraAccount,
+        debit: 0,
+        credit: total,
+        memo,
+      },
+    ];
+  }
+
+  /**
    * E4: Penerimaan Barang (Receiving PO)
    */
   static buildReceivingLines(

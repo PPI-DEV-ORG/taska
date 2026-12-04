@@ -387,15 +387,21 @@ export function ModuleList({ def, title, headerExtra }: { def: ModuleDef; title?
         { key: "status", label: "Status", fmt: "status" as const, mobile: true },
       ];
     }
+    if (
+      ["supplier-pos", "purchase-requests", "receiving", "delivery-notes", "products", "stock", "opname", "damage-reports"].includes(def.key) &&
+      !can(def.key, "P")
+    ) {
+      return def.columns.filter((c) => c.fmt !== "rupiah");
+    }
     return def.columns;
-  }, [def.key, def.columns, invoiceTab]);
+  }, [def.key, def.columns, invoiceTab, can]);
 
   const allowed = canCreate(def, user!.role, user);
   const deleteAllowed = canDelete(def, user!.role, user);
-  const canManagePaymentTerms = def.key === "suppliers" && ["super_admin", "admin", "bos", "procurement", "finance"].includes(user!.role);
+  const canManagePaymentTerms = def.key === "suppliers" && can("suppliers", "U");
   const canManageRolesAndCompany =
     def.key === "users" &&
-    (["super_admin", "admin", "bos", "hr"].includes(user!.role) || hasUserPermission(user, "users", "U"));
+    (user!.role === "super_admin" || hasUserPermission(user, "users", "U"));
 
   const action =
     allowed || canManagePaymentTerms || canManageRolesAndCompany ? (

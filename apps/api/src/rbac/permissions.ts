@@ -257,7 +257,7 @@ export const PERMISSIONS: Record<string, Table> = {
     suppliers: "LCU",
     products: "LCU",
     productCategories: "LCU",
-    warehouses: "LCU",
+    warehouses: "L",
     expenseCategories: "L",
     costCenters: "L",
     projects: "L",
@@ -270,7 +270,6 @@ export const PERMISSIONS: Record<string, Table> = {
     expenses: "LCU",
     pocReports: "LCU",
     visitReports: "LCU",
-    maintenanceReports: "LCU",
     approvals: "LA",
     reports: "L",
   },
@@ -341,7 +340,6 @@ PERMISSIONS.FINANCE!.maintenance = "MLCUAPVE";
 PERMISSIONS.PM!.maintenance = "MLCUE";
 PERMISSIONS.TEKNISI!.maintenance = "MLCU";
 PERMISSIONS.PROCUREMENT!.maintenance = "ML";
-PERMISSIONS.GUDANG!.maintenance = "MLCU";
 PERMISSIONS.SE!.maintenance = "ML";
 PERMISSIONS.HR!.attendance = "LCUAPVE";
 PERMISSIONS.HR!.payroll = "LCUAPVE";

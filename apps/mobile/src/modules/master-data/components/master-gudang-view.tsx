@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { PageHeader, FormField } from "@/components/akuntra/basics";
 import { DataTable } from "@/components/akuntra/data-table";
 import { SearchableSelect } from "@/components/akuntra/dialogs";
+import { useApp } from "@/store/app-store";
 import { colors } from "@/tokens";
 
 interface MasterGudangViewProps {
@@ -37,8 +38,8 @@ export function MasterGudangView({
   const [gudangStatus, setGudangStatus] = React.useState<"Aktif" | "Nonaktif">("Aktif");
   const [saving, setSaving] = React.useState(false);
 
-  const isSuper = user?.role === "super_admin";
-  const canAddGudang = isSuper || user?.role === "procurement" || user?.role === "bos" || user?.role === "admin";
+  const { can } = useApp();
+  const canAddGudang = can("warehouses", "C") || can("warehouses", "U");
 
   function openCreate() {
     setEditingId(null);
