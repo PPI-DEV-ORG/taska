@@ -74,7 +74,8 @@ function Step({ n, title, hint }: { n: number; title: string; hint?: string }) {
 
 function Inner({ onClose, defaultLead }: { onClose: () => void; defaultLead: Row | null }) {
   const router = useRouter();
-  const { addRow, toast } = useApp();
+  const { addRow, toast, isPackageEnabled } = useApp();
+  const hasSupplyChain = isPackageEnabled("supply_chain");
 
   const [lead, setLead] = React.useState<Row | null>(defaultLead);
   const [customer, setCustomer] = React.useState<{ id: string; name: string } | null>(() =>
@@ -207,12 +208,22 @@ function Inner({ onClose, defaultLead }: { onClose: () => void; defaultLead: Row
 
           {/* 2. Barang & jasa */}
           <View>
-            <Step n={2} title="Barang & jasa" hint="Ambil dari stok gudang atau tambah manual (jasa, barang non-stok). Diskon bisa per item." />
+            <Step
+              n={2}
+              title="Barang & jasa"
+              hint={
+                hasSupplyChain
+                  ? "Ambil dari stok gudang atau tambah manual (jasa, barang non-stok). Diskon bisa per item."
+                  : "Tambah item barang atau jasa secara manual. Diskon bisa per item."
+              }
+            />
             <View className="flex-row flex-wrap gap-2 mb-2">
-              <Button size="sm" variant="outline" onPress={() => setPickerOpen(true)} className="flex-row items-center gap-1.5">
-                <Package size={14} color={colors.primary} />
-                <Text className="text-xs font-semibold text-primary">Pilih dari stok</Text>
-              </Button>
+              {hasSupplyChain ? (
+                <Button size="sm" variant="outline" onPress={() => setPickerOpen(true)} className="flex-row items-center gap-1.5">
+                  <Package size={14} color={colors.primary} />
+                  <Text className="text-xs font-semibold text-primary">Pilih dari stok</Text>
+                </Button>
+              ) : null}
               <Button
                 size="sm"
                 variant="outline"

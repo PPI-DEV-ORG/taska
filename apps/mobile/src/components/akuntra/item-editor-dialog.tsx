@@ -128,7 +128,8 @@ function ItemEditorInner({
   allowDiscount = true,
 }: ItemEditorDialogProps) {
   const item = rawItem ?? initialItem;
-  const { data, toast } = useApp();
+  const { data, toast, isPackageEnabled } = useApp();
+  const hasSupplyChain = isPackageEnabled("supply_chain");
 
   const isJasaInitial = item ? (item.itemType === "JASA" || item.isNonInventory || /^\[JASA\]/i.test(item.item || item.name || "")) : false;
   const rawPriceInitial = item ? (item.harga ?? item.price ?? 0) : 0;
@@ -138,7 +139,10 @@ function ItemEditorInner({
         : (item.sn || ""))
     : "";
 
-  const [mode, setMode] = React.useState<"master" | "custom">(() => (item?.productId ? "master" : item ? "custom" : "master"));
+  const [mode, setMode] = React.useState<"master" | "custom">(() =>
+    !hasSupplyChain ? "custom" : item?.productId ? "master" : item ? "custom" : "master",
+  );
+  const effectiveMode = hasSupplyChain ? mode : "custom";
   const [nonInvType, setNonInvType] = React.useState<"BARANG" | "JASA">(() => (isJasaInitial ? "JASA" : "BARANG"));
   const [selectedProductId, setSelectedProductId] = React.useState<string>(() => (item?.productId ? String(item.productId) : ""));
   const [name, setName] = React.useState(() => (item?.item || item?.name || item?.productName || item?.customName || ""));
@@ -306,30 +310,32 @@ function ItemEditorInner({
       </DialogHeader>
 
         <View className="gap-3.5 py-1">
-          {/* Tab Pilihan: Master Stok vs Item Manual */}
-          <View className="flex-row items-center gap-1.5 p-1 bg-muted/50 rounded-xl border border-border/60">
-            <Button
-              size="sm"
-              variant={mode === "master" ? "default" : "ghost"}
-              onPress={() => setMode("master")}
-              className="flex-1 h-8 rounded-lg flex-row items-center justify-center gap-1.5"
-            >
-              <Package size={13} color={mode === "master" ? "#fff" : colors.muted} />
-              <Text className="text-xs font-semibold">Master Stok Gudang</Text>
-            </Button>
-            <Button
-              size="sm"
-              variant={mode === "custom" ? "default" : "ghost"}
-              onPress={() => setMode("custom")}
-              className="flex-1 h-8 rounded-lg flex-row items-center justify-center gap-1.5"
-            >
-              <Wrench size={13} color={mode === "custom" ? "#fff" : colors.muted} />
-              <Text className="text-xs font-semibold">Item Manual / Jasa</Text>
-            </Button>
-          </View>
+          {/* Tab Pilihan: Master Stok vs Item Manual (hanya tampil jika paket supply_chain aktif) */}
+          {hasSupplyChain ? (
+            <View className="flex-row items-center gap-1.5 p-1 bg-muted/50 rounded-xl border border-border/60">
+              <Button
+                size="sm"
+                variant={effectiveMode === "master" ? "default" : "ghost"}
+                onPress={() => setMode("master")}
+                className="flex-1 h-8 rounded-lg flex-row items-center justify-center gap-1.5"
+              >
+                <Package size={13} color={effectiveMode === "master" ? "#fff" : colors.muted} />
+                <Text className="text-xs font-semibold">Master Stok Gudang</Text>
+              </Button>
+              <Button
+                size="sm"
+                variant={effectiveMode === "custom" ? "default" : "ghost"}
+                onPress={() => setMode("custom")}
+                className="flex-1 h-8 rounded-lg flex-row items-center justify-center gap-1.5"
+              >
+                <Wrench size={13} color={effectiveMode === "custom" ? "#fff" : colors.muted} />
+                <Text className="text-xs font-semibold">Item Manual / Jasa</Text>
+              </Button>
+            </View>
+          ) : null}
 
           {/* MODE 1: MASTER STOK */}
-          {mode === "master" ? (
+          {effectiveMode === "master" ? (
             <View className="gap-2.5">
               <FormField
                 label="Pilih Produk dari Master Stok"
@@ -565,7 +571,8 @@ function ItemEditorInner({
             />
           </FormField>
 
-          {/* Serial Number (SN) / Alokasi Unit */}
+          {/* Serial Number (SN) / Alokasi Unit (hanya tampil jika paket supply_chain aktif) */}
+          {hasSupplyChain ? (
           <View className="gap-1.5">
             <FormField
               label="Serial Number (SN) / Alokasi Unit (Opsional)"
@@ -628,6 +635,7 @@ function ItemEditorInner({
               </View>
             ) : null}
           </View>
+          ) : null}
 
           {/* Keterangan / Spesifikasi (Opsional) */}
           <FormField label="Keterangan / Spesifikasi Tambahan (Opsional)">

@@ -44,8 +44,9 @@ export class CreateUserDto {
   @IsEmail()
   email!: string;
 
-  @IsOptional() @IsString()
-  password?: string;
+  @IsString({ message: "Kata sandi wajib diisi" })
+  @MinLength(8, { message: "Kata sandi minimal 8 karakter" })
+  password!: string;
 
   @IsString()
   @MinLength(1)
@@ -99,6 +100,8 @@ export class UpdateUserDto {
   @IsOptional() @IsInt()
   warehouseId?: number | null;
 
-  @IsOptional() @IsString()
+  @IsOptional()
+  @IsString()
+  @MinLength(8, { message: "Kata sandi minimal 8 karakter" })
   password?: string;
 }

@@ -208,12 +208,31 @@ export function EventFormDialog({
     }
   }
 
+  const lookupRef = React.useRef({
+    customerMap,
+    projectMap,
+    leadMap,
+    invoiceMap,
+    supplierMap,
+    toast,
+  });
+  React.useEffect(() => {
+    lookupRef.current = { customerMap, projectMap, leadMap, invoiceMap, supplierMap, toast };
+  });
+
   React.useEffect(() => {
     if (!open || !eventId) return;
     let active = true;
     api<any>("GET", `/calendar/events/${eventId}`)
       .then((e) => {
         if (!active) return;
+        const {
+          customerMap: cMap,
+          projectMap: pMap,
+          leadMap: lMap,
+          invoiceMap: iMap,
+          supplierMap: sMap,
+        } = lookupRef.current;
         setTitle(e.title ?? ""); setCategory(e.category ?? "MEETING");
         setStartDate(occurrenceDate || wibKey(e.startDate)); setStartTime(wibTime(e.startDate));
         setEndDate(e.endDate ? wibKey(e.endDate) : ""); setEndTime(e.endDate ? wibTime(e.endDate) : "10:00");
@@ -242,19 +261,19 @@ export function EventFormDialog({
         );
         setWhatsappGroupJid(e.whatsappGroupJid ?? "");
         setWhatsappPhone(e.whatsappPhone ?? "");
-        setCustomerLabel(customerMap.find((x) => x.id === e.customerId)?.label ?? (e.customer?.company || e.customer?.nama || e.customer?.name || ""));
+        setCustomerLabel(cMap.find((x) => x.id === e.customerId)?.label ?? (e.customer?.company || e.customer?.nama || e.customer?.name || ""));
         setCustomerId(e.customerId ? Number(e.customerId) : null);
-        setProjectLabel(projectMap.find((x) => x.id === e.projectId)?.label ?? (e.project?.name ? `${e.project.code || ""} - ${e.project.name}` : ""));
+        setProjectLabel(pMap.find((x) => x.id === e.projectId)?.label ?? (e.project?.name ? `${e.project.code || ""} - ${e.project.name}` : ""));
         setProjectId(e.projectId ? Number(e.projectId) : null);
-        setLeadLabel(leadMap.find((x) => x.id === e.leadId)?.label ?? (e.lead?.company || e.lead?.nama || ""));
+        setLeadLabel(lMap.find((x) => x.id === e.leadId)?.label ?? (e.lead?.company || e.lead?.nama || ""));
         setLeadId(e.leadId ? Number(e.leadId) : null);
-        setInvoiceLabel(invoiceMap.find((x) => x.id === e.invoiceId)?.label ?? (e.invoice?.number || ""));
+        setInvoiceLabel(iMap.find((x) => x.id === e.invoiceId)?.label ?? (e.invoice?.number || ""));
         setInvoiceId(e.invoiceId ? Number(e.invoiceId) : null);
-        setSupplierLabel(supplierMap.find((x) => x.id === e.supplierId)?.label ?? (e.supplier?.name || e.supplier?.nama || ""));
+        setSupplierLabel(sMap.find((x) => x.id === e.supplierId)?.label ?? (e.supplier?.name || e.supplier?.nama || ""));
         setSupplierId(e.supplierId ? Number(e.supplierId) : null);
       })
       .catch((err) => {
-        if (active) toast(err?.message ?? "Gagal memuat agenda", "danger");
+        if (active) lookupRef.current.toast(err?.message ?? "Gagal memuat agenda", "danger");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -262,7 +281,7 @@ export function EventFormDialog({
     return () => {
       active = false;
     };
-  }, [open, eventId, occurrenceDate, customerMap, projectMap, leadMap, invoiceMap, supplierMap, toast]);
+  }, [open, eventId, occurrenceDate]);
 
   React.useEffect(() => {
     if (!open) return;

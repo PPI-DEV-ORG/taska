@@ -2,12 +2,14 @@ import { poItemNetUnit, receivingPpnInfo, receivingUnitCost, splitPurchasePaymen
 import {
   Injectable,
   Inject,
+  Optional,
   forwardRef,
   BadRequestException,
   ConflictException,
   NotFoundException,
 } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { EntitlementsService } from "../entitlements/entitlements.service.js";
 import { MappingService } from "./mapping.service.js";
 import { PeriodService } from "./period.service.js";
 import { PostRequest, JournalLineSpec, round, CUTOFF_DATE } from "./accounting.types.js";
@@ -35,6 +37,8 @@ export class PostingService {
     private readonly mappingService: MappingService,
     @Inject(forwardRef(() => PeriodService))
     private readonly periodService: any,
+    @Optional()
+    private readonly entitlements?: EntitlementsService,
   ) {}
 
   private async generateJournalNumber(date: Date, client: any): Promise<string> {
@@ -62,6 +66,9 @@ export class PostingService {
    * Post single balanced journal entry
    */
   async post(request: PostRequest, tx?: any): Promise<any> {
+    if (this.entitlements && !this.entitlements.isEnabled("finance")) {
+      return null;
+    }
     const runInTx = async (client: any) => {
       const entryDate = new Date(request.date);
 
@@ -299,6 +306,9 @@ export class PostingService {
     userId?: number,
     tx?: any,
   ): Promise<any> {
+    if (this.entitlements && !this.entitlements.isEnabled("finance")) {
+      return null;
+    }
     const runInTx = async (client: any) => {
       let existing: any = null;
       let effectiveReason = "Pembalikan jurnal otomatis";
@@ -412,6 +422,9 @@ export class PostingService {
    * Bila berubah -> balik versi lama, lalu posting versi baru (version naik).
    */
   async repost(request: PostRequest, tx?: any): Promise<any> {
+    if (this.entitlements && !this.entitlements.isEnabled("finance")) {
+      return null;
+    }
     const runInTx = async (client: any) => {
       if (request.sourceType && request.sourceId && request.event) {
         const existing = await this.findActive(client, request.sourceType, request.sourceId, request.event);

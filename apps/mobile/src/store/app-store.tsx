@@ -41,6 +41,17 @@ import {
   removeStorageItem,
   setStorageItem,
 } from "@/lib/storage";
+import {
+  CORE_ONLY_ENTITLEMENTS,
+  DEFAULT_ENTITLEMENTS,
+  isClientModuleEnabled,
+  isPackageEnabled as checkPackageEnabled,
+  isBridgeEnabled as checkBridgeEnabled,
+  setClientEntitlements,
+  type BridgeKey,
+  type EntitlementsSnapshot,
+  type PackageKey,
+} from "@/lib/entitlements";
 import { formatAuditAction, isHttpAuditAction } from "@/lib/audit-format";
 import {
   PATHS, adaptRows, adaptApprovalList, adaptNotifList, adaptRow, normalizeNotifHref,
@@ -141,6 +152,7 @@ const STORAGE_CACHE_APPROVALS_KEY = "akuntra.offline.approvals.v1";
 const STORAGE_CACHE_COMPANY_KEY = "akuntra.offline.company.v1";
 const STORAGE_CACHE_DOC_FORMATS_KEY = "akuntra.offline.docFormats.v1";
 const STORAGE_CACHE_ROLES_KEY = "akuntra.offline.roles.v1";
+const STORAGE_CACHE_ENTITLEMENTS_KEY = "akuntra.offline.entitlements.v1";
 
 let cacheDbTimer: ReturnType<typeof setTimeout> | null = null;
 function scheduleCacheDbWrite(next: DB) {
@@ -279,6 +291,9 @@ type Ctx = {
   saveRole: (role: Partial<RoleDef> & { name: string }, isEdit?: boolean) => Promise<RoleDef[] | null>;
   deleteRole: (code: string) => Promise<RoleDef[] | null>;
   applyStandardRoles: (codes?: string[]) => Promise<RoleDef[] | null>;
+  entitlements: EntitlementsSnapshot;
+  isPackageEnabled: (pkg: PackageKey) => boolean;
+  isBridgeEnabled: (bridge: BridgeKey) => boolean;
 };
 
 const AppContext = React.createContext<Ctx | null>(null);
@@ -509,6 +524,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     readStorageJson<OfflineQueueItem[]>(STORAGE_QUEUE_KEY, []),
   );
   const [hydrated, setHydrated] = React.useState(false);
+  const [entitlements, setEntitlements] = React.useState<EntitlementsSnapshot>(() => {
+    const cached = readStorageJson<EntitlementsSnapshot | null>(STORAGE_CACHE_ENTITLEMENTS_KEY, null);
+    const initial = cached && Array.isArray(cached.enabledPackages) ? cached : CORE_ONLY_ENTITLEMENTS;
+    setClientEntitlements(initial);
+    return initial;
+  });
+  const entitlementsLoadedRef = React.useRef<boolean>(false);
   const seq = React.useRef(100);
   const syncingRef = React.useRef(false);
 
@@ -578,16 +600,45 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const activeUser = targetUser ?? userRef.current;
     const role = (activeUser?.role || "").toLowerCase() as Role;
 
+    // Muat entitlements lebih dulu saat sesi baru / belum terverifikasi dari server (fail-closed + cache lokal).
+    const needSettings = !settingsLoadedRef.current;
+    if (needSettings || !entitlementsLoadedRef.current) {
+      try {
+        const entRes = await api<EntitlementsSnapshot>("GET", "/entitlements");
+        if (entRes && Array.isArray(entRes.enabledPackages)) {
+          setClientEntitlements(entRes);
+          setEntitlements(entRes);
+          writeStorageJson(STORAGE_CACHE_ENTITLEMENTS_KEY, entRes);
+          entitlementsLoadedRef.current = true;
+        }
+      } catch (err: any) {
+        const msg = String(err?.message ?? "");
+        const status = Number(err?.status ?? err?.statusCode ?? 0);
+        // Hanya fallback ke "all" jika server adalah versi lama yang memang mengembalikan HTTP 404.
+        // Jika API sedang down / offline (network error / 5xx), tetap pertahankan cache terakhir atau fail-closed (core saja).
+        if (status === 404 || /404|Cannot GET \/api\/entitlements/i.test(msg)) {
+          setClientEntitlements(DEFAULT_ENTITLEMENTS);
+          setEntitlements(DEFAULT_ENTITLEMENTS);
+          entitlementsLoadedRef.current = true;
+        }
+      }
+    }
+
     const modulesToFetch = (targetModules ?? EAGER_MODULES).filter((m) => {
       if (m === "audit-log" && role !== "super_admin" && role !== "admin" && role !== "bos") return false;
+      if (["serials", "movements", "reservations"].includes(m) && !checkPackageEnabled("supply_chain")) return false;
+      if (["invoiceIn", "payrollSlips"].includes(m)) {
+        return m === "invoiceIn" ? checkPackageEnabled("finance") : checkPackageEnabled("hr");
+      }
+      if (!isClientModuleEnabled(m)) return false;
       return true;
     });
 
     const isApprover = canUserApprove(activeUser);
     const needStockSummary =
-      !targetModules ||
-      targetModules.some((m) => ["stock", "products", "serials", "warehouses", "opname", "invoices", "quotations", "projects"].includes(m));
-    const needSettings = !settingsLoadedRef.current;
+      checkPackageEnabled("supply_chain") &&
+      (!targetModules ||
+        targetModules.some((m) => ["stock", "products", "serials", "warehouses", "opname", "invoices", "quotations", "projects"].includes(m)));
 
     const [pairs, notifRes, appr, stockRes, companyRes, docFmtRes, rolesRes] = await Promise.all([
       Promise.all(
@@ -813,6 +864,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (Array.isArray(cachedRoles) && cachedRoles.length > 0) {
           setClientDynamicRoles(cachedRoles);
           setRoles(getClientDynamicRoles());
+        }
+        const cachedEnt = readStorageJson<EntitlementsSnapshot | null>(STORAGE_CACHE_ENTITLEMENTS_KEY, null);
+        if (cachedEnt && Array.isArray(cachedEnt.enabledPackages)) {
+          setClientEntitlements(cachedEnt);
+          setEntitlements(cachedEnt);
         }
       }
       if (!getAccess()) {
@@ -1797,6 +1853,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try { await api("POST", "/notifications/read-all"); } catch {}
   }, []);
 
+  const isPackageEnabled = React.useCallback(
+    (pkg: PackageKey) => {
+      if (pkg === "core" || entitlements.allEnabled) return true;
+      return entitlements.enabledPackages.includes(pkg);
+    },
+    [entitlements],
+  );
+
+  const isBridgeEnabled = React.useCallback(
+    (bridge: BridgeKey) => {
+      if (entitlements.allEnabled) return true;
+      return Boolean(entitlements.bridges?.[bridge]) || checkBridgeEnabled(bridge);
+    },
+    [entitlements],
+  );
+
   const value = React.useMemo<Ctx>(
     () => ({
       user, can, login, logout, updateProfile, data, addRow, patchRow, setStatus, createQuotationFromLead,
@@ -1809,11 +1881,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       companyProfile, updateCompanyProfile,
       docFormats, updateDocFormats,
       roles, saveRole, deleteRole, applyStandardRoles,
+      entitlements, isPackageEnabled, isBridgeEnabled,
     }),
     [user, can, login, logout, updateProfile, data, addRow, patchRow, setStatus, createQuotationFromLead, deleteRow,
      history, pushHistory, loadHistory, approvals, refreshApprovals, decide, myNotifs, unread, markRead, markAllRead,
      toast, offline, pendingQueue.length, syncOfflineQueue, reload, refreshModule, hydrated, theme, toggleTheme,
-     companyProfile, updateCompanyProfile, docFormats, updateDocFormats, roles, saveRole, deleteRole, applyStandardRoles],
+     companyProfile, updateCompanyProfile, docFormats, updateDocFormats, roles, saveRole, deleteRole, applyStandardRoles,
+     entitlements, isPackageEnabled, isBridgeEnabled],
   );
 
   return (

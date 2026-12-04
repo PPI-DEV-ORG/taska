@@ -11,10 +11,12 @@ import {
 } from "@nestjs/common";
 import type { Response } from "express";
 import { CurrentUser, type RequestUser } from "../common/decorators/current-user.decorator.js";
+import { RequirePackage } from "../entitlements/require-package.decorator.js";
 import { AiAgentService } from "./ai-agent.service.js";
 import { SendAiChatDto, UpdateAiSettingsDto } from "./dto.js";
 
 @Controller("ai-agent")
+@RequirePackage("ai_chatbot")
 export class AiAgentController {
   constructor(private readonly service: AiAgentService) {}
 

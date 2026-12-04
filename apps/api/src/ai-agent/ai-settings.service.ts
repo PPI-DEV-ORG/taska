@@ -68,10 +68,19 @@ export class AiSettingsService {
   ) {}
 
   private deriveKey(): Buffer {
-    const secret =
-      this.config.get<string>("APP_ENCRYPTION_KEY") ||
-      this.config.get<string>("JWT_SECRET") ||
-      "akuntra-local-fallback-key";
+    const appKey = this.config.get<string>("APP_ENCRYPTION_KEY")?.trim();
+    const jwtSecret = this.config.get<string>("JWT_SECRET")?.trim();
+    const secret = appKey || jwtSecret;
+    if (!secret) {
+      throw new Error(
+        "APP_ENCRYPTION_KEY belum dikonfigurasi di .env. Enkripsi API key AI ditolak demi keamanan.",
+      );
+    }
+    if (!appKey) {
+      this.logger.warn(
+        "APP_ENCRYPTION_KEY belum diset; sementara memakai JWT_SECRET. Disarankan menyetel APP_ENCRYPTION_KEY terpisah di .env.",
+      );
+    }
     return createHash("sha256").update(secret).digest();
   }
 

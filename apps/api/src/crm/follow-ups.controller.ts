@@ -2,8 +2,10 @@ import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Query } from "
 import { FollowUpsService } from "./follow-ups.service.js";
 import { CrmListQuery, FollowUpDto, UpdateFollowUpDto } from "./dto.js";
 import { CurrentUser, type RequestUser } from "../common/decorators/current-user.decorator.js";
+import { RequirePackage } from "../entitlements/require-package.decorator.js";
 
 @Controller("follow-ups")
+@RequirePackage("crm")
 export class FollowUpsController {
   constructor(private readonly service: FollowUpsService) {}
 

@@ -45,7 +45,7 @@ type ActionItem = {
 
 export function VisitExtras({ row, onRefresh }: { row: Row; onRefresh?: () => void }) {
   const router = useRouter();
-  const { data, user, toast, patchRow, setStatus, refreshModule, companyProfile } = useApp();
+  const { data, user, toast, patchRow, setStatus, refreshModule, companyProfile, isPackageEnabled } = useApp();
   const visitRows = data["visit-reports"];
 
   const [pdfBusy, setPdfBusy] = React.useState(false);
@@ -501,6 +501,7 @@ export function VisitExtras({ row, onRefresh }: { row: Row; onRefresh?: () => vo
       />
 
       {/* ─── Biaya & Pengeluaran Kunjungan (Reimbursement) ─── */}
+      {isPackageEnabled("finance") ? (
       <Panel
         title="Biaya & Pengeluaran Kunjungan"
         subtitle="Pencatatan dana perusahaan serta klaim reimbursement dana talangan pribadi karyawan"
@@ -586,6 +587,7 @@ export function VisitExtras({ row, onRefresh }: { row: Row; onRefresh?: () => vo
           )}
         </View>
       </Panel>
+      ) : null}
 
       {/* ─── Galeri Dokumentasi Foto & Dokumen PDF ─── */}
       <DocumentationPhotosPanel

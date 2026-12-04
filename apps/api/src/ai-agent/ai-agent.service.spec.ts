@@ -6,6 +6,7 @@ import { LlmProviderService } from "./llm-provider.service.js";
 import { AiSettingsService } from "./ai-settings.service.js";
 import { AgentToolsService } from "./agent-tools.service.js";
 import { AiAgentService } from "./ai-agent.service.js";
+import { EntitlementsService } from "../entitlements/entitlements.service.js";
 
 function makeConfig(values: Record<string, string | undefined>): ConfigService {
   return {
@@ -471,5 +472,44 @@ describe("AiSettingsService Encryption", () => {
     expect(JSON.stringify(pub)).not.toContain("AIzaSy_SECRET_12345");
     const eff = await svc.getEffectiveConfig();
     expect(eff.apiKey).toBe("AIzaSy_SECRET_12345");
+  });
+});
+
+describe("AI Agent Modular Entitlements Boundary", () => {
+  it("menyembunyikan tool, quick prompt, dan menolak akses keuangan saat hanya supply_chain + ai_chatbot yang aktif", async () => {
+    const entitlements = new EntitlementsService(
+      makeConfig({ ENABLED_PACKAGES: "supply_chain,ai_chatbot" }),
+    );
+    const tools = new AgentToolsService(
+      {} as never,
+      {} as never,
+      {} as never,
+      undefined,
+      entitlements,
+    );
+
+    const allowedNames = tools.getAllowedTools(superAdminUser).map((t) => t.function.name);
+    expect(allowedNames).toContain("get_stock_overview");
+    expect(allowedNames).toContain("get_procurement_overview");
+    expect(allowedNames).not.toContain("get_financial_report");
+    expect(allowedNames).not.toContain("get_leads_overview");
+    expect(allowedNames).not.toContain("get_projects_overview");
+    expect(allowedNames).not.toContain("get_attendance_summary");
+
+    const prompts = tools.getSuggestedPrompts(superAdminUser);
+    expect(prompts.some((p) => /stok/i.test(p))).toBe(true);
+    expect(prompts.some((p) => /keuangan|laba rugi|neraca/i.test(p))).toBe(false);
+    expect(prompts.some((p) => /leads/i.test(p))).toBe(false);
+    expect(prompts.some((p) => /proyek/i.test(p))).toBe(false);
+
+    const finRes = await tools.executeTool(
+      "get_financial_report",
+      { reportType: "income-statement" },
+      superAdminUser,
+    );
+    expect(finRes.allowed).toBe(false);
+
+    const attRes = await tools.executeTool("get_attendance_summary", {}, superAdminUser);
+    expect(attRes.allowed).toBe(false);
   });
 });

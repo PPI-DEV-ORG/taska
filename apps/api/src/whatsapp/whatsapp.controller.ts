@@ -3,8 +3,10 @@ import { WhatsappService } from "./whatsapp.service.js";
 import { WhatsappScheduleService, type WaScheduleNotificationSettings } from "./whatsapp-schedule.service.js";
 import { WhatsappAttendanceService, type WaAttendanceNotificationSettings } from "./whatsapp-attendance.service.js";
 import { Require } from "../common/decorators/require-permission.decorator.js";
+import { RequirePackage } from "../entitlements/require-package.decorator.js";
 
 @Controller("whatsapp")
+@RequirePackage("wa_bot")
 export class WhatsappController {
   constructor(
     private readonly service: WhatsappService,
