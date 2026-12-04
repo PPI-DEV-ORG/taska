@@ -39,12 +39,13 @@ const FONT_BOLD: Partial<ExcelJS.Font> = { name: "Calibri", size: 10, bold: true
 const RP_FMT = '"Rp "#,##0';
 
 function defaultExcelSignatures(dto: GenerateDocumentDto, companyName: string): DocumentSignatureDto[] {
-  if (dto.signatures && dto.signatures.length > 0) return dto.signatures;
+  if (dto.signatures && dto.signatures.length > 0) return dto.signatures.slice(0, 4);
   switch (dto.docType) {
     case "serah-terima":
       return [
         { heading: "PIHAK PERTAMA", subtitle: "Yang Menyerahkan", company: companyName },
         { heading: "PIHAK KEDUA", subtitle: "Yang Menerima", company: dto.partyRight?.company || "" },
+        { heading: "Mengetahui", company: companyName },
       ];
     case "surat-jalan":
       return [
@@ -53,13 +54,13 @@ function defaultExcelSignatures(dto: GenerateDocumentDto, companyName: string): 
         { heading: "Penerima", subtitle: "Stempel & tanggal terima" },
       ];
     case "penawaran":
+      return [{ heading: "Hormat kami", title: "Sales", company: companyName }];
     case "invoice":
       return [{ heading: "Hormat kami", company: companyName }];
     case "po":
       return [
-        { heading: "Dibuat oleh", company: companyName },
-        { heading: "Disetujui oleh", company: companyName },
-        { heading: "Konfirmasi vendor", subtitle: "Nama & stempel", company: dto.partyLeft?.company || "" },
+        { heading: "Dibuat oleh", title: "Procurement", company: companyName },
+        { heading: "Disetujui oleh", title: "Finance", company: companyName },
       ];
     case "so":
       return [
@@ -210,7 +211,7 @@ export async function buildUnifiedDocumentExcel(
       "Proyek",
       [`Nama proyek: ${dto.projectName || "-"}`],
       "Dokumen",
-      [`Nomor PO/SPK: ${dto.refPoNumber || "-"}`],
+      [`${dto.refPoLabel?.trim() || "Ref. SO"}: ${dto.refPoNumber || "-"}`],
     );
   } else if (dto.docType === "surat-jalan") {
     addTwoColBox(
@@ -222,7 +223,7 @@ export async function buildUnifiedDocumentExcel(
       ],
       "Pengiriman",
       [
-        `Nomor PO/SPK: ${dto.refPoNumber || "-"}`,
+        `${dto.refPoLabel?.trim() || "Ref. SO"}: ${dto.refPoNumber || "-"}`,
         `Kendaraan / No. polisi: ${dto.vehicle || "-"}`,
         `Pengemudi/Kurir: ${dto.driver || "-"}`,
       ],
@@ -251,7 +252,7 @@ export async function buildUnifiedDocumentExcel(
     );
   } else if (dto.docType === "invoice") {
     if (dto.dueDate?.trim()) addMetaRow("Jatuh tempo", dto.dueDate);
-    if (dto.refPoNumber?.trim()) addMetaRow("Ref. PO/SPK", dto.refPoNumber);
+    if (dto.refPoNumber?.trim()) addMetaRow(dto.refPoLabel?.trim() || "Ref. SO", dto.refPoNumber);
     if (dto.refDeliveryNumber?.trim()) addMetaRow("Ref. Surat Jalan", dto.refDeliveryNumber);
     addMetaRow("Ditagihkan kepada", dto.partyLeft?.company || "-");
     if (dto.partyLeft?.pic?.trim()) addMetaRow("Up.", dto.partyLeft.pic);
@@ -493,13 +494,26 @@ export async function buildUnifiedDocumentExcel(
   row += 2;
   const sigs = defaultExcelSignatures(dto, lh.companyName);
   const sigCount = Math.max(1, sigs.length);
-  const span = Math.max(1, Math.floor(colCount / sigCount));
   for (let c = 1; c <= colCount; c++) {
     ws.getCell(row, c).border = { top: { style: "medium", color: { argb: accentArgb } } };
   }
   sigs.forEach((s, i) => {
-    const startC = i * span + 1;
-    const endC = i === sigCount - 1 ? colCount : Math.min(colCount, (i + 1) * span);
+    let startC: number;
+    let endC: number;
+    let horiz: "left" | "center" = "center";
+    if (sigCount === 1) {
+      startC = 1;
+      endC = Math.min(colCount, 2);
+      horiz = "left";
+    } else if (sigCount === 2) {
+      const half = Math.max(1, Math.min(2, Math.floor(colCount / 2)));
+      startC = i === 0 ? 1 : Math.max(half + 1, colCount - half + 1);
+      endC = i === 0 ? half : colCount;
+    } else {
+      const span = Math.max(1, Math.floor(colCount / sigCount));
+      startC = i * span + 1;
+      endC = i === sigCount - 1 ? colCount : Math.min(colCount, (i + 1) * span);
+    }
     if (startC <= colCount) {
       if (endC > startC) {
         ws.mergeCells(row, startC, row, endC);
@@ -509,21 +523,21 @@ export async function buildUnifiedDocumentExcel(
       }
       ws.getCell(row, startC).value = s.heading;
       ws.getCell(row, startC).font = FONT_BOLD;
-      ws.getCell(row, startC).alignment = { horizontal: "center" };
+      ws.getCell(row, startC).alignment = { horizontal: horiz };
 
       ws.getCell(row + 1, startC).value = s.subtitle || "";
       ws.getCell(row + 1, startC).font = { name: "Calibri", size: 9, color: { argb: "FF5A6078" } };
-      ws.getCell(row + 1, startC).alignment = { horizontal: "center" };
+      ws.getCell(row + 1, startC).alignment = { horizontal: horiz };
 
       ws.getCell(row + 5, startC).value = `( ${s.name?.trim() || "........................"} )`;
       ws.getCell(row + 5, startC).font = FONT_BOLD;
-      ws.getCell(row + 5, startC).alignment = { horizontal: "center" };
+      ws.getCell(row + 5, startC).alignment = { horizontal: horiz };
 
       ws.getCell(row + 6, startC).value = [s.title?.trim(), s.company?.trim()]
         .filter((v): v is string => Boolean(v) && v !== "-")
         .join(" · ");
       ws.getCell(row + 6, startC).font = { name: "Calibri", size: 9, color: { argb: "FF5A6078" } };
-      ws.getCell(row + 6, startC).alignment = { horizontal: "center" };
+      ws.getCell(row + 6, startC).alignment = { horizontal: horiz };
     }
   });
 

@@ -120,4 +120,31 @@ describe("Unified Document PDF & Excel Builders", () => {
     const pdfBuf = await buildUnifiedDocumentPdf(dto, SAMPLE_LH);
     expect(pdfBuf.length).toBeGreaterThan(2000);
   });
+
+  it("mengatur label Ref. SO default dan layout TTD 1/2/3/4 sesuai aturan", () => {
+    const invDef = buildUnifiedDocDefinition(makeDto("invoice", { refPoNumber: "SO/2026/12/001" }), SAMPLE_LH);
+    const invContent = invDef.content as Array<Record<string, any>>;
+    const invText = JSON.stringify(invContent);
+    expect(invText).toContain("Ref. SO: ");
+    expect(invText).not.toContain("Ref. PO/SPK");
+    const invSigCols = invContent[invContent.length - 1].stack[1].columns as Array<Record<string, any>>;
+    expect(invSigCols.length).toBe(2);
+    expect(invSigCols[0].stack[0].alignment).toBe("left");
+
+    const poDef = buildUnifiedDocDefinition(makeDto("po"), SAMPLE_LH);
+    const poContent = poDef.content as Array<Record<string, any>>;
+    const poSigCols = poContent[poContent.length - 1].stack[1].columns as Array<Record<string, any>>;
+    expect(poSigCols.length).toBe(3);
+    expect(JSON.stringify(poSigCols)).toContain("Procurement");
+    expect(JSON.stringify(poSigCols)).toContain("Finance");
+
+    const stDef = buildUnifiedDocDefinition(makeDto("serah-terima"), SAMPLE_LH);
+    const stContent = stDef.content as Array<Record<string, any>>;
+    const stSigCols = stContent[stContent.length - 1].stack[1].columns as Array<Record<string, any>>;
+    expect(stSigCols.length).toBe(5);
+
+    const penDef = buildUnifiedDocDefinition(makeDto("penawaran"), SAMPLE_LH);
+    const penContent = penDef.content as Array<Record<string, any>>;
+    expect(JSON.stringify(penContent[penContent.length - 1])).toContain("Sales");
+  });
 });

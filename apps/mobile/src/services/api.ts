@@ -1010,6 +1010,7 @@ export interface DocumentGeneratePayload {
   intro?: string;
   closing?: string;
   projectName?: string;
+  refPoLabel?: string;
   refPoNumber?: string;
   refDeliveryNumber?: string;
   refVendorQuote?: string;

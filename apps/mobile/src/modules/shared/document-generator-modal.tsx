@@ -102,6 +102,7 @@ function defaultSignaturesFor(
       return [
         { heading: "PIHAK PERTAMA", subtitle: "Yang Menyerahkan", name: partyLeft?.pic || "", title: partyLeft?.title || "", company: partyLeft?.company || companyName },
         { heading: "PIHAK KEDUA", subtitle: "Yang Menerima", name: partyRight?.pic || "", title: partyRight?.title || "", company: partyRight?.company || "" },
+        { heading: "Mengetahui", subtitle: "", name: "", title: "", company: companyName },
       ];
     case "surat-jalan":
       return [
@@ -110,13 +111,13 @@ function defaultSignaturesFor(
         { heading: "Penerima", subtitle: "Stempel dan tanggal terima", name: partyLeft?.pic || "", title: "", company: partyLeft?.company || "" },
       ];
     case "penawaran":
+      return [{ heading: "Hormat kami", subtitle: "", name: "", title: "Sales", company: companyName }];
     case "invoice":
       return [{ heading: "Hormat kami", subtitle: "", name: "", title: "", company: companyName }];
     case "po":
       return [
-        { heading: "Dibuat oleh", subtitle: "", name: "", title: "", company: companyName },
-        { heading: "Disetujui oleh", subtitle: "", name: "", title: "", company: companyName },
-        { heading: "Konfirmasi vendor", subtitle: "Nama dan stempel", name: partyLeft?.pic || "", title: "", company: partyLeft?.company || "" },
+        { heading: "Dibuat oleh", subtitle: "", name: "", title: "Procurement", company: companyName },
+        { heading: "Disetujui oleh", subtitle: "", name: "", title: "Finance", company: companyName },
       ];
     case "so":
       return [
@@ -377,6 +378,32 @@ export function DocumentGeneratorModal({
     });
   }
 
+  function addSignature() {
+    setForm((prev) => {
+      const current = prev.signatures ?? [];
+      if (current.length >= 4) return prev;
+      const next = {
+        ...prev,
+        signatures: [
+          ...current,
+          { heading: "Mengetahui", subtitle: "", name: "", title: "", company: "" },
+        ],
+      };
+      persistIfEnabled(next);
+      return next;
+    });
+  }
+
+  function removeSignature(idx: number) {
+    setForm((prev) => {
+      const current = prev.signatures ?? [];
+      if (current.length <= 1) return prev;
+      const next = { ...prev, signatures: current.filter((_, i) => i !== idx) };
+      persistIfEnabled(next);
+      return next;
+    });
+  }
+
   function handleResetDraft() {
     if (persistDraftKey) {
       setStorageItem(persistDraftKey, "");
@@ -506,9 +533,25 @@ export function DocumentGeneratorModal({
                     <Text className="text-xs font-semibold">Jatuh Tempo</Text>
                     <Input value={form.dueDate || ""} onChangeText={(v) => updateField("dueDate", v)} placeholder="Tanggal" />
                   </View>
-                  <View className="flex-1 min-w-[140px] gap-1">
-                    <Text className="text-xs font-semibold">Ref. PO / SPK</Text>
-                    <Input value={form.refPoNumber || ""} onChangeText={(v) => updateField("refPoNumber", v)} placeholder="Nomor PO/SPK" />
+                  <View className="flex-1 min-w-[160px] gap-1">
+                    <View className="flex-row items-center justify-between gap-1">
+                      <Text className="text-xs font-semibold">{form.refPoLabel || "Ref. SO"}</Text>
+                      <View className="flex-row items-center gap-1">
+                        {(["Ref. SO", "Ref. PO"] as const).map((lbl) => {
+                          const active = (form.refPoLabel || "Ref. SO") === lbl;
+                          return (
+                            <Pressable
+                              key={lbl}
+                              onPress={() => updateField("refPoLabel", lbl)}
+                              className={`px-1.5 py-0.5 rounded border ${active ? "bg-primary/15 border-primary" : "bg-card border-border"}`}
+                            >
+                              <Text className={`text-[10px] font-semibold ${active ? "text-primary" : "text-muted-foreground"}`}>{lbl}</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                    <Input value={form.refPoNumber || ""} onChangeText={(v) => updateField("refPoNumber", v)} placeholder="Nomor SO / PO" />
                   </View>
                   <View className="flex-1 min-w-[140px] gap-1">
                     <Text className="text-xs font-semibold">Ref. Surat Jalan</Text>
@@ -529,8 +572,28 @@ export function DocumentGeneratorModal({
                     <Input value={form.projectName || ""} onChangeText={(v) => updateField("projectName", v)} placeholder="Nama proyek" />
                   </View>
                   <View className="flex-1 min-w-[160px] gap-1">
-                    <Text className="text-xs font-semibold">Nomor PO / SPK</Text>
-                    <Input value={form.refPoNumber || ""} onChangeText={(v) => updateField("refPoNumber", v)} placeholder="Nomor PO/SPK" />
+                    <View className="flex-row items-center justify-between gap-1">
+                      <Text className="text-xs font-semibold">
+                        {form.docType === "so" ? (form.refPoLabel || "Ref. PO Pelanggan") : (form.refPoLabel || "Ref. SO")}
+                      </Text>
+                      {form.docType === "serah-terima" ? (
+                        <View className="flex-row items-center gap-1">
+                          {(["Ref. SO", "Ref. PO"] as const).map((lbl) => {
+                            const active = (form.refPoLabel || "Ref. SO") === lbl;
+                            return (
+                              <Pressable
+                                key={lbl}
+                                onPress={() => updateField("refPoLabel", lbl)}
+                                className={`px-1.5 py-0.5 rounded border ${active ? "bg-primary/15 border-primary" : "bg-card border-border"}`}
+                              >
+                                <Text className={`text-[10px] font-semibold ${active ? "text-primary" : "text-muted-foreground"}`}>{lbl}</Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      ) : null}
+                    </View>
+                    <Input value={form.refPoNumber || ""} onChangeText={(v) => updateField("refPoNumber", v)} placeholder="Nomor SO / PO" />
                   </View>
                 </>
               ) : null}
@@ -538,7 +601,23 @@ export function DocumentGeneratorModal({
                 <>
                   {form.docType === "surat-jalan" ? (
                     <View className="flex-1 min-w-[200px] gap-1.5">
-                      <Text className="text-xs font-semibold">Nomor PO / SO / SPK (Opsional)</Text>
+                      <View className="flex-row items-center justify-between gap-1">
+                        <Text className="text-xs font-semibold">{form.refPoLabel || "Ref. SO"} (Opsional)</Text>
+                        <View className="flex-row items-center gap-1">
+                          {(["Ref. SO", "Ref. PO"] as const).map((lbl) => {
+                            const active = (form.refPoLabel || "Ref. SO") === lbl;
+                            return (
+                              <Pressable
+                                key={lbl}
+                                onPress={() => updateField("refPoLabel", lbl)}
+                                className={`px-1.5 py-0.5 rounded border ${active ? "bg-primary/15 border-primary" : "bg-card border-border"}`}
+                              >
+                                <Text className={`text-[10px] font-semibold ${active ? "text-primary" : "text-muted-foreground"}`}>{lbl}</Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
                       {poSoOptions.length > 0 ? (
                         <SearchableSelect
                           value={poSoLookup.find((e) => e.docNo === form.refPoNumber)?.label ?? ""}
@@ -553,7 +632,7 @@ export function DocumentGeneratorModal({
                       <Input
                         value={form.refPoNumber || ""}
                         onChangeText={(v) => updateField("refPoNumber", v)}
-                        placeholder="Atau ketik / ubah nomor PO / SO / SPK..."
+                        placeholder="Atau ketik / ubah nomor SO / PO..."
                       />
                     </View>
                   ) : (
@@ -937,35 +1016,63 @@ export function DocumentGeneratorModal({
           </View>
 
           {/* 5. PENANDA TANGAN */}
-          {(form.signatures ?? []).length > 0 ? (
-            <View className="bg-panel/60 border border-border rounded-xl p-3 gap-2">
+          <View className="bg-panel/60 border border-border rounded-xl p-3 gap-2">
+            <View className="flex-row items-center justify-between gap-2">
               <Text className="text-xs font-bold text-primary uppercase tracking-wide">
-                5. Tanda Tangan
+                5. Tanda Tangan ({(form.signatures ?? []).length}/4)
               </Text>
-              <View className="flex-row flex-wrap gap-2.5">
-                {(form.signatures ?? []).map((sig, i) => (
-                  <View key={i} className="flex-1 min-w-[180px] bg-card border border-border rounded-lg p-2 gap-1.5">
-                    <Text className="text-xs font-bold">{sig.heading}</Text>
-                    <Input
-                      value={sig.name || ""}
-                      onChangeText={(v) => updateSignature(i, { name: v })}
-                      placeholder="Nama lengkap"
-                    />
-                    <Input
-                      value={sig.title || ""}
-                      onChangeText={(v) => updateSignature(i, { title: v })}
-                      placeholder="Jabatan (opsional)"
-                    />
-                    <Input
-                      value={sig.company || ""}
-                      onChangeText={(v) => updateSignature(i, { company: v })}
-                      placeholder="Perusahaan / Instansi (opsional)"
-                    />
-                  </View>
-                ))}
-              </View>
+              {(form.signatures ?? []).length < 4 ? (
+                <Button size="sm" variant="outline" onPress={addSignature} className="h-7 px-2.5">
+                  <Plus size={12} color={colors.primary} />
+                  <Text className="text-[11px] font-semibold text-primary">Tambah TTD</Text>
+                </Button>
+              ) : null}
             </View>
-          ) : null}
+            <View className="flex-row flex-wrap gap-2.5">
+              {(form.signatures ?? []).map((sig, i) => (
+                <View key={i} className="flex-1 min-w-[180px] bg-card border border-border rounded-lg p-2 gap-1.5">
+                  <View className="flex-row items-center gap-1.5">
+                    <View className="flex-1">
+                      <Input
+                        value={sig.heading || ""}
+                        onChangeText={(v) => updateSignature(i, { heading: v })}
+                        placeholder="Judul TTD (cth: Dibuat oleh)"
+                      />
+                    </View>
+                    {(form.signatures ?? []).length > 1 ? (
+                      <Pressable
+                        onPress={() => removeSignature(i)}
+                        hitSlop={8}
+                        className="size-8 items-center justify-center rounded-lg bg-danger/10"
+                      >
+                        <Trash2 size={14} color={colors.danger} />
+                      </Pressable>
+                    ) : null}
+                  </View>
+                  <Input
+                    value={sig.subtitle || ""}
+                    onChangeText={(v) => updateSignature(i, { subtitle: v })}
+                    placeholder="Subjudul (opsional)"
+                  />
+                  <Input
+                    value={sig.name || ""}
+                    onChangeText={(v) => updateSignature(i, { name: v })}
+                    placeholder="Nama lengkap"
+                  />
+                  <Input
+                    value={sig.title || ""}
+                    onChangeText={(v) => updateSignature(i, { title: v })}
+                    placeholder="Jabatan (opsional)"
+                  />
+                  <Input
+                    value={sig.company || ""}
+                    onChangeText={(v) => updateSignature(i, { company: v })}
+                    placeholder="Perusahaan / Instansi (opsional)"
+                  />
+                </View>
+              ))}
+            </View>
+          </View>
         </ScrollView>
 
         <DialogFooter className="flex-row flex-wrap justify-end gap-2 pt-2 border-t border-border">

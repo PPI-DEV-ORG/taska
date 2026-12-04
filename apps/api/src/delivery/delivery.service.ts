@@ -1032,15 +1032,33 @@ export class DeliveryService implements OnModuleInit {
     const loc = row.locations?.[0];
     const project = row.locations?.find((l: any) => l.project)?.project?.name ?? null;
 
-    // Barang diringkas per produk (qty dijumlah) — tanpa rincian Serial Number di surat jalan
-    const grouped = new Map<string, { name: string; sku: string; unit: string; qty: number }>();
+    // Barang diringkas per produk (qty dijumlah, SN digabung dipisah koma)
+    const grouped = new Map<string, { name: string; sku: string; unit: string; qty: number; sns: string[] }>();
     for (const it of row.items ?? []) {
       const key = it.productId ? `p${it.productId}` : `n${it.note ?? it.id}`;
-      const g = grouped.get(key) ?? { name: it.product?.name ?? it.note ?? "Barang", sku: it.product?.sku ?? "-", unit: it.product?.unit ?? "unit", qty: 0 };
+      const g = grouped.get(key) ?? {
+        name: it.product?.name ?? it.note ?? "Barang",
+        sku: it.product?.sku ?? "-",
+        unit: it.product?.unit ?? "unit",
+        qty: 0,
+        sns: [] as string[],
+      };
       g.qty += Number(it.qty) || 1;
+      if (it.serials) {
+        for (const sn of String(it.serials).split(",").map((s) => s.trim()).filter(Boolean)) {
+          if (!g.sns.includes(sn)) g.sns.push(sn);
+        }
+      }
       grouped.set(key, g);
     }
-    const goods: string[][] = Array.from(grouped.values()).map((g, i) => [String(i + 1), g.name, g.sku, String(g.qty), g.unit]);
+    const goods: string[][] = Array.from(grouped.values()).map((g, i) => [
+      String(i + 1),
+      g.name,
+      g.sku,
+      String(g.qty),
+      g.unit,
+      g.sns.join(", "),
+    ]);
 
     const senderName = row.sender?.name ?? row.senderName ?? row.creator?.name ?? "";
     const ojol = /gosend|gojek|grab|maxim|lalamove|spx|shopee/i.test(String(row.senderName ?? ""));
