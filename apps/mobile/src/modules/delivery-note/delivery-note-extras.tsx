@@ -249,7 +249,7 @@ export function DeliveryNotesExtras({ row, onRefresh }: { row: Row; onRefresh?: 
             city: companyProfile?.city || "Bekasi",
             showSerialColumn: true,
             projectName: row.proyek && row.proyek !== "-" ? String(row.proyek) : "",
-            refPoNumber: matchedSo?.nomorPoClient || matchedSo?.nomor || (row.alasan && row.alasan !== "-" ? String(row.alasan) : ""),
+            refPoNumber: matchedSo?.nomorPoClient || matchedSo?.nomorSo || matchedSo?.nomor || "",
             vehicle: row.kendaraan && row.kendaraan !== "-" ? String(row.kendaraan) : "",
             driver: row.pengirim && row.pengirim !== "-" ? String(row.pengirim) : "",
             partyLeft:

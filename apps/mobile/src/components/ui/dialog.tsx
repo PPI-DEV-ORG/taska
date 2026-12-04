@@ -45,6 +45,27 @@ function hasDescendantScrollView(node: React.ReactNode): boolean {
   return found;
 }
 
+/**
+ * Di Android drawer (tinggi terbatas ~82%), ScrollView anak yang memiliki maxHeight kaku (mis. 520/540)
+ * tanpa flex: 1 + minHeight: 0 akan meluber keluar dari bawah drawer sehingga tidak bisa discroll sampai bawah
+ * sebelum di-fullscreen. Normalisasi ini memaksa ScrollView anak mengisi tepat sisa ruang antara header & footer.
+ */
+function normalizeDrawerChildrenForNative(node: React.ReactNode): React.ReactNode {
+  return React.Children.map(node, (child) => {
+    if (!React.isValidElement(child)) return child;
+    if (child.type === ScrollView) {
+      const p = child.props as React.ComponentProps<typeof ScrollView>;
+      return React.cloneElement(child as React.ReactElement<React.ComponentProps<typeof ScrollView>>, {
+        nestedScrollEnabled: true,
+        keyboardShouldPersistTaps: p.keyboardShouldPersistTaps ?? "handled",
+        style: [p.style, { flex: 1, flexShrink: 1, minHeight: 0, maxHeight: undefined }],
+        contentContainerStyle: [p.contentContainerStyle, { paddingBottom: 28 }],
+      });
+    }
+    return child;
+  });
+}
+
 const Dialog = DialogPrimitive.Root;
 const DialogTrigger = DialogPrimitive.Trigger;
 const DialogPortal = DialogPrimitive.Portal;
@@ -233,7 +254,12 @@ function DialogContent({
           ? 44
           : 8;
     const topPadding = isExpanded ? Math.max(safeInsets.top, fallbackTop) : 0;
-    const bottomPadding = keyboardHeight > 0 ? 12 : Math.max(safeInsets.bottom, 16);
+    const bottomPadding =
+      keyboardHeight > 0
+        ? 12
+        : Platform.OS === "android"
+          ? Math.max(safeInsets.bottom, 24)
+          : Math.max(safeInsets.bottom, 16);
 
     const base: Record<string, any> = {
       width: "100%",
@@ -267,20 +293,23 @@ function DialogContent({
         : "height 200ms ease, max-height 200ms ease, border-radius 200ms ease, transform 180ms ease";
     } else {
       // Di React Native (Yoga), child ScrollView dengan flex: 1 akan collapse ke 0px jika parent tidak punya height eksplisit.
-      const visibleHeight = Math.max(260, (containerHeight || height) - effectiveOffset);
+      // Pakai tinggi container aktual (usableHeight) agar drawer tidak meluber ke bawah nav bar Android.
+      const usableHeight = containerHeight > 0 ? Math.min(height, containerHeight) : height;
+      const visibleHeight = Math.max(260, usableHeight - effectiveOffset);
       const topGuard = Math.max(safeInsets.top, fallbackTop) + 8;
+      base.overflow = "hidden";
       if (keyboardHeight > 0) {
         const maxKbHeight = Math.max(240, visibleHeight - topGuard);
-        const target = isExpanded ? maxKbHeight : Math.min(Math.round(height * 0.82), maxKbHeight);
+        const target = isExpanded ? maxKbHeight : Math.min(Math.round(usableHeight * 0.82), maxKbHeight);
         base.height = target;
         base.maxHeight = maxKbHeight;
       } else if (isExpanded) {
-        base.height = height;
-        base.maxHeight = height;
+        base.height = usableHeight;
+        base.maxHeight = usableHeight;
       } else {
-        const defaultHeight = Math.round(height * 0.82);
+        const defaultHeight = Math.round(usableHeight * 0.82);
         base.height = defaultHeight;
-        base.maxHeight = Math.round(height * 0.88);
+        base.maxHeight = Math.round(usableHeight * 0.88);
       }
     }
 
@@ -388,14 +417,16 @@ function DialogContent({
           (scrollable === true || (scrollable !== false && !hasDescendantScrollView(children))) ? (
             <ScrollView
               className="w-full"
-              style={isDrawer ? { flex: 1 } : { flexShrink: 1 }}
-              contentContainerStyle={{ gap: 16, paddingBottom: 16 }}
+              style={isDrawer ? { flex: 1, minHeight: 0 } : { flexShrink: 1 }}
+              contentContainerStyle={{ gap: 16, paddingBottom: 28 }}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
               nestedScrollEnabled
             >
               {children}
             </ScrollView>
+          ) : Platform.OS !== "web" && isDrawer ? (
+            <>{normalizeDrawerChildrenForNative(children)}</>
           ) : (
             <>{children}</>
           )}

@@ -977,8 +977,8 @@ export default function NewDeliveryNoteScreen() {
             {/* Checklist Kebutuhan Dokumen Sumber */}
             {checklistRequirements.length > 0 && (
               <View className="bg-card border border-border rounded-xl p-3.5 gap-2.5">
-                <View className="flex-row items-center justify-between">
-                  <View className="flex-row items-center gap-1.5">
+                <View className="flex-row flex-wrap items-center justify-between gap-1.5">
+                  <View className="flex-row items-center gap-1.5 shrink-0">
                     <Package size={15} color={colors.primary} />
                     <Text className="text-xs font-bold text-foreground">
                       Target Kebutuhan Pengiriman ({checklistRequirements.length} item)
@@ -1002,8 +1002,8 @@ export default function NewDeliveryNoteScreen() {
                     const isComplete = picked >= req.targetQty;
 
                     return (
-                      <View key={idx} className="p-2.5 flex-row items-center justify-between gap-3 bg-card/40">
-                        <View className="flex-1 min-w-0">
+                      <View key={idx} className="p-2.5 flex-row flex-wrap items-center justify-between gap-2 bg-card/40">
+                        <View className="flex-1 min-w-[160px]">
                           <View className="flex-row items-center gap-2 flex-wrap">
                             <Text className="text-xs font-semibold text-foreground">{req.name}</Text>
                             {req.sku ? (
@@ -1018,7 +1018,7 @@ export default function NewDeliveryNoteScreen() {
                           </Text>
                         </View>
 
-                        <View className="flex-row items-center gap-2">
+                        <View className="flex-row items-center gap-2 shrink-0">
                           <View
                             className={`px-2 py-0.5 rounded-full border ${
                               isComplete
@@ -1208,7 +1208,7 @@ export default function NewDeliveryNoteScreen() {
                           </View>
                         </View>
 
-                        <View className="flex-row items-center gap-2">
+                        <View className="flex-row items-center gap-2 shrink-0">
                           <Text className="text-xs text-muted-foreground">Qty:</Text>
                           {isSerial && snList.length > 0 ? (
                             <View className="w-14 h-8 items-center justify-center rounded-md bg-muted/40 border border-border/60">
