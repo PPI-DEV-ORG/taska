@@ -33,7 +33,7 @@ import {
 export function SupplierPoExtras({ row, onRefresh }: { row: Row; onRefresh?: () => void }) {
   const router = useRouter();
   const params = useLocalSearchParams<{ catatTagihan?: string }>();
-  const { can, patchRow, setStatus, addRow, toast, data, reload, refreshModule, user, companyProfile } = useApp();
+  const { can, patchRow, setStatus, addRow, toast, data, reload, refreshModule, user, companyProfile, isPackageEnabled } = useApp();
   const [poDocGenOpen, setPoDocGenOpen] = React.useState(false);
   const [showAllPoItems, setShowAllPoItems] = React.useState(false);
   const [selectedPoItemIndices, setSelectedPoItemIndices] = React.useState<number[]>([]);
@@ -1125,7 +1125,7 @@ export function SupplierPoExtras({ row, onRefresh }: { row: Row; onRefresh?: () 
         <Text className="text-muted-foreground mt-2 text-[13px]">Penerimaan sebagian diperbolehkan di Gudang.</Text>
       </Panel>
 
-      {showPrice ? (
+      {showPrice && isPackageEnabled("finance") ? (
         <Panel
           title="Tagihan Supplier"
           right={

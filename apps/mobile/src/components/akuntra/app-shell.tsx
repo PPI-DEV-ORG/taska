@@ -801,7 +801,7 @@ function Topbar({
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname() || "";
-  const { offline, pendingSyncCount, syncOfflineQueue } = useApp();
+  const { offline, pendingSyncCount, syncOfflineQueue, isPackageEnabled } = useApp();
   const { bp, isMobile } = useBreakpoint();
   const { keyboardHeight, effectiveOffset, onContainerLayout } = useKeyboardContainerOffset();
   const mainScrollRef = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
@@ -850,7 +850,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           onMenu={bp === "tablet" ? () => setExpanded((v) => !v) : undefined}
           onNotif={() => setNotif(true)}
           onAccount={() => setAccount(true)}
-          onWhatsapp={() => setWhatsapp(true)}
+          onWhatsapp={isPackageEnabled("wa_bot") ? () => setWhatsapp(true) : undefined}
         />
         {offline || pendingSyncCount > 0 ? (
           <View className="bg-warning/15 border-warning/30 border-b flex-row items-center justify-between gap-2 px-4 py-2">
@@ -890,8 +890,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <MoreDialog open={more} onOpenChange={setMore} onNotif={() => setNotif(true)} />
       <NotifDialog open={notif} onOpenChange={setNotif} />
       <AccountDialog open={account} onOpenChange={setAccount} />
-      <WhatsappDialog open={whatsapp} onOpenChange={setWhatsapp} />
-      <AiFloatingDrawer />
+      {isPackageEnabled("wa_bot") ? (
+        <WhatsappDialog open={whatsapp} onOpenChange={setWhatsapp} />
+      ) : null}
+      {isPackageEnabled("ai_chatbot") ? <AiFloatingDrawer /> : null}
     </View>
   );
 }

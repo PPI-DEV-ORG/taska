@@ -1,5 +1,6 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { EntitlementsService } from "../entitlements/entitlements.service.js";
 import { paginate, type PageQuery } from "../common/dto/page-query.js";
 import { orderBy, pageSkip, searchWhere } from "../common/utils/query.js";
 import type { RequestUser } from "../common/decorators/current-user.decorator.js";
@@ -23,7 +24,12 @@ export class ProductsService {
     private readonly prisma: PrismaService,
     private readonly postingService: PostingService,
     private readonly mappingService: MappingService,
+    @Optional() private readonly entitlements?: EntitlementsService,
   ) {}
+
+  private hasSupplyChain(): boolean {
+    return !this.entitlements || this.entitlements.isEnabled("supply_chain");
+  }
 
   private shape(row: Row, user: RequestUser) {
     const { purchasePrice, avgCost, ...rest } = row ?? ({} as Row);
@@ -95,6 +101,10 @@ export class ProductsService {
       this.prisma.main.product.count({ where }),
     ]);
 
+    if (!this.hasSupplyChain()) {
+      return paginate(rows.map((r) => this.shape(r, user)), total, q);
+    }
+
     const stock = await this.stockMap(rows.map((r) => r.id));
     const items = rows.map((r) => {
       const qty = stock.get(r.id) ?? 0;
@@ -121,6 +131,10 @@ export class ProductsService {
     const row = await this.prisma.main.product.findUnique({ where: { id }, include: INCLUDE });
     if (!row) throw new NotFoundException("Barang tidak ditemukan");
 
+    if (!this.hasSupplyChain()) {
+      return this.shape(row, user);
+    }
+
     const balances = await this.prisma.main.stockBalance.findMany({
       where: { productId: id },
       select: { warehouseId: true, qty: true, warehouse: { select: { id: true, name: true } } },
@@ -140,7 +154,8 @@ export class ProductsService {
     delete (dto as any).hargaBeli;
 
     const sku = dto.sku || `SKU-${Date.now()}`;
-    const initialStockRaw = Number(dto.initialStock ?? 0);
+    const supplyChainActive = this.hasSupplyChain();
+    const initialStockRaw = supplyChainActive ? Number(dto.initialStock ?? 0) : 0;
     const initialStock = Math.trunc(initialStockRaw);
     const purchasePrice = Number(dto.purchasePrice ?? 0);
     const isJasa = String(dto.type ?? "BARANG").toUpperCase() === "JASA";

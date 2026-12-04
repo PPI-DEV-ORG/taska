@@ -41,7 +41,7 @@ type ChecklistItem = {
 
 export function PocExtras({ row, onRefresh }: { row: Row; onRefresh?: () => void }) {
   const router = useRouter();
-  const { data, user, toast, patchRow, setStatus, refreshModule, companyProfile } = useApp();
+  const { data, user, toast, patchRow, setStatus, refreshModule, companyProfile, isPackageEnabled } = useApp();
   const pocRows = data["poc-reports"];
 
   const [pdfBusy, setPdfBusy] = React.useState(false);
@@ -506,6 +506,7 @@ export function PocExtras({ row, onRefresh }: { row: Row; onRefresh?: () => void
       />
 
       {/* ── Biaya Operasional & Reimbursement (Phase 2 - Section H) ── */}
+      {isPackageEnabled("finance") ? (
       <Panel
         title="Biaya Operasional & Reimbursement POC"
         subtitle="Tracking pengeluaran terhubung, pemisahan dana perusahaan vs talangan pribadi"
@@ -593,6 +594,7 @@ export function PocExtras({ row, onRefresh }: { row: Row; onRefresh?: () => void
           )}
         </View>
       </Panel>
+      ) : null}
 
       {/* ── Dokumentasi & Barang Bukti POC / Demo ── */}
       <DocumentationPhotosPanel

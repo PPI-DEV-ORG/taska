@@ -53,7 +53,7 @@ function addMonths(months: number): string {
 
 export function MaintenanceExtras({ row, onRefresh }: { row: Row; onRefresh?: () => void }) {
   const router = useRouter();
-  const { data, user, toast, patchRow, setStatus, refreshModule, companyProfile } = useApp();
+  const { data, user, toast, patchRow, setStatus, refreshModule, companyProfile, isPackageEnabled } = useApp();
   const mtnRows = (data as any)["maintenance-reports"];
 
   const [pdfBusy, setPdfBusy] = React.useState(false);
@@ -664,6 +664,7 @@ export function MaintenanceExtras({ row, onRefresh }: { row: Row; onRefresh?: ()
       </Panel>
 
       {/* ─── Biaya & Pengeluaran Lapangan (Expenses & COA) ─── */}
+      {isPackageEnabled("finance") ? (
       <Panel
         title="Biaya & Pengeluaran Maintenance Lapangan"
         subtitle="Pencatatan dana perusahaan serta klaim reimbursement dana talangan pribadi karyawan yang tercatat di pembukuan COA"
@@ -802,6 +803,7 @@ export function MaintenanceExtras({ row, onRefresh }: { row: Row; onRefresh?: ()
           )}
         </View>
       </Panel>
+      ) : null}
 
       {/* ─── Foto Dokumentasi Sebelum / Sesudah & PDF BAST ─── */}
       <DocumentationPhotosPanel

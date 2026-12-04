@@ -62,7 +62,7 @@ function get30DaysLaterIso(): string {
 
 export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string }) {
   const router = useRouter();
-  const { data, user, addRow, patchRow, deleteRow, setStatus, history, loadHistory, approvals, decide, toast, can: serverCan } = useApp();
+  const { data, user, addRow, patchRow, deleteRow, setStatus, history, loadHistory, approvals, decide, toast, can: serverCan, isPackageEnabled } = useApp();
   const { bp, isMobile } = useBreakpoint();
   const def = MODULES[moduleKey];
   const rowFromStore = data[moduleKey]?.find((r: { id: string }) => r.id === id);
@@ -875,6 +875,7 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
       if (["Terkirim", "Disetujui", "Ditolak", "Kedaluwarsa", "Not Yet"].includes(st)) return false;
     }
     if (moduleKey === "quotations" && a.label === "Buat faktur") {
+      if (!isPackageEnabled("finance")) return false;
       const isFinanceOrAdmin = ["finance", "admin", "super_admin", "bos"].includes(
         (user?.role || "").toLowerCase()
       );

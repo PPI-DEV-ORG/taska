@@ -58,7 +58,19 @@ function daysUntil(date: string): number {
 export default function ProjectDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { data, user, addRow, setStatus, patchRow, deleteRow, history, loadHistory, toast, reload, refreshModule, can } = useApp();
+  const { data, user, addRow, setStatus, patchRow, deleteRow, history, loadHistory, toast, reload, refreshModule, can, isPackageEnabled } = useApp();
+  const hasSupplyChain = isPackageEnabled("supply_chain");
+  const hasFinance = isPackageEnabled("finance");
+  const hasCrm = isPackageEnabled("crm");
+  const visibleTabs = React.useMemo(
+    () =>
+      TABS.filter((t) => {
+        if (t === "Barang" && !hasSupplyChain) return false;
+        if (t === "Biaya" && !hasFinance) return false;
+        return true;
+      }),
+    [hasSupplyChain, hasFinance],
+  );
 
   const [activeTab, setActiveTab] = React.useState<TabKey>("Ringkasan");
   const [taskModalOpen, setTaskModalOpen] = React.useState(false);
@@ -347,11 +359,17 @@ export default function ProjectDetailScreen() {
   const stages = (project as any).stages as { boq: boolean; penawaran: boolean; po: boolean; progress: boolean; invoice: boolean; bast: boolean } | null;
   const hasClientPo = (data["po-client"] ?? []).some((po: any) => String(po.projectId) === String(project.id));
   const stageSteps: { key: string; label: string; done: boolean; hint: string; action: string; tab: TabKey }[] = [
-    { key: "penawaran", label: "Penawaran", done: stages ? stages.penawaran : !!project.quotationId, hint: "tautkan penawaran ke proyek ini.", action: "Buka dokumen", tab: "Dokumen" },
-    { key: "po", label: "PO Pelanggan", done: stages ? stages.po : hasClientPo, hint: "catat PO / pesanan dari pelanggan.", action: "Catat PO", tab: "Dokumen" },
-    { key: "boq", label: "Barang", done: stages ? stages.boq : requirements.length > 0, hint: "isi kebutuhan barang proyek.", action: "Isi barang", tab: "Barang" },
+    ...(hasCrm
+      ? [{ key: "penawaran", label: "Penawaran", done: stages ? stages.penawaran : !!project.quotationId, hint: "tautkan penawaran ke proyek ini.", action: "Buka dokumen", tab: "Dokumen" as TabKey }]
+      : []),
+    ...(hasFinance
+      ? [{ key: "po", label: "PO Pelanggan", done: stages ? stages.po : hasClientPo, hint: "catat PO / pesanan dari pelanggan.", action: "Catat PO", tab: "Dokumen" as TabKey }]
+      : []),
+    ...(hasSupplyChain
+      ? [{ key: "boq", label: "Barang", done: stages ? stages.boq : requirements.length > 0, hint: "isi kebutuhan barang proyek.", action: "Isi barang", tab: "Barang" as TabKey }]
+      : []),
     { key: "progress", label: "Pengerjaan", done: stages ? stages.progress : currentProgress > 0, hint: "bagi tugas ke tim & update progres.", action: "Atur tugas", tab: "Tugas" },
-    ...(canSeeInvoiceStage
+    ...(hasFinance && canSeeInvoiceStage
       ? [{ key: "invoice", label: "Faktur", done: stages ? stages.invoice : projectInvoices.length > 0, hint: "buat faktur ke pelanggan.", action: "Buat faktur", tab: "Dokumen" as TabKey }]
       : []),
     { key: "bast", label: "Serah terima", done: stages ? stages.bast : project.status === "Selesai" || !!pr.bastFileId, hint: "buat BAST setelah pekerjaan selesai.", action: "Buat BAST", tab: "Dokumen" },
@@ -360,16 +378,22 @@ export default function ProjectDetailScreen() {
 
   const shortcutCards: { tab: TabKey; icon: typeof ListChecks; label: string; value: string; sub: string; warn?: boolean }[] = [
     { tab: "Tugas", icon: ListChecks, label: "Tugas", value: `${openTasks} terbuka`, sub: `dari ${tasks.length} tugas` },
-    {
-      tab: "Barang",
-      icon: Package,
-      label: "Barang",
-      value: shortageCount > 0 ? `${shortageCount} kurang` : `${requirements.length} item`,
-      sub: shortageCount > 0 ? "sedang diadakan Procurement" : "stok aman",
-      warn: shortageCount > 0,
-    },
-    { tab: "Barang", icon: Truck, label: "Pengiriman", value: `${deliveryNotes.length} surat jalan`, sub: "ke lokasi proyek" },
-    { tab: "Biaya", icon: Wallet, label: "Biaya", value: rupiah(expenseCost), sub: `${projectExpenses.length} pengeluaran` },
+    ...(hasSupplyChain
+      ? [
+          {
+            tab: "Barang" as TabKey,
+            icon: Package,
+            label: "Barang",
+            value: shortageCount > 0 ? `${shortageCount} kurang` : `${requirements.length} item`,
+            sub: shortageCount > 0 ? "sedang diadakan Procurement" : "stok aman",
+            warn: shortageCount > 0,
+          },
+          { tab: "Barang" as TabKey, icon: Truck, label: "Pengiriman", value: `${deliveryNotes.length} surat jalan`, sub: "ke lokasi proyek" },
+        ]
+      : []),
+    ...(hasFinance
+      ? [{ tab: "Biaya" as TabKey, icon: Wallet, label: "Biaya", value: rupiah(expenseCost), sub: `${projectExpenses.length} pengeluaran` }]
+      : []),
   ];
   const infoRows = [
     { icon: Users, label: "Manajer proyek", value: pr.pm },
@@ -410,7 +434,7 @@ export default function ProjectDetailScreen() {
 
       {/* Tabs Menu */}
       <View className="flex-row flex-wrap items-center gap-2 w-full">
-        {TABS.map((tab) => (
+        {visibleTabs.map((tab) => (
           <Chip
             key={tab}
             label={tab}

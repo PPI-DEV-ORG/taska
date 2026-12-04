@@ -15,9 +15,16 @@ import { MappingService } from "./mapping.service.js";
 import { PeriodService } from "./period.service.js";
 import { AccountingReportService } from "./accounting-report.service.js";
 import { TaxService } from "./tax.service.js";
-import { CurrentUser } from "../common/decorators/current-user.decorator.js";
+import { CurrentUser, type RequestUser } from "../common/decorators/current-user.decorator.js";
 import { AnyLoggedInUser, Require } from "../common/decorators/require-permission.decorator.js";
 import { PrismaService } from "../prisma/prisma.service.js";
+import {
+  CreateCoaAccountDto,
+  PurchaseReturnDto,
+  RemitWithholdingDto,
+  SalesReturnDto,
+  UpdateCoaAccountDto,
+} from "./dto/accounting.dto.js";
 
 /**
  * Semua endpoint akuntansi (jurnal, buku besar, neraca saldo, laba rugi, neraca, arus kas, pajak)
@@ -54,13 +61,13 @@ export class AccountingController {
 
   @Post("accounts")
   @Require("accounting", "C")
-  async createAccount(@Body() dto: any) {
+  async createAccount(@Body() dto: CreateCoaAccountDto) {
     return this.accountsService.create(dto);
   }
 
   @Put("accounts/:code")
   @Require("accounting", "U")
-  async updateAccount(@Param("code") code: string, @Body() dto: any) {
+  async updateAccount(@Param("code") code: string, @Body() dto: UpdateCoaAccountDto) {
     return this.accountsService.update(code, dto);
   }
 
@@ -289,19 +296,19 @@ export class AccountingController {
 
   @Post("tax/withholding-remittance")
   @Require("accounting", "C")
-  async remitWithholding(@Body() body: any, @CurrentUser() user: any) {
+  async remitWithholding(@Body() body: RemitWithholdingDto, @CurrentUser() user: RequestUser) {
     return this.taxService.remitWithholding(body, user);
   }
 
   @Post("returns/sales")
-  @AnyLoggedInUser()
-  async createSalesReturn(@Body() body: any, @CurrentUser() user: any) {
+  @Require("accounting", "C")
+  async createSalesReturn(@Body() body: SalesReturnDto, @CurrentUser() user: RequestUser) {
     return this.postingService.postSalesReturn(body, user?.id);
   }
 
   @Post("returns/purchase")
-  @AnyLoggedInUser()
-  async createPurchaseReturn(@Body() body: any, @CurrentUser() user: any) {
+  @Require("accounting", "C")
+  async createPurchaseReturn(@Body() body: PurchaseReturnDto, @CurrentUser() user: RequestUser) {
     return this.postingService.postPurchaseReturn(body, user?.id);
   }
 

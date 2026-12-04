@@ -1,4 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException, Optional } from "@nestjs/common";
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
@@ -12,6 +18,7 @@ import { SettingsService } from "../settings/settings.service.js";
 import { validateUpload } from "../common/utils/upload.js";
 import { FileProviderService } from "../file-management/provider.service.js";
 import type { RequestUser } from "../common/decorators/current-user.decorator.js";
+import { can } from "../rbac/permissions.js";
 
 export type UploadKind = "foto" | "dokumen" | "video";
 
@@ -317,12 +324,17 @@ export class UploadService {
       (l) => l.provider?.type === "LOCAL" || l.replicaStatus === "PENDING_CLEANUP",
     );
     const filePath = localLoc?.storageKey || row.path;
-    let abs = normalize(join(this.root, filePath));
+    const safeRoot = resolve(this.root);
+    let abs = resolve(safeRoot, filePath);
+    if (!abs.startsWith(safeRoot)) {
+      throw new ForbiddenException("Path berkas tidak valid.");
+    }
     try {
       await stat(abs);
     } catch {
-      const alt = resolve(process.cwd().includes("apps/api") ? "./uploads" : "./apps/api/uploads", filePath);
-      if (existsSync(alt)) {
+      const altRoot = resolve(process.cwd().includes("apps/api") ? "./uploads" : "./apps/api/uploads");
+      const alt = resolve(altRoot, filePath);
+      if (alt.startsWith(altRoot) && existsSync(alt)) {
         abs = alt;
       } else {
         throw new NotFoundException("Berkas tidak ada di penyimpanan");
@@ -335,6 +347,115 @@ export class UploadService {
       name: row.originalName,
       size: row.size,
     };
+  }
+
+  /**
+   * Verifikasi hak akses baca file berdasarkan kepemilikan, role, refType/folder, dan modul terkait.
+   * Mencegah IDOR enumerasi ID berurutan pada /api/files/:id.
+   */
+  async assertCanRead(id: number, user: RequestUser): Promise<void> {
+    const row = await this.prisma.main.file.findUnique({
+      where: { id },
+      select: { id: true, uploadedById: true, refType: true, path: true },
+    });
+    if (!row) throw new NotFoundException("File tidak ditemukan");
+
+    const role = user.role;
+    if (
+      role === "SUPER_ADMIN" ||
+      role === "ADMIN" ||
+      role === "BOS" ||
+      role === "AUDITOR" ||
+      row.uploadedById === user.id ||
+      can(role, "fileManagement", "L")
+    ) {
+      return;
+    }
+
+    const folder = (row.path.split("/")[0] || "").toLowerCase();
+    const ref = `${row.refType ?? ""} ${folder}`.toLowerCase();
+
+    // Foto profil dapat dilihat oleh semua pengguna yang login
+    if (ref.includes("foto-profil") || ref.includes("profil") || ref.includes("avatar")) {
+      return;
+    }
+
+    const moduleRules: Array<{ match: (s: string) => boolean; modules: string[]; action?: "L" | "U" }> = [
+      // Absensi & payroll milik sendiri sudah lolos lewat uploadedById === user.id;
+      // melihat milik orang lain butuh hak kelola (U) di HR / Payroll, bukan sekadar L.
+      { match: (s) => s.includes("absen") || s.includes("attendance"), modules: ["hr"], action: "U" },
+      { match: (s) => s.includes("payroll") || s.includes("gaji") || s.includes("slip"), modules: ["payroll", "hr"], action: "U" },
+      { match: (s) => s.includes("foto-struk") || s.includes("expense") || s.includes("reimburse") || s.includes("nota") || s.includes("biaya"), modules: ["expenses", "financeOut", "accounting"] },
+      { match: (s) => s.includes("invoice") || s.includes("tagihan") || s.includes("faktur") || s.includes("payment") || s.includes("po-client"), modules: ["invoices", "poClient", "accounting"] },
+      { match: (s) => s.includes("penawaran") || s.includes("quotation") || s.includes("lead"), modules: ["quotations", "leads"] },
+      { match: (s) => s.includes("survey"), modules: ["surveys", "leads"] },
+      { match: (s) => s.includes("opname") || s.includes("stock"), modules: ["opname", "stock"] },
+      { match: (s) => s.includes("surat-jalan") || s.includes("delivery"), modules: ["delivery", "shipments"] },
+      { match: (s) => s.includes("kerusakan") || s.includes("damage"), modules: ["damageReports"] },
+      { match: (s) => s.includes("request-barang") || s.includes("purchase-request") || s.includes("request"), modules: ["requests", "procurement"] },
+      { match: (s) => s.includes("po-supplier") || s.includes("supplier"), modules: ["procurement", "supplierBills"] },
+      { match: (s) => s.includes("penerimaan") || s.includes("receiving"), modules: ["receiving", "procurement"] },
+      { match: (s) => s.includes("proyek") || s.includes("project") || s.includes("dokumentasi"), modules: ["projects", "tasks", "maintenance"] },
+      { match: (s) => s.includes("contract") || s.includes("kontrak"), modules: ["contracts"] },
+      { match: (s) => s.includes("maintenance"), modules: ["maintenance"] },
+      { match: (s) => s.includes("asset") || s.includes("aset"), modules: ["fixedAssets"] },
+      { match: (s) => s.includes("whatsapp"), modules: ["leads", "projects", "quotations"] },
+    ];
+
+    for (const rule of moduleRules) {
+      if (rule.match(ref)) {
+        const act = rule.action ?? "L";
+        if (rule.modules.some((m) => can(role, m, act))) return;
+        throw new ForbiddenException("Anda tidak memiliki izin untuk mengakses berkas ini.");
+      }
+    }
+
+    // Fallback untuk file lama tanpa refType/folder spesifik: cek relasi dokumen sensitif
+    const [inv, pay, exp, spo, pr, docPhoto] = await Promise.all([
+      this.prisma.main.invoiceOut.findFirst({
+        where: { OR: [{ fileId: id }, { paidFileId: id }, { latestFileId: id }] },
+        select: { id: true },
+      }),
+      this.prisma.main.payment.findFirst({ where: { fileId: id }, select: { id: true } }),
+      this.prisma.main.expense.findFirst({
+        where: { OR: [{ receiptFileId: id }, { paidFileId: id }] },
+        select: { id: true },
+      }),
+      this.prisma.main.supplierPO.findFirst({
+        where: { OR: [{ fileId: id }, { doFileId: id }, { soFileId: id }] },
+        select: { id: true },
+      }),
+      this.prisma.main.purchaseRequest.findFirst({
+        where: { OR: [{ evidenceFileId: id }, { doFileId: id }, { paymentProofFileId: id }] },
+        select: { id: true },
+      }),
+      this.prisma.main.documentationPhoto.findFirst({ where: { fileId: id }, select: { id: true } }),
+    ]);
+
+    if (inv || pay) {
+      if (can(role, "invoices", "L") || can(role, "accounting", "L")) return;
+      throw new ForbiddenException("Anda tidak memiliki izin untuk mengakses berkas keuangan ini.");
+    }
+    if (exp) {
+      if (can(role, "expenses", "L") || can(role, "financeOut", "L") || can(role, "accounting", "L")) return;
+      throw new ForbiddenException("Anda tidak memiliki izin untuk mengakses berkas pengeluaran ini.");
+    }
+    if (spo) {
+      if (can(role, "procurement", "L") || can(role, "supplierBills", "L")) return;
+      throw new ForbiddenException("Anda tidak memiliki izin untuk mengakses berkas pembelian ini.");
+    }
+    if (pr) {
+      if (can(role, "requests", "L") || can(role, "procurement", "L")) return;
+      throw new ForbiddenException("Anda tidak memiliki izin untuk mengakses berkas permintaan ini.");
+    }
+    if (docPhoto) {
+      if (can(role, "projects", "L") || can(role, "tasks", "L") || can(role, "surveys", "L") || can(role, "leads", "L") || can(role, "maintenance", "L")) {
+        return;
+      }
+      throw new ForbiddenException("Anda tidak memiliki izin untuk mengakses foto dokumentasi ini.");
+    }
+
+    throw new ForbiddenException("Anda tidak memiliki izin untuk mengakses berkas ini.");
   }
 
   async meta(id: number) {

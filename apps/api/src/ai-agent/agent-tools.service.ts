@@ -2,7 +2,8 @@ import { Injectable, Optional } from "@nestjs/common";
 import { ReportsService, type ReportQuery } from "../reports/reports.service.js";
 import { DashboardService } from "../dashboard/dashboard.service.js";
 import { PrismaService } from "../prisma/prisma.service.js";
-import { can, hasMenu } from "../rbac/permissions.js";
+import { can, hasMenu, type Action } from "../rbac/permissions.js";
+import { EntitlementsService } from "../entitlements/entitlements.service.js";
 import type { RequestUser } from "../common/decorators/current-user.decorator.js";
 import type { LlmToolDefinition } from "./llm-provider.service.js";
 import {
@@ -325,7 +326,20 @@ export class AgentToolsService {
     private readonly dashboard: DashboardService,
     private readonly prisma: PrismaService,
     @Optional() private readonly actions?: AiActionsService,
+    @Optional() private readonly entitlements?: EntitlementsService,
   ) {}
+
+  private isModLicensed(mod: string): boolean {
+    return !this.entitlements || this.entitlements.isModuleEnabled(mod);
+  }
+
+  private hasMenuLicensed(role: string, mod: string): boolean {
+    return this.isModLicensed(mod) && hasMenu(role, mod);
+  }
+
+  private canLicensed(role: string, mod: string, action: Action): boolean {
+    return this.isModLicensed(mod) && can(role, mod, action);
+  }
 
   getAllowedTools(
     user: RequestUser,
@@ -334,7 +348,7 @@ export class AgentToolsService {
     const tools: LlmToolDefinition[] = [];
     const role = user.role;
 
-    if (pageContext?.module && pageContext?.entityId) {
+    if (pageContext?.module && pageContext?.entityId && this.isModLicensed(pageContext.module)) {
       tools.push({
         type: "function",
         function: {
@@ -384,7 +398,7 @@ export class AgentToolsService {
       },
     });
 
-    if (hasMenu(role, "leads")) {
+    if (this.hasMenuLicensed(role, "leads")) {
       tools.push(
         {
           type: "function",
@@ -435,9 +449,9 @@ export class AgentToolsService {
       );
     }
 
-    if (can(role, "accounting", "L") || can(role, "expenses", "V")) {
+    if (this.canLicensed(role, "accounting", "L") || this.canLicensed(role, "expenses", "V")) {
       const allowedTypes: string[] = [];
-      if (can(role, "accounting", "L")) {
+      if (this.canLicensed(role, "accounting", "L")) {
         allowedTypes.push(
           "income-statement",
           "balance-sheet",
@@ -447,7 +461,7 @@ export class AgentToolsService {
           "general-journal",
         );
       }
-      if (can(role, "expenses", "V")) {
+      if (this.canLicensed(role, "expenses", "V")) {
         allowedTypes.push("expenses");
       }
       tools.push({
@@ -485,7 +499,7 @@ export class AgentToolsService {
       });
     }
 
-    if (hasMenu(role, "projects")) {
+    if (this.hasMenuLicensed(role, "projects")) {
       tools.push({
         type: "function",
         function: {
@@ -510,7 +524,7 @@ export class AgentToolsService {
       });
     }
 
-    if (hasMenu(role, "stock")) {
+    if (this.hasMenuLicensed(role, "stock")) {
       tools.push({
         type: "function",
         function: {
@@ -531,7 +545,7 @@ export class AgentToolsService {
       });
     }
 
-    if (can(role, "approvals", "V")) {
+    if (this.canLicensed(role, "approvals", "V")) {
       tools.push({
         type: "function",
         function: {
@@ -551,7 +565,7 @@ export class AgentToolsService {
       });
     }
 
-    if (can(role, "delivery-notes", "C")) {
+    if (this.canLicensed(role, "delivery-notes", "C")) {
       tools.push({
         type: "function",
         function: {
@@ -571,7 +585,7 @@ export class AgentToolsService {
       });
     }
 
-    if (hasMenu(role, "contracts")) {
+    if (this.hasMenuLicensed(role, "contracts")) {
       tools.push({
         type: "function",
         function: {
@@ -592,26 +606,28 @@ export class AgentToolsService {
       });
     }
 
-    tools.push({
-      type: "function",
-      function: {
-        name: "get_attendance_summary",
-        description:
-          "Membaca rekap absensi/kehadiran hari ini atau periode tertentu (rekap seluruh tim bagi HR/pimpinan, atau absensi pribadi bagi karyawan).",
-        parameters: {
-          type: "object",
-          properties: {
-            period: {
-              type: "string",
-              enum: ["today", "this_week", "this_month"],
-              description: "Periode absensi WIB (default: today)",
+    if (this.isModLicensed("attendance")) {
+      tools.push({
+        type: "function",
+        function: {
+          name: "get_attendance_summary",
+          description:
+            "Membaca rekap absensi/kehadiran hari ini atau periode tertentu (rekap seluruh tim bagi HR/pimpinan, atau absensi pribadi bagi karyawan).",
+          parameters: {
+            type: "object",
+            properties: {
+              period: {
+                type: "string",
+                enum: ["today", "this_week", "this_month"],
+                description: "Periode absensi WIB (default: today)",
+              },
             },
           },
         },
-      },
-    });
+      });
+    }
 
-    if (hasMenu(role, "supplier-pos")) {
+    if (this.hasMenuLicensed(role, "supplier-pos")) {
       tools.push({
         type: "function",
         function: {
@@ -632,7 +648,7 @@ export class AgentToolsService {
       });
     }
 
-    if (hasMenu(role, "subscriptions")) {
+    if (this.hasMenuLicensed(role, "subscriptions")) {
       tools.push({
         type: "function",
         function: {
@@ -653,7 +669,7 @@ export class AgentToolsService {
       });
     }
 
-    if (hasMenu(role, "fixed-assets")) {
+    if (this.hasMenuLicensed(role, "fixed-assets")) {
       tools.push({
         type: "function",
         function: {
@@ -681,19 +697,19 @@ export class AgentToolsService {
     const prompts: string[] = [];
     const role = user.role;
 
-    if (hasMenu(role, "leads")) {
+    if (this.hasMenuLicensed(role, "leads")) {
       prompts.push("Berapa jumlah leads yang masih dalam status Qualified?");
     }
-    if (can(role, "accounting", "L")) {
+    if (this.canLicensed(role, "accounting", "L")) {
       prompts.push("Bagaimana kondisi keuangan (Laba Rugi, Neraca & Arus Kas) bulan ini?");
     }
-    if (hasMenu(role, "projects")) {
+    if (this.hasMenuLicensed(role, "projects")) {
       prompts.push("Tampilkan proyek yang sedang berjalan beserta progresnya.");
     }
-    if (hasMenu(role, "stock")) {
+    if (this.hasMenuLicensed(role, "stock")) {
       prompts.push("Barang apa saja yang stoknya sudah di bawah minimum?");
     }
-    if (can(role, "approvals", "V")) {
+    if (this.canLicensed(role, "approvals", "V")) {
       prompts.push("Ada berapa dokumen yang sedang menunggu persetujuan?");
     }
     if (prompts.length < 4) {
@@ -784,7 +800,7 @@ export class AgentToolsService {
       }
 
       case "get_leads_overview": {
-        if (!hasMenu(role, "leads")) {
+        if (!this.hasMenuLicensed(role, "leads")) {
           return {
             label: "Laporan Prospek",
             allowed: false,
@@ -799,7 +815,7 @@ export class AgentToolsService {
       }
 
       case "get_followups_overview": {
-        if (!hasMenu(role, "leads")) {
+        if (!this.hasMenuLicensed(role, "leads")) {
           return {
             label: "Aktivitas Follow-Up",
             allowed: false,
@@ -816,7 +832,7 @@ export class AgentToolsService {
       case "get_financial_report": {
         const rawType = str("reportType") ?? "income-statement";
         const isExpense = rawType === "expenses";
-        const allowed = isExpense ? can(role, "expenses", "V") : can(role, "accounting", "L");
+        const allowed = isExpense ? this.canLicensed(role, "expenses", "V") : this.canLicensed(role, "accounting", "L");
         if (!allowed) {
           return {
             label: "Laporan Keuangan",
@@ -916,7 +932,7 @@ export class AgentToolsService {
       }
 
       case "get_projects_overview": {
-        if (!hasMenu(role, "projects")) {
+        if (!this.hasMenuLicensed(role, "projects")) {
           return {
             label: "Laporan Proyek",
             allowed: false,
@@ -928,7 +944,7 @@ export class AgentToolsService {
           status: normalizeEnum(baseQuery.status, PROJECT_STATUS_MAP),
         });
         // Redaksi kolom Nilai untuk peran tanpa hak lihat harga proyek (sama dengan ReportsController)
-        if (!can(role, "projects", "P")) {
+        if (!this.canLicensed(role, "projects", "P")) {
           const idx = report.columns.indexOf("Nilai");
           if (idx >= 0) {
             report = {
@@ -942,7 +958,7 @@ export class AgentToolsService {
       }
 
       case "get_stock_overview": {
-        if (!hasMenu(role, "stock")) {
+        if (!this.hasMenuLicensed(role, "stock")) {
           return {
             label: "Laporan Stok",
             allowed: false,
@@ -973,7 +989,7 @@ export class AgentToolsService {
       }
 
       case "get_pending_approvals": {
-        if (!can(role, "approvals", "V")) {
+        if (!this.canLicensed(role, "approvals", "V")) {
           return {
             label: "Antrean Persetujuan",
             allowed: false,
@@ -988,7 +1004,7 @@ export class AgentToolsService {
       }
 
       case "get_delivery_notes_overview": {
-        if (!can(role, "delivery-notes", "C")) {
+        if (!this.canLicensed(role, "delivery-notes", "C")) {
           return {
             label: "Laporan Surat Jalan",
             allowed: false,
@@ -1003,7 +1019,7 @@ export class AgentToolsService {
       }
 
       case "get_contracts_overview": {
-        if (!hasMenu(role, "contracts")) {
+        if (!this.hasMenuLicensed(role, "contracts")) {
           return {
             label: "Manajemen Kontrak",
             allowed: false,
@@ -1034,7 +1050,7 @@ export class AgentToolsService {
             status: true,
             effectiveDate: true,
             expirationDate: true,
-            ...(can(role, "contracts", "P") ? { contractValue: true } : {}),
+            ...(this.canLicensed(role, "contracts", "P") ? { contractValue: true } : {}),
           },
           orderBy: { expirationDate: "asc" },
           take: MAX_TOOL_ROWS,
@@ -1060,9 +1076,16 @@ export class AgentToolsService {
       }
 
       case "get_attendance_summary": {
+        if (!this.isModLicensed("attendance")) {
+          return {
+            label: "Rekap Absensi",
+            allowed: false,
+            data: { error: "Modul HR & Payroll tidak aktif pada paket langganan Anda." },
+          };
+        }
         const periodKey = str("period") ?? "today";
         const range = resolvePeriodDates(periodKey);
-        const canViewAll = can(role, "attendance", "V");
+        const canViewAll = this.canLicensed(role, "attendance", "V");
         const fromDate = range.from ? new Date(`${range.from}T00:00:00.000Z`) : undefined;
         const toDate = range.to ? new Date(`${range.to}T23:59:59.999Z`) : undefined;
 
@@ -1111,7 +1134,7 @@ export class AgentToolsService {
       }
 
       case "get_procurement_overview": {
-        if (!hasMenu(role, "supplier-pos")) {
+        if (!this.hasMenuLicensed(role, "supplier-pos")) {
           return {
             label: "PO Supplier",
             allowed: false,
@@ -1119,7 +1142,7 @@ export class AgentToolsService {
           };
         }
         const qText = str("q");
-        const canSeePrice = can(role, "supplier-pos", "P");
+        const canSeePrice = this.canLicensed(role, "supplier-pos", "P");
         const fromDate = baseQuery.from ? new Date(`${baseQuery.from}T00:00:00.000Z`) : undefined;
         const toDate = baseQuery.to ? new Date(`${baseQuery.to}T23:59:59.999Z`) : undefined;
 
@@ -1186,7 +1209,7 @@ export class AgentToolsService {
       }
 
       case "get_subscriptions_overview": {
-        if (!hasMenu(role, "subscriptions")) {
+        if (!this.hasMenuLicensed(role, "subscriptions")) {
           return {
             label: "Manajemen Langganan",
             allowed: false,
@@ -1197,7 +1220,7 @@ export class AgentToolsService {
         const in60Days = new Date(now.getTime() + 60 * 86400000);
         const expiringSoon = bool("expiringSoon");
         const qText = str("q");
-        const canSeePrice = can(role, "subscriptions", "P");
+        const canSeePrice = this.canLicensed(role, "subscriptions", "P");
 
         const rows = await this.prisma.main.subSubscription.findMany({
           where: {
@@ -1269,7 +1292,7 @@ export class AgentToolsService {
       }
 
       case "get_fixed_assets_overview": {
-        if (!hasMenu(role, "fixed-assets")) {
+        if (!this.hasMenuLicensed(role, "fixed-assets")) {
           return {
             label: "Aset Tetap",
             allowed: false,
@@ -1278,7 +1301,7 @@ export class AgentToolsService {
         }
         const qText = str("q");
         const cond = str("condition");
-        const canSeePrice = can(role, "fixed-assets", "P");
+        const canSeePrice = this.canLicensed(role, "fixed-assets", "P");
 
         const rows = await this.prisma.main.faAsset.findMany({
           where: {
@@ -1370,7 +1393,7 @@ export class AgentToolsService {
     const role = user.role;
 
     if (mod === "projects") {
-      if (!hasMenu(role, "projects")) {
+      if (!this.hasMenuLicensed(role, "projects")) {
         return { label: "Detail Proyek", allowed: false, data: { error: "Akses ditolak." } };
       }
       const p = await this.prisma.main.project.findUnique({
@@ -1409,7 +1432,7 @@ export class AgentToolsService {
     }
 
     if (mod === "leads") {
-      if (!hasMenu(role, "leads")) {
+      if (!this.hasMenuLicensed(role, "leads")) {
         return { label: "Detail Prospek", allowed: false, data: { error: "Akses ditolak." } };
       }
       const l = await this.prisma.main.lead.findUnique({
@@ -1443,7 +1466,7 @@ export class AgentToolsService {
     }
 
     if (mod === "invoices") {
-      if (!can(role, "invoices", "L") && !can(role, "accounting", "L")) {
+      if (!this.canLicensed(role, "invoices", "L") && !this.canLicensed(role, "accounting", "L")) {
         return { label: "Detail Faktur", allowed: false, data: { error: "Akses ditolak." } };
       }
       const inv = await this.prisma.main.invoiceOut.findUnique({
@@ -1473,7 +1496,7 @@ export class AgentToolsService {
     }
 
     if (mod === "quotations") {
-      if (!hasMenu(role, "quotations")) {
+      if (!this.hasMenuLicensed(role, "quotations")) {
         return { label: "Detail Penawaran", allowed: false, data: { error: "Akses ditolak." } };
       }
       const q = await this.prisma.main.quotation.findUnique({
@@ -1501,7 +1524,7 @@ export class AgentToolsService {
     }
 
     if (mod === "supplier-pos") {
-      if (!hasMenu(role, "supplier-pos")) {
+      if (!this.hasMenuLicensed(role, "supplier-pos")) {
         return { label: "Detail PO Supplier", allowed: false, data: { error: "Akses ditolak." } };
       }
       const po = await this.prisma.main.supplierPO.findUnique({
@@ -1524,13 +1547,13 @@ export class AgentToolsService {
           eta: po.eta ? getWibDateString(new Date(po.eta)) : null,
           status: po.status,
           pengiriman: po.shipmentStatus,
-          ...(can(role, "supplier-pos", "P") ? { total: Number(po.total || 0) } : {}),
+          ...(this.canLicensed(role, "supplier-pos", "P") ? { total: Number(po.total || 0) } : {}),
         },
       };
     }
 
     if (mod === "customers") {
-      if (!hasMenu(role, "customers")) {
+      if (!this.hasMenuLicensed(role, "customers")) {
         return { label: "Detail Pelanggan", allowed: false, data: { error: "Akses ditolak." } };
       }
       const c = await this.prisma.main.customer.findUnique({ where: { id: numId } });
@@ -1543,7 +1566,7 @@ export class AgentToolsService {
     }
 
     if (mod === "contracts") {
-      if (!hasMenu(role, "contracts")) {
+      if (!this.hasMenuLicensed(role, "contracts")) {
         return { label: "Detail Kontrak", allowed: false, data: { error: "Akses ditolak." } };
       }
       const c = await this.prisma.main.ctrContract.findUnique({ where: { id: numId } });
@@ -1559,13 +1582,13 @@ export class AgentToolsService {
           status: c.status,
           mulai: getWibDateString(new Date(c.effectiveDate)),
           berakhir: getWibDateString(new Date(c.expirationDate)),
-          ...(can(role, "contracts", "P") ? { nilai: Number(c.contractValue || 0) } : {}),
+          ...(this.canLicensed(role, "contracts", "P") ? { nilai: Number(c.contractValue || 0) } : {}),
         },
       };
     }
 
     if (mod === "purchase-requests") {
-      if (!hasMenu(role, "purchase-requests") && !hasMenu(role, "requests")) {
+      if (!this.hasMenuLicensed(role, "purchase-requests") && !this.hasMenuLicensed(role, "requests")) {
         return { label: "Detail Permintaan Barang", allowed: false, data: { error: "Akses ditolak." } };
       }
       const pr = await this.prisma.main.purchaseRequest.findUnique({

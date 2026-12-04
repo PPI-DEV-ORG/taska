@@ -70,7 +70,8 @@ const PPH_OPTIONS = [
 export function ProjectExtras({ row, section }: { row: Row; section?: "boq" | "dokumen" | "biaya" }) {
   const show = (s: "flow" | "boq" | "dokumen" | "biaya") => (section ? section === s : true);
   const router = useRouter();
-  const { toast, data, reload, refreshModule, user, patchRow, companyProfile } = useApp();
+  const { toast, data, reload, refreshModule, user, patchRow, companyProfile, isPackageEnabled } = useApp();
+  const hasFinance = isPackageEnabled("finance");
   const products: Row[] = data.products ?? [];
   const serials: Row[] = data.serials ?? [];
   const [pickerOpen, setPickerOpen] = React.useState(false);
@@ -145,7 +146,10 @@ export function ProjectExtras({ row, section }: { row: Row; section?: "boq" | "d
   const canViewBoqPricing = ["super_admin", "superadmin", "bos", "finance", "admin"].includes(normalizedRole) || hasUserPermission(user, "projects", "P");
   // PM / tim lapangan: lihat isi pekerjaan & biaya, tanpa harga jual, nilai kontrak & laba-rugi
   const canViewFinancials = canViewBoqPricing;
-  const canManageInvoice = ["super_admin", "superadmin", "bos", "finance", "admin"].includes(normalizedRole) || hasUserPermission(user, "invoices", "C");
+  const canManageInvoice =
+    hasFinance &&
+    (["super_admin", "superadmin", "bos", "finance", "admin"].includes(normalizedRole) ||
+      hasUserPermission(user, "invoices", "C"));
 
   const [quotationDetail, setQuotationDetail] = React.useState<any>(null);
   const [recordClientPoOpen, setRecordClientPoOpen] = React.useState(false);
@@ -1116,7 +1120,7 @@ export function ProjectExtras({ row, section }: { row: Row; section?: "boq" | "d
         ) : null}
 
         {/* Invoice Masuk (Supplier / Vendor) - Boleh dilihat Sales jika pegang project ini, atau oleh Finance/BOS/Admin */}
-        {(isSales ? isHeldBySales : canManageInvoice || canViewFinancials) ? (
+        {hasFinance && (isSales ? isHeldBySales : canManageInvoice || canViewFinancials) ? (
           <View className="mt-2 pt-2 border-t border-border/60 gap-1">
             <Text className="text-xs font-semibold text-foreground mb-1">
               Daftar Invoice Masuk (Vendor / Supplier) ({projectInvoiceIns.length})

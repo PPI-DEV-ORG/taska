@@ -1,7 +1,8 @@
 import { Prisma } from "../generated/prisma/client.js";
 import { quotationMetaFromRow } from "../crm/quotation-meta.js";
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional, type OnModuleDestroy, type OnModuleInit } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service.js";
+import { EntitlementsService } from "../entitlements/entitlements.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { DocumentNumberService } from "../document-number/document-number.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
@@ -49,6 +50,7 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
     private readonly postingService: PostingService,
     private readonly mappingService: MappingService,
     private readonly letterhead: LetterheadService,
+    @Optional() private readonly entitlements?: EntitlementsService,
   ) {}
 
   /**
@@ -1411,6 +1413,7 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async assertStockAvailabilityForInvoice(invoice: InvoiceOut) {
+    if (this.entitlements && !this.entitlements.isEnabled("supply_chain")) return;
     const meta = (await this.getMeta(invoice.id)) || {};
     if (meta.isContinuation) return;
     let items: any[] = Array.isArray(meta.items) ? meta.items : [];
@@ -2086,6 +2089,7 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
     items: any[],
     user: RequestUser,
   ) {
+    if (this.entitlements && !this.entitlements.isEnabled("supply_chain")) return;
     const requestedSns = new Set<string>();
     const requestedIds = new Set<number>();
     for (const it of items ?? []) {

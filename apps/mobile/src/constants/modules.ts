@@ -1,4 +1,5 @@
 import { STANDARD_ROLES } from "./role-matrix";
+import { isClientModuleEnabled } from "@/lib/entitlements";
 import type { LucideIcon } from "lucide-react-native";
 import {
   Archive,
@@ -1449,6 +1450,7 @@ export function hasUserPermission(
   action: ActionCode = "L",
 ): boolean {
   if (!user?.role) return false;
+  if (!isClientModuleEnabled(moduleKey)) return false;
   const roleLower = String(user.role).toLowerCase();
   if (roleLower === "super_admin") return true;
 
@@ -1516,12 +1518,17 @@ export function canUserApprove(user: User | null | undefined): boolean {
 }
 
 export function getNavForUser(user: User | null | undefined): NavItem[] {
-  if (!user?.role) return [N.dashboard, N.aiAssistant, ...NAV_BY_ROLE.sales.filter((i) => i.key !== "dashboard")];
+  const filterLicensed = (list: NavItem[]) => list.filter((item) => isClientModuleEnabled(item.key));
+  if (!user?.role) {
+    return filterLicensed([N.dashboard, N.aiAssistant, ...NAV_BY_ROLE.sales.filter((i) => i.key !== "dashboard")]);
+  }
   const roleLower = String(user.role).toLowerCase();
   const withAi = (list: NavItem[]) => {
-    if (list.some((i) => i.key === "ai-assistant")) return list;
-    const dashIdx = list.findIndex((i) => i.key === "dashboard");
-    const next = [...list];
+    const licensed = filterLicensed(list);
+    if (!isClientModuleEnabled("ai-assistant")) return licensed;
+    if (licensed.some((i) => i.key === "ai-assistant")) return licensed;
+    const dashIdx = licensed.findIndex((i) => i.key === "dashboard");
+    const next = [...licensed];
     next.splice(dashIdx >= 0 ? dashIdx + 1 : 0, 0, N.aiAssistant);
     return next;
   };

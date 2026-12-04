@@ -3,6 +3,7 @@ import { IsOptional, IsString } from "class-validator";
 import { UsersService } from "./users.service.js";
 import { CreateUserDto, UpdateUserDto } from "./dto/user.dto.js";
 import { Require } from "../common/decorators/require-permission.decorator.js";
+import { CurrentUser, type RequestUser } from "../common/decorators/current-user.decorator.js";
 import { PageQuery } from "../common/dto/page-query.js";
 
 class UserQuery extends PageQuery {
@@ -37,19 +38,23 @@ export class UsersController {
 
   @Post()
   @Require("users", "C")
-  create(@Body() dto: CreateUserDto) {
-    return this.users.create(dto);
+  create(@Body() dto: CreateUserDto, @CurrentUser() actor: RequestUser) {
+    return this.users.create(dto, actor);
   }
 
   @Patch(":id")
   @Require("users", "U")
-  update(@Param("id", ParseIntPipe) id: number, @Body() dto: UpdateUserDto) {
-    return this.users.update(id, dto);
+  update(
+    @Param("id", ParseIntPipe) id: number,
+    @Body() dto: UpdateUserDto,
+    @CurrentUser() actor: RequestUser,
+  ) {
+    return this.users.update(id, dto, actor);
   }
 
   @Delete(":id")
   @Require("users", "U")
-  remove(@Param("id", ParseIntPipe) id: number) {
-    return this.users.remove(id);
+  remove(@Param("id", ParseIntPipe) id: number, @CurrentUser() actor: RequestUser) {
+    return this.users.remove(id, actor);
   }
 }
