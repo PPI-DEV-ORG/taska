@@ -1,7 +1,7 @@
 import * as React from "react";
 import { View, Image, Pressable, Linking } from "react-native";
 import { useRouter } from "expo-router";
-import { Check, CheckCircle2, Download, ExternalLink, Eye, FileText, Image as ImageIcon, MapPin, Printer, ShoppingCart, Truck, UserCheck, Warehouse } from "lucide-react-native";
+import { Check, CheckCircle2, Download, ExternalLink, Eye, FileText, Image as ImageIcon, MapPin, Pencil, Printer, ShoppingCart, Truck, UserCheck, Warehouse } from "lucide-react-native";
 import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { Input } from "@/components/ui/input";
@@ -22,7 +22,7 @@ import { SenderFields, parseSender, senderPayload, validateSender, type SenderVa
 
 export function DeliveryNotesExtras({ row, onRefresh }: { row: Row; onRefresh?: () => Promise<void> | void }) {
   const router = useRouter();
-  const { user, data, companyProfile, setStatus, patchRow, toast } = useApp();
+  const { user, data, companyProfile, can, setStatus, patchRow, toast } = useApp();
   const [docGenType, setDocGenType] = React.useState<"surat-jalan" | "serah-terima" | null>(null);
   const [showAllItems, setShowAllItems] = React.useState(false);
   const [imgError, setImgError] = React.useState(false);
@@ -74,7 +74,7 @@ export function DeliveryNotesExtras({ row, onRefresh }: { row: Row; onRefresh?: 
     if (row.penerimaJabatan) setRecipientTitle(row.penerimaJabatan);
   }
 
-  const isDelivered = row.status === "Diterima" || row.status === "DITERIMA" || Boolean(row.penerimaNama) || Boolean(row.tanggalDiterima);
+  const isDelivered = row.status === "Diterima" || row.status === "DITERIMA" || Boolean(row.tanggalDiterima);
 
   async function handleCompleteHandover() {
     if (!recipientName.trim()) {
@@ -260,17 +260,28 @@ export function DeliveryNotesExtras({ row, onRefresh }: { row: Row; onRefresh?: 
                     title: "",
                   }
                 : {
-                    company: row.tujuan && row.tujuan !== "-" ? String(row.tujuan) : "",
-                    pic: row.penerimaNama || "",
-                    phone: row.penerimaKontak || "",
-                    address: row.alamatTujuan || "",
+                    company:
+                      row.tujuan && row.tujuan !== "-" && !/^kirim langsung$/i.test(String(row.tujuan).trim())
+                        ? String(row.tujuan)
+                        : "",
+                    pic: row.penerimaNama && row.penerimaNama !== "-" ? String(row.penerimaNama) : "",
+                    phone: row.penerimaKontak && row.penerimaKontak !== "-" ? String(row.penerimaKontak) : "",
+                    address: row.alamatTujuan && row.alamatTujuan !== "-" ? String(row.alamatTujuan) : "",
                   },
             partyRight:
               docGenType === "serah-terima"
                 ? {
-                    company: row.tujuan && row.tujuan !== "-" ? String(row.tujuan) : "",
-                    pic: row.penerimaNama || "",
-                    title: row.penerimaJabatan || "",
+                    company:
+                      row.tujuan && row.tujuan !== "-" && !/^kirim langsung$/i.test(String(row.tujuan).trim())
+                        ? String(row.tujuan)
+                        : "",
+                    pic: row.penerimaNama && row.penerimaNama !== "-" ? String(row.penerimaNama) : "",
+                    title:
+                      row.penerimaJabatan &&
+                      row.penerimaJabatan !== "-" &&
+                      !/^sn\s*:/i.test(String(row.penerimaJabatan).trim())
+                        ? String(row.penerimaJabatan)
+                        : "",
                   }
                 : undefined,
             items:
@@ -348,13 +359,15 @@ export function DeliveryNotesExtras({ row, onRefresh }: { row: Row; onRefresh?: 
                   <Text className="text-xs">Catat diterima</Text>
                 </Button>
               ) : null}
-              {!isDelivered && !cancelled ? (
+              {!cancelled && can("delivery-notes", "U") ? (
                 <Button
                   size="sm"
                   variant="outline"
                   onPress={() => router.push(`/delivery-notes/new?id=${row.id}${matchedSo?.id ? `&soId=${matchedSo.id}` : ""}` as any)}
+                  className="flex-row items-center gap-1.5"
                 >
-                  <Text className="text-xs">{status === "Menunggu pengiriman" && hasGoods ? "Siapkan barang / ubah" : "Ubah"}</Text>
+                  <Pencil size={13} color={colors.text} />
+                  <Text className="text-xs">{status === "Menunggu pengiriman" && hasGoods ? "Siapkan barang / Edit" : "Edit Surat Jalan"}</Text>
                 </Button>
               ) : null}
             </View>

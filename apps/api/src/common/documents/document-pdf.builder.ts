@@ -174,11 +174,13 @@ function buildSignatureBlock(signatures: DocumentSignatureDto[], accentHex: stri
       color: INK_HEX,
       alignment: "center",
     });
-    if (s.title?.trim()) {
-      stack.push({ text: s.title.trim(), fontSize: 8, color: MUTED_HEX, alignment: "center", margin: [0, 1, 0, 0] });
+    const cleanTitle = s.title?.trim();
+    if (cleanTitle && cleanTitle !== "-") {
+      stack.push({ text: cleanTitle, fontSize: 8, color: MUTED_HEX, alignment: "center", margin: [0, 1, 0, 0] });
     }
-    if (s.company?.trim()) {
-      stack.push({ text: s.company.trim(), fontSize: 8, color: INK_HEX, alignment: "center", margin: [0, 1, 0, 0] });
+    const cleanCompany = s.company?.trim();
+    if (cleanCompany && cleanCompany !== "-") {
+      stack.push({ text: cleanCompany, fontSize: 8, color: INK_HEX, alignment: "center", margin: [0, 1, 0, 0] });
     }
     return { width: "*", stack };
   });

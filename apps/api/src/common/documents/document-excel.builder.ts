@@ -519,7 +519,9 @@ export async function buildUnifiedDocumentExcel(
       ws.getCell(row + 5, startC).font = FONT_BOLD;
       ws.getCell(row + 5, startC).alignment = { horizontal: "center" };
 
-      ws.getCell(row + 6, startC).value = [s.title?.trim(), s.company?.trim()].filter(Boolean).join(" · ");
+      ws.getCell(row + 6, startC).value = [s.title?.trim(), s.company?.trim()]
+        .filter((v): v is string => Boolean(v) && v !== "-")
+        .join(" · ");
       ws.getCell(row + 6, startC).font = { name: "Calibri", size: 9, color: { argb: "FF5A6078" } };
       ws.getCell(row + 6, startC).alignment = { horizontal: "center" };
     }
