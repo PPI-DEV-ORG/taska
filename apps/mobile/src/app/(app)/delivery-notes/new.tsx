@@ -197,12 +197,18 @@ export default function NewDeliveryNoteScreen() {
     return [];
   });
 
+  const [loadedDnStatus, setLoadedDnStatus] = React.useState<string | null>(null);
+  const effectiveDnStatus = loadedDnStatus || initialExistingDn?.status || "Menunggu pengiriman";
+  const isStockLocked = Boolean(editId && (effectiveDnStatus === "Dikirim" || effectiveDnStatus === "Diterima"));
+  const isCancelled = Boolean(editId && effectiveDnStatus === "Dibatalkan");
+
   React.useEffect(() => {
     if (!editId) return;
     api<any>("GET", `/delivery-notes/${editId}`)
       .then((raw) => {
         if (!raw) return;
         const adapted = adaptRow("delivery-notes", raw);
+        if (adapted.status) setLoadedDnStatus(String(adapted.status));
         if (adapted.tanggal) setTanggalSj(adapted.tanggal);
         if (adapted.tujuan && adapted.tujuan !== "-") setTujuan(adapted.tujuan);
         if (adapted.alasan && adapted.alasan !== "-") setAlasan(adapted.alasan);
@@ -756,9 +762,14 @@ export default function NewDeliveryNoteScreen() {
       alasan.trim() ||
       (selectedSo ? `Pengiriman Barang SO ${soNum}` : selectedInvoice ? `Pengiriman Barang Invoice ${invNum}` : "");
 
-    const currentStatus = initialExistingDn?.status || "Menunggu pengiriman";
+    const currentStatus = effectiveDnStatus;
     const isAlreadySentOrDelivered = currentStatus === "Dikirim" || currentStatus === "Diterima";
     const willShip = targetStatus === "Dikirim";
+
+    if (editId && isCancelled) {
+      toast("Surat jalan yang dibatalkan tidak dapat diubah", "danger");
+      return;
+    }
 
     try {
       if (editId) {
@@ -768,25 +779,31 @@ export default function NewDeliveryNoteScreen() {
           ? "Dikirim"
           : (targetStatus === "Menunggu pengiriman" ? "Menunggu pengiriman" : currentStatus);
 
-        await patchRow("delivery-notes", editId, {
+        const patchPayload: Record<string, any> = {
           tanggal: tanggalSj,
           tujuan,
           alasan: finalAlasan,
           project: activeProject?.nama || (selectedProject !== "-" ? selectedProject : "-"),
-          projectId: activeProject?.id ? Number(activeProject.id) : undefined,
-          soId: selectedSo?.id ? Number(selectedSo.id) : undefined,
+          projectId: activeProject?.id ? Number(activeProject.id) : null,
+          soId: selectedSo?.id ? Number(selectedSo.id) : null,
           soNumber: soNum,
-          clientPoId: selectedSo?.id ? Number(selectedSo.id) : undefined,
-          invoiceId: selectedInvoice?.id ? Number(selectedInvoice.id) : undefined,
+          clientPoId: selectedSo?.id ? Number(selectedSo.id) : null,
+          invoiceId: selectedInvoice?.id ? Number(selectedInvoice.id) : null,
           invoiceNumber: invNum,
-          barang: hasGoods && items.length > 0 ? itemsSummary : "-",
-          withGoods: hasGoods && items.length > 0,
-          reportText: hasGoods && items.length > 0 ? itemsSummary : undefined,
-          items: hasGoods && itemsList.length > 0 ? itemsList : undefined,
           status: nextStatus,
           ...signerFields,
           ...(fileId ? { fileId, scanFileId: Number(fileId) } : {}),
-        });
+        };
+
+        if (!isAlreadySentOrDelivered) {
+          patchPayload.barang = hasGoods && items.length > 0 ? itemsSummary : "-";
+          patchPayload.withGoods = hasGoods && items.length > 0;
+          patchPayload.reportText = hasGoods && items.length > 0 ? itemsSummary : "";
+          patchPayload.items = hasGoods ? itemsList : [];
+        }
+
+        const ok = await patchRow("delivery-notes", editId, patchPayload);
+        if (!ok) return;
 
         if (willShip && !isAlreadySentOrDelivered) {
           const allSerials = itemsList
@@ -802,11 +819,7 @@ export default function NewDeliveryNoteScreen() {
           await patchRow("delivery-notes", editId, { status: "Dikirim" }).catch(() => {});
           toast("Surat jalan diperbarui & barang berhasil dikirim (stok berkurang)!");
         } else {
-          toast(
-            isAlreadySentOrDelivered
-              ? "Surat jalan & nomor seri barang berhasil diperbarui!"
-              : "Surat jalan berhasil diperbarui!"
-          );
+          toast("Surat jalan berhasil diperbarui!");
         }
 
         await refreshModule("delivery-notes");
@@ -870,9 +883,24 @@ export default function NewDeliveryNoteScreen() {
     <View className="max-w-2xl self-center w-full gap-5">
       <PageHeader
         back
-        title={editId ? "Edit / Teruskan Surat Jalan" : "Buat Surat Jalan"}
-        subtitle={editId ? "Lengkapi nomor SN barang & upload dokumen fisik DO sebelum diberangkatkan" : "Untuk setiap aktivitas tugas kerja ke luar kantor"}
+        title={editId ? "Edit Surat Jalan" : "Buat Surat Jalan"}
+        subtitle={
+          editId
+            ? isStockLocked
+              ? "Ubah info pengiriman, tujuan, pengirim, penerima, atau lampiran (barang & SN dikunci)"
+              : "Ubah detail surat jalan, nomor SN barang, atau lampiran sebelum diberangkatkan"
+            : "Untuk setiap aktivitas tugas kerja ke luar kantor"
+        }
       />
+
+      {isCancelled ? (
+        <View className="bg-danger/10 border-danger/30 flex-row items-center gap-2 rounded-xl border p-3">
+          <AlertCircle size={18} color={colors.danger} />
+          <Text className="text-danger text-xs flex-1 font-medium">
+            Surat jalan ini sudah berstatus Dibatalkan dan tidak dapat diubah lagi.
+          </Text>
+        </View>
+      ) : null}
 
       <View className="bg-panel/40 border-border flex-row items-center gap-2 rounded-xl border p-3">
         <Info size={18} color={colors.info} />
@@ -945,38 +973,54 @@ export default function NewDeliveryNoteScreen() {
 
       <Panel
         title="Barang yang Dibawa"
-        subtitle={hasGoods ? "Surat jalan membawa barang fisik / unit ber-SN dari gudang" : "Surat jalan boleh dengan barang atau tanpa barang"}
+        subtitle={
+          isStockLocked
+            ? `Daftar barang & SN dikunci karena surat jalan sudah berstatus ${effectiveDnStatus}`
+            : hasGoods
+              ? "Surat jalan membawa barang fisik / unit ber-SN dari gudang"
+              : "Surat jalan boleh dengan barang atau tanpa barang"
+        }
         right={
-          <View className="flex-row items-center gap-2">
-            {hasGoods && (
+          isStockLocked ? undefined : (
+            <View className="flex-row items-center gap-2">
+              {hasGoods && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onPress={() => setPickerOpen(true)}
+                  className="flex-row items-center gap-1.5 border-primary/40 bg-primary/5"
+                >
+                  <Plus size={14} color={colors.primary} />
+                  <Text className="text-xs font-semibold text-primary">Pilih dari Stok</Text>
+                </Button>
+              )}
               <Button
-                variant="outline"
+                variant={hasGoods ? "outline" : "default"}
                 size="sm"
-                onPress={() => setPickerOpen(true)}
-                className="flex-row items-center gap-1.5 border-primary/40 bg-primary/5"
+                onPress={() => {
+                  const next = !hasGoods;
+                  setHasGoods(next);
+                  if (!next) setItems([]);
+                }}
               >
-                <Plus size={14} color={colors.primary} />
-                <Text className="text-xs font-semibold text-primary">Pilih dari Stok</Text>
+                <Text>{hasGoods ? "Tanpa Barang" : "Membawa Barang"}</Text>
               </Button>
-            )}
-            <Button
-              variant={hasGoods ? "outline" : "default"}
-              size="sm"
-              onPress={() => {
-                const next = !hasGoods;
-                setHasGoods(next);
-                if (!next) setItems([]);
-              }}
-            >
-              <Text>{hasGoods ? "Tanpa Barang" : "Membawa Barang"}</Text>
-            </Button>
-          </View>
+            </View>
+          )
         }
       >
+        {isStockLocked ? (
+          <View className="bg-amber-500/10 border-amber-500/30 flex-row items-center gap-2 rounded-xl border p-3 mb-3">
+            <Info size={16} color={colors.warning} />
+            <Text className="text-amber-800 dark:text-amber-300 text-xs flex-1">
+              Daftar barang dan SN dikunci karena stok sudah diproses ({effectiveDnStatus}). Jika perlu mengganti barang, batalkan surat jalan ini terlebih dahulu lalu buat baru.
+            </Text>
+          </View>
+        ) : null}
         {hasGoods ? (
           <View className="gap-3.5">
             {/* Checklist Kebutuhan Dokumen Sumber */}
-            {checklistRequirements.length > 0 && (
+            {!isStockLocked && checklistRequirements.length > 0 && (
               <View className="bg-card border border-border rounded-xl p-3.5 gap-2.5">
                 <View className="flex-row flex-wrap items-center justify-between gap-1.5">
                   <View className="flex-row items-center gap-1.5 shrink-0">
@@ -1059,6 +1103,7 @@ export default function NewDeliveryNoteScreen() {
             )}
 
             {/* Box Scanner Langsung */}
+            {!isStockLocked ? (
             <View className="p-3 rounded-xl border border-primary/40 bg-primary/5 gap-2">
               <View className="flex-row items-center justify-between flex-wrap gap-2">
                 <View className="flex-row items-center gap-1.5">
@@ -1133,6 +1178,7 @@ export default function NewDeliveryNoteScreen() {
                 </View>
               )}
             </View>
+            ) : null}
 
             {items.length === 0 ? (
               <View className="border border-dashed border-border/80 rounded-xl p-5 items-center justify-center gap-2 bg-muted/10">
@@ -1161,15 +1207,17 @@ export default function NewDeliveryNoteScreen() {
                   <Text className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                     Daftar Barang & Jumlah ({items.length} item)
                   </Text>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-7 px-2.5 flex-row items-center gap-1"
-                    onPress={() => setPickerOpen(true)}
-                  >
-                    <Plus size={12} color={colors.primary} />
-                    <Text className="text-xs font-medium text-primary">Pilih dari Stok</Text>
-                  </Button>
+                  {!isStockLocked ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 px-2.5 flex-row items-center gap-1"
+                      onPress={() => setPickerOpen(true)}
+                    >
+                      <Plus size={12} color={colors.primary} />
+                      <Text className="text-xs font-medium text-primary">Pilih dari Stok</Text>
+                    </Button>
+                  ) : null}
                 </View>
 
                 {(showAllItems ? items : items.slice(0, 10)).map((it, idx) => {
@@ -1211,7 +1259,7 @@ export default function NewDeliveryNoteScreen() {
 
                         <View className="flex-row items-center gap-2 shrink-0">
                           <Text className="text-xs text-muted-foreground">Qty:</Text>
-                          {isSerial && snList.length > 0 ? (
+                          {isStockLocked || (isSerial && snList.length > 0) ? (
                             <View className="w-14 h-8 items-center justify-center rounded-md bg-muted/40 border border-border/60">
                               <Text className="text-xs font-bold text-foreground">{it.qty}</Text>
                             </View>
@@ -1228,17 +1276,19 @@ export default function NewDeliveryNoteScreen() {
                               className="w-16 h-8 text-center text-xs font-semibold"
                             />
                           )}
-                          <Pressable
-                            onPress={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
-                            hitSlop={8}
-                            className="size-8 items-center justify-center rounded-lg hover:bg-danger/10 active:bg-danger/10"
-                          >
-                            <Trash2 size={15} color={colors.danger} />
-                          </Pressable>
+                          {!isStockLocked ? (
+                            <Pressable
+                              onPress={() => setItems((prev) => prev.filter((_, i) => i !== idx))}
+                              hitSlop={8}
+                              className="size-8 items-center justify-center rounded-lg hover:bg-danger/10 active:bg-danger/10"
+                            >
+                              <Trash2 size={15} color={colors.danger} />
+                            </Pressable>
+                          ) : null}
                         </View>
                       </View>
 
-                      {isSerial && (
+                      {isSerial && !isStockLocked && (
                         <View className="mt-1 pt-2 border-t border-border/40 gap-1.5">
                           <View className="flex-row items-center justify-between">
                             <Text className="text-[11px] font-medium text-muted-foreground">
@@ -1348,12 +1398,12 @@ export default function NewDeliveryNoteScreen() {
 
       {editId ? (
         <View className="flex-row items-center gap-3">
-          {initialExistingDn?.status === "Dikirim" || initialExistingDn?.status === "Diterima" ? (
+          {isStockLocked ? (
             <Button
               size="lg"
               className="flex-1 bg-primary"
               onPress={() => submit()}
-              disabled={submitting}
+              disabled={submitting || isCancelled}
             >
               <Check size={18} color="#ffffff" />
               <Text className="font-semibold text-white">
@@ -1367,13 +1417,13 @@ export default function NewDeliveryNoteScreen() {
                 variant={initialExistingDn?.persetujuan === "Disetujui" ? "outline" : "default"}
                 className={initialExistingDn?.persetujuan === "Disetujui" ? "flex-1 border-neutral-300" : "flex-1 bg-primary"}
                 onPress={() => submit("Menunggu pengiriman")}
-                disabled={submitting}
+                disabled={submitting || isCancelled}
               >
                 <Text className={initialExistingDn?.persetujuan === "Disetujui" ? "text-neutral-700 font-medium" : "font-semibold text-white"}>
                   {submitting ? "Memproses..." : "Simpan Perubahan"}
                 </Text>
               </Button>
-              {initialExistingDn?.persetujuan === "Disetujui" ? (
+              {initialExistingDn?.persetujuan === "Disetujui" && !isCancelled ? (
                 <Button
                   size="lg"
                   className="flex-1 bg-primary"

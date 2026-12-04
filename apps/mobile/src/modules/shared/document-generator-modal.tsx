@@ -954,7 +954,12 @@ export function DocumentGeneratorModal({
                     <Input
                       value={sig.title || ""}
                       onChangeText={(v) => updateSignature(i, { title: v })}
-                      placeholder="Jabatan"
+                      placeholder="Jabatan (opsional)"
+                    />
+                    <Input
+                      value={sig.company || ""}
+                      onChangeText={(v) => updateSignature(i, { company: v })}
+                      placeholder="Perusahaan / Instansi (opsional)"
                     />
                   </View>
                 ))}

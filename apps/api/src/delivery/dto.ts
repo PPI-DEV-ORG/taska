@@ -46,8 +46,10 @@ export class LocationDto {
   @IsString() @MinLength(1)
   reason: string;
 
-  @IsOptional() @Type(() => Number) @IsInt()
-  projectId?: number;
+  @IsOptional()
+  @Transform(({ value }) => (value === null || value === "" ? null : value !== undefined ? Number(value) : undefined))
+  @IsInt()
+  projectId?: number | null;
 }
 
 export class DeliveryItemDto {
@@ -118,15 +120,21 @@ export class DeliveryCreateDto {
   items?: DeliveryItemDto[];
 
   /** Sales Order yang dikirim (dulu tag "[so:id]" di alasan). "soId" diterima sebagai alias. */
-  @IsOptional() @Type(() => Number) @IsInt()
-  clientPoId?: number;
+  @IsOptional()
+  @Transform(({ value }) => (value === null || value === "" ? null : value !== undefined ? Number(value) : undefined))
+  @IsInt()
+  clientPoId?: number | null;
 
-  @IsOptional() @Type(() => Number) @IsInt()
-  soId?: number;
+  @IsOptional()
+  @Transform(({ value }) => (value === null || value === "" ? null : value !== undefined ? Number(value) : undefined))
+  @IsInt()
+  soId?: number | null;
 
   /** Invoice yang dikirim (dulu tag "[inv:id]"). */
-  @IsOptional() @Type(() => Number) @IsInt()
-  invoiceId?: number;
+  @IsOptional()
+  @Transform(({ value }) => (value === null || value === "" ? null : value !== undefined ? Number(value) : undefined))
+  @IsInt()
+  invoiceId?: number | null;
 
   /** Pengirim: karyawan, atau nama ekspedisi / kurir luar. */
   @IsOptional() @Type(() => Number) @IsInt()
