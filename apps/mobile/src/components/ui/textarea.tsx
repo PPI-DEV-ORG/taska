@@ -1,63 +1,17 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
-import { Platform, TextInput } from "react-native";
-
-type TextInputHandle = React.ComponentRef<typeof TextInput>;
+import { Platform } from "react-native";
+import { NativeTextInput, type NativeTextInputProps } from "./native-text-input";
 
 function Textarea({
-  ref,
   className,
   multiline = true,
   numberOfLines = Platform.select({ web: 2, native: 8 }), // On web, numberOfLines also determines initial height. On native, it determines the maximum height.
   placeholderClassName,
-  value,
-  defaultValue,
-  onChangeText,
   ...props
-}: React.ComponentProps<typeof TextInput> & React.RefAttributes<TextInputHandle>) {
-  const isAndroidControlled = Platform.OS === "android" && value !== undefined;
-  const innerRef = React.useRef<TextInputHandle | null>(null);
-  const lastNativeTextRef = React.useRef<string>(value ?? defaultValue ?? "");
-  const [androidDefaultValue] = React.useState(() => value);
-
-  // Pada Android (Fabric + IME composing), mengirim prop `value` balik di setiap keystroke
-  // membuat kursor melompat / karakter kacau saat user mengedit di tengah kalimat.
-  // Biarkan native EditText memegang teks saat diketik, dan sinkronkan hanya jika `value`
-  // diubah secara programatik dari luar (misal reset form atau prefill).
-  React.useEffect(() => {
-    if (!isAndroidControlled) return;
-    const next = value ?? "";
-    if (next !== lastNativeTextRef.current) {
-      lastNativeTextRef.current = next;
-      innerRef.current?.setNativeProps({ text: next });
-    }
-  }, [isAndroidControlled, value]);
-
-  const setMergedRef = React.useCallback(
-    (node: TextInputHandle | null) => {
-      innerRef.current = node;
-      if (typeof ref === "function") {
-        ref(node);
-      } else if (ref && "current" in ref) {
-        ref.current = node;
-      }
-    },
-    [ref],
-  );
-
-  const handleChangeText = React.useCallback(
-    (text: string) => {
-      if (isAndroidControlled) {
-        lastNativeTextRef.current = text;
-      }
-      onChangeText?.(text);
-    },
-    [isAndroidControlled, onChangeText],
-  );
-
+}: NativeTextInputProps) {
   return (
-    <TextInput
-      ref={setMergedRef}
+    <NativeTextInput
       className={cn(
         "text-foreground border-input dark:bg-input/30 flex min-h-16 w-full flex-row rounded-md border bg-transparent px-3 py-2 text-base shadow-sm shadow-black/5 md:text-sm",
         Platform.select({
@@ -71,9 +25,6 @@ function Textarea({
       numberOfLines={numberOfLines}
       textAlignVertical="top"
       {...props}
-      value={isAndroidControlled ? undefined : value}
-      defaultValue={isAndroidControlled ? androidDefaultValue : defaultValue}
-      onChangeText={handleChangeText}
     />
   );
 }

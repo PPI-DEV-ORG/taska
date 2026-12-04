@@ -1,5 +1,6 @@
 import * as React from "react";
-import { View, Pressable, Platform, TextInput } from "react-native";
+import { View, Pressable, Platform } from "react-native";
+import { NativeTextInput as TextInput } from "@/components/ui/native-text-input";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { Check, Info, Trash2, Package, ScanLine, Plus, CheckCircle2, AlertCircle } from "lucide-react-native";
 import { Button } from "@/components/ui/button";

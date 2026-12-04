@@ -1,5 +1,6 @@
 import * as React from "react";
-import { Alert, Linking, ScrollView, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert, Linking, ScrollView, TouchableOpacity, View } from "react-native";
+import { NativeTextInput as TextInput } from "@/components/ui/native-text-input";
 import {
   ArrowUpCircle,
   CalendarClock,

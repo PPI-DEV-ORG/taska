@@ -1,5 +1,6 @@
 import * as React from "react";
-import { ScrollView, TextInput, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { NativeTextInput as TextInput } from "@/components/ui/native-text-input";
 import { BellRing, Download, FileSpreadsheet, RefreshCw } from "lucide-react-native";
 import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";

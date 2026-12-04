@@ -72,7 +72,8 @@ const EXPECT: Array<[string, string, string, boolean]> = [
 
   // Admin Gudang
   ["GUDANG", "stock", "C", true], ["GUDANG", "receiving", "C", true], ["GUDANG", "delivery", "C", true],
-  ["GUDANG", "opname", "C", true], ["GUDANG", "warehouses", "C", true], ["GUDANG", "approvals", "V", false],
+  ["GUDANG", "opname", "C", true], ["GUDANG", "warehouses", "L", true], ["GUDANG", "warehouses", "C", false], ["GUDANG", "approvals", "V", false],
+  ["GUDANG", "fixedAssets", "L", false], ["GUDANG", "maintenance", "L", false], ["GUDANG", "maintenanceReports", "L", false],
   // v5: Gudang tanpa Persetujuan, Pembelian, Keuangan & Proyek; tetap pengeluaran / petty cash sendiri
   ["GUDANG", "receiving", "V", false], ["GUDANG", "requests", "C", false], ["GUDANG", "requests", "U", true],
   ["GUDANG", "invoices", "L", false], ["GUDANG", "expenses", "C", true], ["GUDANG", "expenses", "L", true],
