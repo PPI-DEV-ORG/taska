@@ -3,6 +3,7 @@ import { ActivityIndicator, Image, Platform, Pressable, ScrollView, Switch, View
 import * as ImagePicker from "expo-image-picker";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { WebCameraModal, captureNativePhoto } from "@/components/akuntra/camera-capture-modal";
+import { pickNativeDocuments } from "@/lib/native-file-picker";
 import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -589,6 +590,23 @@ export function MultiUploadDialog({
     );
   };
 
+  const handlePickDocumentNative = async () => {
+    try {
+      const picked = await pickNativeDocuments({ multiple: true, mimeTypes: "*/*" });
+      if (picked.length === 0) return;
+      const next: QueuedFile[] = picked.map((f, idx) => ({
+        id: `${Date.now()}-${idx}-${f.name}`,
+        name: f.name,
+        size: f.size,
+        mimeType: f.mimeType,
+        nativeUri: f.uri,
+      }));
+      setQueue((prev) => [...prev, ...next].slice(0, 20));
+    } catch (e) {
+      toast((e as Error).message || "Gagal memilih berkas dari perangkat.", "danger");
+    }
+  };
+
   const handlePickNative = async () => {
     try {
       const res = await ImagePicker.launchImageLibraryAsync({
@@ -740,11 +758,15 @@ export function MultiUploadDialog({
           </View>
         ) : (
           <View className="flex-row flex-wrap gap-2">
-            <Button variant="outline" size="sm" onPress={() => void handleCaptureNative()} className="flex-1 gap-1.5">
+            <Button variant="outline" size="sm" onPress={() => void handleCaptureNative()} className="gap-1.5">
               <Camera size={15} color={colors.primary} />
               <Text className="text-xs font-semibold">Ambil Foto (Kamera)</Text>
             </Button>
-            <Button variant="outline" size="sm" onPress={() => void handlePickNative()} className="flex-1 gap-1.5">
+            <Button variant="outline" size="sm" onPress={() => void handlePickDocumentNative()} className="gap-1.5">
+              <FileText size={15} color={colors.primary} />
+              <Text className="text-xs font-semibold">Pilih File / Dokumen</Text>
+            </Button>
+            <Button variant="outline" size="sm" onPress={() => void handlePickNative()} className="gap-1.5">
               <UploadCloud size={15} color={colors.text} />
               <Text className="text-xs font-semibold">Pilih dari Galeri</Text>
             </Button>

@@ -701,6 +701,14 @@ export function buildPatchBody(
   ) {
     if (patch.status !== undefined)
       out.status = toEnum("users", patch.status) || patch.status;
+    if (module === "customers") {
+      if (patch.tipePelanggan !== undefined) {
+        out.type = patch.tipePelanggan === "Perorangan" ? "PERORANGAN" : "PERUSAHAAN";
+      }
+      if (patch.alamat !== undefined) out.address = patch.alamat;
+      delete out.tipePelanggan;
+      delete out.alamat;
+    }
     if (module === "warehouses") {
       if (patch.staf !== undefined || patch.pic !== undefined) {
         const rawPic = String(patch.pic ?? patch.staf ?? "").trim();

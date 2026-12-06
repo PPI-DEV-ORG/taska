@@ -1704,14 +1704,17 @@ export function FormDialog({
                           }));
                           return;
                         }
-                        const name = cust.company || cust.nama || cust.name || "";
+                        const name = cust.nama || cust.name || cust.company || "";
+                        const picName = cust.kontak || cust.pic;
+                        const picPhone = cust.telepon || cust.phone;
+                        const forceContact = Boolean(cust.selectedContactId);
                         setVals((s) => ({
                           ...s,
                           [f.key]: name,
                           customerId: String(cust.id),
-                          ...(cust.pic && cust.pic !== "-" && (!s.kontak || s.kontak === "-") ? { kontak: cust.pic } : {}),
-                          ...(cust.phone && (!s.telepon || s.telepon === "-") ? { telepon: cust.phone } : {}),
-                          ...(cust.email && (!s.email || s.email === "-") ? { email: cust.email } : {}),
+                          ...(picName && picName !== "-" && (forceContact || !s.kontak || s.kontak === "-") ? { kontak: picName } : {}),
+                          ...(picPhone && (forceContact || !s.telepon || s.telepon === "-") ? { telepon: picPhone } : {}),
+                          ...(cust.email && (forceContact || !s.email || s.email === "-") ? { email: cust.email } : {}),
                         }));
                       }}
                     />

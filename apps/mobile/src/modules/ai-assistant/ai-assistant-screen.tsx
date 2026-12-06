@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import { useRouter } from "expo-router";
-import * as ImagePicker from "expo-image-picker";
+import { pickNativeDocuments } from "@/lib/native-file-picker";
 import {
   AlertTriangle,
   Bot,
@@ -293,25 +293,21 @@ export function AiAssistantScreen({
     }
 
     try {
-      const res = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        quality: 0.85,
-      });
-      if (res.canceled || !res.assets?.[0]) return;
-      const asset = res.assets[0];
+      const picked = await pickNativeDocuments({ multiple: false, mimeTypes: "*/*" });
+      const file = picked[0];
+      if (!file) return;
       setUploadingFile(true);
-      const name = asset.fileName || `lampiran_${Date.now()}.jpg`;
       const fileId = await uploadFile(
-        { uri: asset.uri, name, type: asset.mimeType || "image/jpeg", size: asset.fileSize },
+        { uri: file.uri, name: file.name, type: file.mimeType, size: file.size || undefined },
         "dokumen",
         "ai-attachment",
       );
       if (fileId) {
         setAttachments((prev) => [
           ...prev,
-          { fileId, name, mimeType: asset.mimeType || "image/jpeg" },
+          { fileId, name: file.name, mimeType: file.mimeType },
         ]);
-        toast(`File "${name}" dilampirkan`);
+        toast(`File "${file.name}" dilampirkan`);
       }
     } catch (err) {
       toast((err as Error)?.message || "Gagal memilih lampiran");

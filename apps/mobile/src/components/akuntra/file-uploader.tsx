@@ -8,6 +8,7 @@ import { Text } from "@/components/ui/text";
 import { useApp } from "@/store/app-store";
 import { colors } from "@/tokens";
 import { uploadFile } from "@/services/api";
+import { inferMimeTypeFromName, pickNativeDocuments } from "@/lib/native-file-picker";
 import { WebCameraModal, captureNativePhoto } from "./camera-capture-modal";
 
 export type UploadKind = "foto" | "dokumen" | "video" | "semua";
@@ -39,6 +40,7 @@ export type StagedFile = {
   size: string;
   uri?: string;
   blob?: Blob;
+  mimeType?: string;
   previewUri?: string;
   kind: "foto" | "dokumen" | "video";
 };
@@ -118,6 +120,16 @@ export function FileUploader({
     return true;
   }, [kind, allowedExtensions]);
 
+  // Apakah uploader ini mengizinkan file dokumen non-media (PDF, Word, Excel, MD, TXT, ZIP, dll.)
+  const allowsDocument = React.useMemo(() => {
+    if (kind === "dokumen" || kind === "semua") return true;
+    if (allowedExtensions && allowedExtensions.length > 0) {
+      const mediaExts = new Set(["jpg", "jpeg", "png", "webp", "gif", "heic", "heif", "mp4", "mkv", "mov", "avi"]);
+      return allowedExtensions.some((e) => !mediaExts.has(e.replace(/^\./, "").toLowerCase()));
+    }
+    return false;
+  }, [kind, allowedExtensions]);
+
   // Bersihkan blob preview URL saat unmount
   React.useEffect(() => {
     return () => {
@@ -140,7 +152,7 @@ export function FileUploader({
 
     const task = (async (): Promise<number | null> => {
       try {
-        const payload = f.blob ?? (f.uri ? { uri: f.uri, name: f.name, type: "application/octet-stream" } : null);
+        const payload = f.blob ?? (f.uri ? { uri: f.uri, name: f.name, type: f.mimeType || inferMimeTypeFromName(f.name) } : null);
         const fileId = await uploadFile(payload, f.kind, category);
         if (fileId != null) {
           uploadedIdsRef.current.set(f.id, fileId);
@@ -164,7 +176,7 @@ export function FileUploader({
     onChange?.(staged.length);
   }, [staged.length, onChange]);
 
-  function stage(f: { name?: string; uri?: string; blob?: Blob; size?: number }): boolean {
+  function stage(f: { name?: string; uri?: string; blob?: Blob; size?: number; mimeType?: string }): boolean {
     const fileName = f.name || "file";
     const ext = (fileName.split(".").pop() || "").toLowerCase();
 
@@ -210,6 +222,7 @@ export function FileUploader({
       size: byteSize ? fmtSize(byteSize) : "",
       uri: f.uri,
       blob: f.blob,
+      mimeType: f.mimeType,
       previewUri,
       kind: detectedKind,
     };
@@ -311,6 +324,7 @@ export function FileUploader({
             uri: asset.uri,
             name: asset.fileName ?? asset.uri.split("/").pop() ?? "upload",
             size: asset.fileSize,
+            mimeType: asset.mimeType ?? undefined,
           })
         ) {
           anyStaged = true;
@@ -319,6 +333,38 @@ export function FileUploader({
       if (anyStaged && !autoFlush && !onFilePicked) {
         toast(offline ? "File disimpan di perangkat, dikirim saat tersambung" : "File siap, akan diunggah saat disimpan");
       }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function pickDocumentAndStage() {
+    setBusy(true);
+    try {
+      const picked = await pickNativeDocuments({
+        multiple,
+        mimeTypes: "*/*",
+      });
+      if (picked.length === 0) return;
+
+      let anyStaged = false;
+      for (const item of picked) {
+        if (
+          stage({
+            uri: item.uri,
+            name: item.name,
+            size: item.size || undefined,
+            mimeType: item.mimeType,
+          })
+        ) {
+          anyStaged = true;
+        }
+      }
+      if (anyStaged && !autoFlush && !onFilePicked) {
+        toast(offline ? "File disimpan di perangkat, dikirim saat tersambung" : "File siap, akan diunggah saat disimpan");
+      }
+    } catch (e: any) {
+      toast(e?.message || "Gagal memilih file dari perangkat", "danger");
     } finally {
       setBusy(false);
     }
@@ -426,10 +472,18 @@ export function FileUploader({
                 <Text className="text-xs font-semibold">{busy ? "Memproses..." : "Ambil Foto (Kamera)"}</Text>
               </Button>
             ) : null}
-            <Button variant="outline" size="sm" onPress={add} disabled={busy} className="gap-1.5">
-              <Paperclip size={15} color={colors.text} />
-              <Text className="text-xs font-medium">Pilih dari Galeri</Text>
-            </Button>
+            {allowsDocument ? (
+              <Button variant="outline" size="sm" onPress={() => void pickDocumentAndStage()} disabled={busy} className="gap-1.5">
+                <FileText size={15} color={colors.primary} />
+                <Text className="text-xs font-semibold">Pilih File / Dokumen</Text>
+              </Button>
+            ) : null}
+            {allowsPhoto || kind === "video" ? (
+              <Button variant="outline" size="sm" onPress={add} disabled={busy} className="gap-1.5">
+                <Paperclip size={15} color={colors.text} />
+                <Text className="text-xs font-medium">Pilih dari Galeri</Text>
+              </Button>
+            ) : null}
           </View>
           <Text className="text-muted-foreground text-center text-[13px]">{hintProp ?? LIMIT[kind]}</Text>
         </View>
