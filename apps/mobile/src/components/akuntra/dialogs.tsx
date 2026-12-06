@@ -658,7 +658,11 @@ export function SearchableSelect({
   const [open, setOpen] = React.useState(false);
   const [q, setQ] = React.useState("");
   const list = (options || []).filter((o) => typeof o === "string" && o.toLowerCase().includes(q.toLowerCase()));
-  const displayLabel = (options || []).find((o) => typeof o === "string" && (o === value || (value && value !== "-" && (o.startsWith(`${value} -`) || o.startsWith(`${value} ·`) || o.startsWith(`${value} (`))))) || value;
+  const hasExactMatch = Boolean(value && (options || []).some((o) => typeof o === "string" && o === value));
+  const selectedOption = hasExactMatch
+    ? value
+    : (options || []).find((o) => typeof o === "string" && Boolean(value && value !== "-" && (o.startsWith(`${value} -`) || o.startsWith(`${value} ·`) || o.startsWith(`${value} (`))));
+  const displayLabel = selectedOption || value;
   return (
     <>
       <View className="flex-row items-center gap-1.5 w-full">
@@ -727,7 +731,7 @@ export function SearchableSelect({
           <ScrollView style={{ maxHeight: 320 }}>
             {list.map((o, idx) => {
               const str = String(o ?? "");
-              const isSelected = str === value || (value && value !== "-" && (str.startsWith(`${value} -`) || str.startsWith(`${value} ·`) || str.startsWith(`${value} (`)));
+              const isSelected = Boolean(selectedOption && str === selectedOption);
               return (
                 <Pressable
                   key={`${str}-${idx}`}
