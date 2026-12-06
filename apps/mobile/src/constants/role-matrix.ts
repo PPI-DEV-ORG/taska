@@ -28,11 +28,13 @@
  *   - v14: penambahan peran standar "AUDITOR" (pemeriksa independen, seluruh modul read-only, ekspor & audit log)
  *          dan "LEGAL" (kepatuhan hukum, draf & review kontrak, perizinan, dokumen legalitas).
  *
+ *   - v19: semua peran (termasuk peran kustom) otomatis mendapat akses default Pengeluaran & Petty Cash pribadi (expenses: MLCU).
+ *
  * Menaikkan versi ini membuat server menerapkan ulang matriks standar ke peran bawaan sekali saat start
- * (peran kustom tidak disentuh) — lihat SettingsService.upgradeRoleMatrix.
+ * (peran kustom hanya dilengkapi hak dasar karyawan yang belum terisi) — lihat SettingsService.upgradeRoleMatrix.
  */
 
-export const ROLE_MATRIX_VERSION = 18;
+export const ROLE_MATRIX_VERSION = 19;
 
 export const ROLE_MODULE_KEYS = [
   "leads", "quotations", "surveys", "poc-reports", "visit-reports", "maintenance-reports", "maintenance", "fixed-assets", "subscriptions", "contracts", "file-management", "general-files", "customers", "po-client",

@@ -1477,6 +1477,14 @@ export function hasUserPermission(
         if (action === "M" && acts.includes("L") && !hasAnyM) return true;
       }
     }
+    // Pengeluaran & Petty Cash pribadi adalah hak dasar semua karyawan bila tidak dicabut eksplisit.
+    if (
+      (moduleKey === "expenses" || moduleKey === "cash-advances") &&
+      !Object.prototype.hasOwnProperty.call(dyn.permissions, "expenses") &&
+      (action === "M" || action === "L" || action === "C" || action === "U")
+    ) {
+      return true;
+    }
     // Jika role dynamic sudah terdaftar dan dikelola hak aksesnya, keputusan dyn.permissions adalah absolut.
     return false;
   }
@@ -1546,6 +1554,6 @@ export function getNavForUser(user: User | null | undefined): NavItem[] {
     return withAi(filtered);
   }
 
-  return withAi(NAV_BY_ROLE[roleLower] ?? [N.dashboard, N.calendar]);
+  return withAi(NAV_BY_ROLE[roleLower] ?? [N.dashboard, N.calendar, N.cashAdvances, N.expenses, N.hr]);
 }
 

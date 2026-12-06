@@ -175,15 +175,15 @@ export function DatePicker({
       <Pressable
         onPress={openPicker}
         className={cn(
-          "bg-input border-border h-11 flex-row items-center justify-between rounded-lg border px-3",
+          "bg-input border-border h-11 flex-row items-center justify-between gap-2 rounded-lg border px-3 overflow-hidden",
           error && "border-danger",
           className
         )}
       >
-        <Text className={cn("text-base md:text-sm", !selectedIso && "text-muted-foreground")} numberOfLines={1}>
-          {selectedIso ? (formatLabel ? formatLabel(selectedIso) : `${tanggal(selectedIso)} (${selectedIso})`) : placeholder}
+        <Text className={cn("flex-1 min-w-0 text-sm", !selectedIso && "text-muted-foreground")} numberOfLines={1}>
+          {selectedIso ? (formatLabel ? formatLabel(selectedIso) : tanggal(selectedIso)) : placeholder}
         </Text>
-        <View className="flex-row items-center gap-1.5">
+        <View className="flex-row items-center gap-1.5 shrink-0">
           {clearable && selectedIso ? (
             <Pressable
               hitSlop={8}

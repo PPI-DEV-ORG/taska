@@ -116,7 +116,14 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
         const existingCodes = new Set(getDynamicRoles().map((r) => r.code));
         const next = getDynamicRoles().map((r) => {
           const std = STANDARD_ROLES[r.code];
-          return std ? { ...r, name: std.name, description: std.description, isSystem: true, permissions: { ...std.permissions } } : r;
+          if (std) {
+            return { ...r, name: std.name, description: std.description, isSystem: true, permissions: { ...std.permissions } };
+          }
+          // v19: pastikan peran kustom yang sudah ada mendapat akses default Pengeluaran & Petty Cash pribadi (MLCU)
+          if (current < 19 && !r.permissions?.expenses) {
+            return { ...r, permissions: { ...r.permissions, expenses: "MLCU" } };
+          }
+          return r;
         });
         for (const [code, std] of Object.entries(STANDARD_ROLES)) {
           if (!existingCodes.has(code)) {

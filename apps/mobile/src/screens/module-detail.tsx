@@ -383,7 +383,7 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
 
   const isFinanceOrBos = ["finance", "bos", "super_admin", "admin"].includes(user?.role ?? "");
   const isReporter = !row?.reporterId || String(row?.reporterId) === String(user?.id) || row?.pelapor === user?.name;
-  const canEditExpense = isFinanceOrBos || (["sales", "procurement", "admin", "pm", "teknisi", "se", "gudang"].includes(user?.role ?? "") && isReporter && row?.status !== "Dibayar");
+  const canEditExpense = isFinanceOrBos || (serverCan("expenses", "U") && isReporter && row?.status !== "Dibayar");
   const canEdit = moduleKey === "expenses"
     ? canEditExpense
     : moduleKey === "invoices"
