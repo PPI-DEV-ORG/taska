@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { PrismaService } from "../prisma/prisma.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
+import { can } from "../rbac/permissions.js";
 import type { RequestUser } from "../common/decorators/current-user.decorator.js";
 import { ProjectsService } from "./projects.service.js";
 import { AssignDto, TaskDto, TaskStatusDto } from "./dto.js";
@@ -127,10 +128,17 @@ export class TasksService {
     return user;
   }
 
+  private canManageDeadline(user: RequestUser): boolean {
+    return can(user.role, "projects", "C");
+  }
+
   async create(projectId: number, dto: TaskDto, user: RequestUser) {
     const project = await this.projectOf(projectId);
     await this.assertParent(projectId, dto.parentId);
     if (dto.assigneeId !== undefined) await this.assertAssignee(dto.assigneeId);
+    if (dto.dueDate && !this.canManageDeadline(user)) {
+      throw new ForbiddenException("Hanya peran yang memiliki akses buat proyek (seperti PM) yang dapat mengatur tenggat waktu tugas");
+    }
 
     const task = await this.prisma.main.task.create({
       data: {
@@ -183,6 +191,14 @@ export class TasksService {
     if (dto.parentId === id) throw new BadRequestException("Task tidak bisa jadi induk dirinya sendiri");
     if (dto.assigneeId !== undefined && dto.assigneeId !== task.assigneeId) {
       await this.assertAssignee(dto.assigneeId);
+    }
+
+    if (dto.dueDate !== undefined) {
+      const oldIso = task.dueDate ? task.dueDate.toISOString().slice(0, 10) : "";
+      const nextIso = dto.dueDate ? new Date(dto.dueDate).toISOString().slice(0, 10) : "";
+      if (nextIso !== oldIso && !this.canManageDeadline(user)) {
+        throw new ForbiddenException("Hanya peran yang memiliki akses buat proyek (seperti PM) yang dapat mengatur tenggat waktu tugas");
+      }
     }
 
     const proofId = dto.proofFileId ?? dto.bastFileId ?? dto.fileId;

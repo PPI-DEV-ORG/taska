@@ -46,20 +46,35 @@ function hasDescendantScrollView(node: React.ReactNode): boolean {
 }
 
 /**
- * Di Android drawer (tinggi terbatas ~82%), ScrollView anak yang memiliki maxHeight kaku (mis. 520/540)
+ * Di Android drawer (tinggi terbatas ~85%), ScrollView anak yang memiliki maxHeight kaku (mis. 520/540)
  * tanpa flex: 1 + minHeight: 0 akan meluber keluar dari bawah drawer sehingga tidak bisa discroll sampai bawah
- * sebelum di-fullscreen. Normalisasi ini memaksa ScrollView anak mengisi tepat sisa ruang antara header & footer.
+ * sebelum di-fullscreen. Normalisasi rekursif ini memaksa ScrollView vertikal anak mengisi tepat sisa ruang.
  */
 function normalizeDrawerChildrenForNative(node: React.ReactNode): React.ReactNode {
   return React.Children.map(node, (child) => {
     if (!React.isValidElement(child)) return child;
+    const p = child.props as Record<string, any> | null;
     if (child.type === ScrollView) {
-      const p = child.props as React.ComponentProps<typeof ScrollView>;
+      if (p?.horizontal) return child;
       return React.cloneElement(child as React.ReactElement<React.ComponentProps<typeof ScrollView>>, {
         nestedScrollEnabled: true,
-        keyboardShouldPersistTaps: p.keyboardShouldPersistTaps ?? "handled",
-        style: [p.style, { flex: 1, flexShrink: 1, minHeight: 0, maxHeight: undefined }],
-        contentContainerStyle: [p.contentContainerStyle, { paddingBottom: 28 }],
+        scrollEnabled: true,
+        overScrollMode: "always",
+        keyboardShouldPersistTaps: p?.keyboardShouldPersistTaps ?? "handled",
+        style: [p?.style, { flex: 1, flexShrink: 1, minHeight: 0, maxHeight: undefined }],
+        contentContainerStyle: [p?.contentContainerStyle, { paddingBottom: 28 }],
+      });
+    }
+    if (p?.children && hasDescendantScrollView(p.children)) {
+      const nextChildren = normalizeDrawerChildrenForNative(p.children);
+      if (child.type === View) {
+        return React.cloneElement(child as React.ReactElement<ViewProps>, {
+          style: [p.style, { flex: 1, flexShrink: 1, minHeight: 0 }],
+          children: nextChildren,
+        });
+      }
+      return React.cloneElement(child as React.ReactElement<{ children?: React.ReactNode }>, {
+        children: nextChildren,
       });
     }
     return child;
@@ -345,8 +360,10 @@ function DialogContent({
         onContainerLayout={onContainerLayout}
       >
         <DialogPrimitive.Content
+          onStartShouldSetResponder={Platform.OS === "web" ? undefined : () => false}
           className={cn(
-            "bg-background border-border z-50 mx-auto flex w-[92vw] max-w-[calc(100%-2rem)] max-h-[88vh] flex-col gap-4 rounded-2xl border p-5 sm:p-6 shadow-2xl shadow-black/40 sm:w-[560px] md:w-[680px] lg:w-[760px]",
+            "bg-background border-border z-50 mx-auto flex w-[92vw] max-w-[calc(100%-2rem)] flex-col gap-4 rounded-2xl border p-5 sm:p-6 shadow-2xl shadow-black/40 sm:w-[560px] md:w-[680px] lg:w-[760px]",
+            !isDrawer && "max-h-[88vh]",
             Platform.select({
               web: isDrawer
                 ? "animate-in fade-in-0 slide-in-from-bottom-6 duration-200 overflow-y-auto"
@@ -418,10 +435,12 @@ function DialogContent({
             <ScrollView
               className="w-full"
               style={isDrawer ? { flex: 1, minHeight: 0 } : { flexShrink: 1 }}
-              contentContainerStyle={{ gap: 16, paddingBottom: 28 }}
+              contentContainerStyle={{ gap: 16, paddingBottom: 28, flexGrow: 1 }}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
               nestedScrollEnabled
+              scrollEnabled
+              overScrollMode="always"
             >
               {children}
             </ScrollView>

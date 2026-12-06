@@ -678,9 +678,15 @@ model ApprovalStep {
 
 // ─────────────────────────────── Master data ───────────────────────────────
 
+enum CustomerType {
+  PERUSAHAAN
+  PERORANGAN
+}
+
 model Customer {
   id        Int          @id @default(autoincrement())
-  name      String       @unique
+  type      CustomerType @default(PERUSAHAAN)
+  name      String
   company   String?
   pic       String
   email     String?
@@ -692,6 +698,7 @@ model Customer {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
+  contacts           CustomerContact[]
   leads              Lead[]
   projects           Project[]
   quotations         Quotation[]
@@ -702,7 +709,27 @@ model Customer {
   maintenanceReports MaintenanceReport[]
   calendarEvents     CalendarEvent[]     @relation("CalendarCustomer")
 
+  @@index([name])
   @@index([status])
+  @@index([type])
+}
+
+model CustomerContact {
+  id         Int          @id @default(autoincrement())
+  customerId Int
+  customer   Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  name       String
+  position   String?
+  phone      String?
+  email      String?
+  notes      String?
+  isPrimary  Boolean      @default(false)
+  status     ActiveStatus @default(AKTIF)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@index([customerId])
+  @@index([name])
 }
 
 model Supplier {

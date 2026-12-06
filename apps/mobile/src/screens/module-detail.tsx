@@ -1,5 +1,6 @@
 import * as React from "react";
 import { View, Pressable } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Check, ChevronDown, Trash2 } from "lucide-react-native";
 import { Button } from "@/components/ui/button";
@@ -64,6 +65,7 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
   const router = useRouter();
   const { data, user, addRow, patchRow, deleteRow, setStatus, history, loadHistory, approvals, decide, toast, can: serverCan, isPackageEnabled } = useApp();
   const { bp, isMobile } = useBreakpoint();
+  const insets = useSafeAreaInsets();
   const def = MODULES[moduleKey];
   const rowFromStore = data[moduleKey]?.find((r: { id: string }) => r.id === id);
   const [remoteRow, setRemoteRow] = React.useState<Row | null>(null);
@@ -383,7 +385,7 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
 
   const isFinanceOrBos = ["finance", "bos", "super_admin", "admin"].includes(user?.role ?? "");
   const isReporter = !row?.reporterId || String(row?.reporterId) === String(user?.id) || row?.pelapor === user?.name;
-  const canEditExpense = isFinanceOrBos || (["sales", "procurement", "admin", "pm", "teknisi", "se", "gudang"].includes(user?.role ?? "") && isReporter && row?.status !== "Dibayar");
+  const canEditExpense = isFinanceOrBos || (serverCan("expenses", "U") && isReporter && row?.status !== "Dibayar");
   const canEdit = moduleKey === "expenses"
     ? canEditExpense
     : moduleKey === "invoices"
@@ -446,7 +448,7 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
 
   const floatingStyle = React.useMemo<any>(() => {
     const left = isMobile ? 0 : bp === "tablet" ? 76 : 256;
-    const bottom = isMobile ? 64 : 0;
+    const bottom = isMobile ? 64 + insets.bottom : 0;
     return {
       position: "absolute",
       left,
@@ -454,7 +456,7 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
       bottom,
       zIndex: 9999,
     };
-  }, [isMobile, bp]);
+  }, [isMobile, bp, insets.bottom]);
 
   function handleReset() {
     setEdits({});
@@ -1317,11 +1319,12 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
                                   setFieldValue("customerId", null);
                                   return;
                                 }
-                                const name = cust.company || cust.nama || cust.name || "";
+                                const name = cust.nama || cust.name || cust.company || "";
                                 setFieldValue(f.key, name);
                                 setFieldValue("customerId", cust.id);
-                                if (cust.pic && cust.pic !== "-") {
-                                  setFieldValue("kontak", cust.pic);
+                                const picName = cust.kontak || cust.pic;
+                                if (picName && picName !== "-") {
+                                  setFieldValue("kontak", picName);
                                 }
                               }}
                             />
@@ -1731,30 +1734,37 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
         <Portal name="module-detail-save-bar">
           <View
             style={floatingStyle as any}
-            className="bg-card border-t border-border px-6 py-3.5 flex-row items-center justify-between gap-4"
+            className={cn(
+              "bg-card border-t border-border flex-row items-center gap-3",
+              isMobile ? "px-4 py-2.5 justify-end" : "px-6 py-3.5 justify-between gap-4",
+            )}
           >
-            <View className="flex-1 pr-2">
-              <Text className="text-sm font-semibold text-foreground">Perubahan belum disimpan</Text>
-              <Text className="text-xs text-muted-foreground" numberOfLines={1}>
-                Simpan perubahan atau batalkan untuk kembali.
-              </Text>
-            </View>
-            <View className="flex-row items-center gap-2">
+            {!isMobile ? (
+              <View className="flex-1 min-w-0 pr-2">
+                <Text className="text-sm font-semibold text-foreground" numberOfLines={1}>
+                  Perubahan belum disimpan
+                </Text>
+                <Text className="text-xs text-muted-foreground" numberOfLines={1}>
+                  Simpan perubahan atau batalkan untuk kembali.
+                </Text>
+              </View>
+            ) : null}
+            <View className={cn("flex-row items-center gap-2", isMobile && "w-full")}>
               <Button
                 variant="outline"
                 onPress={handleReset}
                 disabled={saving}
-                className="h-10 px-4 rounded-xl"
+                className={cn("h-10 px-4 rounded-xl", isMobile && "flex-1")}
               >
                 <Text className="font-medium text-sm">Batal</Text>
               </Button>
               <Button
                 onPress={handleSaveForm}
                 disabled={saving}
-                className="h-10 px-5 rounded-xl bg-primary"
+                className={cn("h-10 px-5 rounded-xl bg-primary", isMobile && "flex-[2]")}
               >
                 <Check size={16} color={colors.background} className="mr-1.5" />
-                <Text className="font-semibold text-sm text-primary-foreground">
+                <Text className="font-semibold text-sm text-primary-foreground" numberOfLines={1}>
                   {saving ? "Menyimpan..." : "Simpan Perubahan"}
                 </Text>
               </Button>

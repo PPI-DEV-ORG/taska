@@ -741,27 +741,31 @@ export const MODULES: Record<string, ModuleDef> = {
     key: "customers", title: "Pelanggan", singular: "Pelanggan", icon: Building2, idPrefix: "C",
     columns: [
       { key: "nama", label: "Nama", primary: true, flex: 2 },
+      { key: "tipePelanggan", label: "Tipe" },
       { key: "kota", label: "Kota" },
-      { key: "kontak", label: "Kontak", flex: 1.5 },
+      { key: "kontak", label: "Kontak Utama", flex: 1.5 },
       { key: "email", label: "Email", flex: 1.5 },
       { key: "telepon", label: "Telepon" },
       { key: "status", label: "Status", fmt: "status", mobile: true },
     ],
     fields: [
+      { label: "Tipe Pelanggan", key: "tipePelanggan" },
       { label: "Kota", key: "kota" },
-      { label: "Kontak PIC", key: "kontak" },
+      { label: "Alamat", key: "alamat" },
+      { label: "Kontak PIC Utama", key: "kontak" },
       { label: "Email", key: "email" },
       { label: "Telepon", key: "telepon" },
       { label: "Catatan Tambahan", key: "catatan" },
     ],
     statusKey: "status", statuses: ["Aktif", "Nonaktif"],
-    titleOf: (r) => r.nama, subtitleOf: (r) => r.kota,
-    search: ["nama", "kota", "kontak", "email", "catatan"],
+    titleOf: (r) => r.nama, subtitleOf: (r) => [r.tipePelanggan, r.kota].filter(Boolean).join(" · "),
+    search: ["nama", "tipePelanggan", "kota", "kontak", "email", "telepon", "catatan"],
     createLabel: "Tambah pelanggan",
     createFields: [
-      { key: "nama", label: "Nama perusahaan", type: "text", required: true },
+      { key: "tipePelanggan", label: "Tipe pelanggan", type: "select", options: ["Perusahaan", "Perorangan"], required: true },
+      { key: "nama", label: "Nama perusahaan / pelanggan", type: "text", required: true },
       { key: "kota", label: "Kota", type: "text", required: true },
-      { key: "kontak", label: "Nama kontak PIC", type: "text", required: true },
+      { key: "kontak", label: "Nama kontak PIC (opsional untuk perorangan)", type: "text" },
       { key: "email", label: "Email perusahaan / PIC", type: "text", placeholder: "contoh@perusahaan.com" },
       { key: "telepon", label: "Nomor telepon / WhatsApp", type: "text", placeholder: "0812-xxxx-xxxx" },
       { key: "catatan", label: "Catatan khusus pelanggan", type: "textarea", placeholder: "Ketentuan pembayaran, lokasi pengiriman, preferensi teknis, dll." },
@@ -1477,6 +1481,14 @@ export function hasUserPermission(
         if (action === "M" && acts.includes("L") && !hasAnyM) return true;
       }
     }
+    // Pengeluaran & Petty Cash pribadi adalah hak dasar semua karyawan bila tidak dicabut eksplisit.
+    if (
+      (moduleKey === "expenses" || moduleKey === "cash-advances") &&
+      !Object.prototype.hasOwnProperty.call(dyn.permissions, "expenses") &&
+      (action === "M" || action === "L" || action === "C" || action === "U")
+    ) {
+      return true;
+    }
     // Jika role dynamic sudah terdaftar dan dikelola hak aksesnya, keputusan dyn.permissions adalah absolut.
     return false;
   }
@@ -1546,6 +1558,6 @@ export function getNavForUser(user: User | null | undefined): NavItem[] {
     return withAi(filtered);
   }
 
-  return withAi(NAV_BY_ROLE[roleLower] ?? [N.dashboard, N.calendar]);
+  return withAi(NAV_BY_ROLE[roleLower] ?? [N.dashboard, N.calendar, N.cashAdvances, N.expenses, N.hr]);
 }
 

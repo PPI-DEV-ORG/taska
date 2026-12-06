@@ -4,14 +4,24 @@ import { apiUserToRow } from "../roles";
 import { toLabel } from "../status-maps";
 
 export function mapCustomers(raw: any, base: Row): Row {
+  const customerType = raw.type === "PERORANGAN" ? "PERORANGAN" : "PERUSAHAAN";
+  const contacts = Array.isArray(raw.contacts) ? raw.contacts : [];
+  const added = raw._addedContact;
   return {
     ...base,
+    type: customerType,
+    tipePelanggan: customerType === "PERORANGAN" ? "Perorangan" : "Perusahaan",
     nama: raw.name ?? "",
+    company: raw.company ?? "",
     kota: raw.city ?? "",
-    kontak: raw.pic ?? "",
-    email: raw.email ?? "",
-    telepon: raw.phone ?? "",
+    alamat: raw.address ?? "",
+    kontak: added?.name ?? raw.pic ?? "",
+    email: added?.email ?? raw.email ?? "",
+    telepon: added?.phone ?? raw.phone ?? "",
     catatan: raw.notes ?? "",
+    contacts,
+    _matchedExistingCompany: Boolean(raw._matchedExistingCompany),
+    _addedContact: added ?? undefined,
     status: toLabel("users", raw.status),
   };
 }

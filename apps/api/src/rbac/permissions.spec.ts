@@ -38,4 +38,14 @@ describe("RBAC: perubahan matriks peran benar-benar berlaku", () => {
     // Finance tidak punya entri productCategories, tapi punya products: L -> dropdown kategori tetap jalan
     expect(can("FINANCE", "productCategories", "L")).toBe(true);
   });
+
+  it("peran kustom otomatis punya akses default Pengeluaran & Petty Cash (MLCU) kecuali dicabut eksplisit", () => {
+    setDynamicRoles([{ code: "SOFTWARE_ENGINEER", name: "Software Engineer", description: "", isSystem: false, permissions: { tasks: "MLCU" } }]);
+    expect(can("SOFTWARE_ENGINEER", "expenses", "M")).toBe(true);
+    expect(can("SOFTWARE_ENGINEER", "expenses", "C")).toBe(true);
+    expect(can("SOFTWARE_ENGINEER", "expenses", "A")).toBe(false);
+    // Dicabut eksplisit tetap dihormati
+    setDynamicRoles([{ code: "SOFTWARE_ENGINEER", name: "Software Engineer", description: "", isSystem: false, permissions: { tasks: "MLCU", expenses: "" } }]);
+    expect(can("SOFTWARE_ENGINEER", "expenses", "M")).toBe(false);
+  });
 });

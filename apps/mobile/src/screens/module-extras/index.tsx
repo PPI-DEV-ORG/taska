@@ -9,6 +9,7 @@ import { tanggal } from "@/lib/format";
 import { type Row } from "@/constants/modules";
 import { Line } from "@/modules/shared/line";
 import { SupplierExtras } from "./supplier-extras";
+import { CustomerExtras } from "./customer-extras";
 import { DamageReportExtras } from "./damage-report-extras";
 import { ClientPoExtras } from "./client-po-extras";
 import { LeadExtras } from "@/modules/lead/lead-extras";
@@ -71,6 +72,10 @@ function ModuleExtrasBody({
 
   if (moduleKey === "leads") {
     return <LeadExtras row={row} />;
+  }
+
+  if (moduleKey === "customers") {
+    return <CustomerExtras row={row} onRefresh={onRefresh} />;
   }
 
   if (moduleKey === "quotations") {

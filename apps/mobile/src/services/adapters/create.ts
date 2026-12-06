@@ -118,16 +118,30 @@ export function buildCreateBody(
         memberIds: resolveMemberIds(row, db),
       };
     }
-    case "customers":
+    case "customers": {
+      const custType =
+        row.type === "PERORANGAN" || row.tipePelanggan === "Perorangan"
+          ? "PERORANGAN"
+          : "PERUSAHAAN";
+      const cleanOpt = (v: unknown) => {
+        const s = typeof v === "string" ? v.trim() : "";
+        return s && s !== "-" ? s : undefined;
+      };
       return {
+        type: custType,
         name: row.nama ?? row.name,
-        city: row.kota ?? row.city ?? undefined,
-        pic: row.kontak ?? row.pic ?? "-",
-        email: row.email && row.email !== "-" ? row.email : undefined,
-        phone: row.telepon || row.phone || undefined,
-        notes: row.catatan && row.catatan !== "-" ? row.catatan : undefined,
+        city: cleanOpt(row.kota ?? row.city),
+        address: cleanOpt(row.alamat ?? row.address),
+        pic: custType === "PERORANGAN" ? (row.nama ?? row.name) : (cleanOpt(row.kontak ?? row.pic) ?? "-"),
+        position: cleanOpt(row.jabatan ?? row.position),
+        picPhone: cleanOpt(row.teleponPic ?? row.picPhone),
+        picEmail: cleanOpt(row.emailPic ?? row.picEmail),
+        email: cleanOpt(row.email),
+        phone: cleanOpt(row.telepon ?? row.phone),
+        notes: cleanOpt(row.catatan ?? row.notes),
         status: "AKTIF",
       };
+    }
     case "suppliers":
       return {
         name: row.nama ?? row.name,
