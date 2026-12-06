@@ -32,7 +32,8 @@ export function TaskDetailDialog({
   onOpenChange: (v: boolean) => void;
   onSaved?: (updatedTask: Row) => void;
 }) {
-  const { data, patchRow, toast } = useApp();
+  const { data, can, patchRow, toast } = useApp();
+  const canSetDeadline = can("projects", "C");
   const [prevKey, setPrevKey] = React.useState<string | null>(null);
   const [editing, setEditing] = React.useState(false);
   const [editorTab, setEditorTab] = React.useState<"write" | "preview">("write");
@@ -111,11 +112,12 @@ export function TaskDetailDialog({
         nama: nama.trim(),
         deskripsi: deskripsi.trim(),
         pic,
-        tenggat: tenggat || undefined,
+        ...(canSetDeadline ? { tenggat: tenggat || undefined } : {}),
         status,
         ...(finalFid ? { proofFileId: finalFid, fileId: finalFid } : {}),
       };
-      await patchRow("tasks", task!.id, patch);
+      const ok = await patchRow("tasks", task!.id, patch);
+      if (!ok) return;
       toast("Tugas berhasil diperbarui");
       setEditing(false);
       onSaved?.({ ...task!, ...patch });
@@ -225,8 +227,19 @@ export function TaskDetailDialog({
                 title="Pilih PIC Tugas"
               />
             </FormField>
-            <FormField label="Tenggat Waktu">
-              <DatePicker value={tenggat} onChange={setTenggat} />
+            <FormField
+              label="Tenggat Waktu"
+              hint={canSetDeadline ? undefined : "Hanya peran dengan akses buat proyek (seperti PM) yang dapat mengatur tenggat waktu"}
+            >
+              {canSetDeadline ? (
+                <DatePicker value={tenggat} onChange={setTenggat} />
+              ) : (
+                <View className="bg-muted/30 border-border h-11 justify-center rounded-lg border px-3">
+                  <Text className="text-sm text-muted-foreground">
+                    {tenggat ? tanggal(tenggat) : "Belum ditentukan"}
+                  </Text>
+                </View>
+              )}
             </FormField>
             <FormField label="Status">
               <SearchableSelect value={status} onChange={setStatus} options={STATUSES} />

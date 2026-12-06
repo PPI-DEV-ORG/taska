@@ -175,15 +175,15 @@ export function DatePicker({
       <Pressable
         onPress={openPicker}
         className={cn(
-          "bg-input border-border h-11 flex-row items-center justify-between rounded-lg border px-3",
+          "bg-input border-border h-11 flex-row items-center justify-between gap-2 rounded-lg border px-3 overflow-hidden",
           error && "border-danger",
           className
         )}
       >
-        <Text className={cn("text-base md:text-sm", !selectedIso && "text-muted-foreground")} numberOfLines={1}>
-          {selectedIso ? (formatLabel ? formatLabel(selectedIso) : `${tanggal(selectedIso)} (${selectedIso})`) : placeholder}
+        <Text className={cn("flex-1 min-w-0 text-sm", !selectedIso && "text-muted-foreground")} numberOfLines={1}>
+          {selectedIso ? (formatLabel ? formatLabel(selectedIso) : tanggal(selectedIso)) : placeholder}
         </Text>
-        <View className="flex-row items-center gap-1.5">
+        <View className="flex-row items-center gap-1.5 shrink-0">
           {clearable && selectedIso ? (
             <Pressable
               hitSlop={8}
@@ -658,7 +658,11 @@ export function SearchableSelect({
   const [open, setOpen] = React.useState(false);
   const [q, setQ] = React.useState("");
   const list = (options || []).filter((o) => typeof o === "string" && o.toLowerCase().includes(q.toLowerCase()));
-  const displayLabel = (options || []).find((o) => typeof o === "string" && (o === value || (value && value !== "-" && (o.startsWith(`${value} -`) || o.startsWith(`${value} ·`) || o.startsWith(`${value} (`))))) || value;
+  const hasExactMatch = Boolean(value && (options || []).some((o) => typeof o === "string" && o === value));
+  const selectedOption = hasExactMatch
+    ? value
+    : (options || []).find((o) => typeof o === "string" && Boolean(value && value !== "-" && (o.startsWith(`${value} -`) || o.startsWith(`${value} ·`) || o.startsWith(`${value} (`))));
+  const displayLabel = selectedOption || value;
   return (
     <>
       <View className="flex-row items-center gap-1.5 w-full">
@@ -727,7 +731,7 @@ export function SearchableSelect({
           <ScrollView style={{ maxHeight: 320 }}>
             {list.map((o, idx) => {
               const str = String(o ?? "");
-              const isSelected = str === value || (value && value !== "-" && (str.startsWith(`${value} -`) || str.startsWith(`${value} ·`) || str.startsWith(`${value} (`)));
+              const isSelected = Boolean(selectedOption && str === selectedOption);
               return (
                 <Pressable
                   key={`${str}-${idx}`}
@@ -1700,14 +1704,17 @@ export function FormDialog({
                           }));
                           return;
                         }
-                        const name = cust.company || cust.nama || cust.name || "";
+                        const name = cust.nama || cust.name || cust.company || "";
+                        const picName = cust.kontak || cust.pic;
+                        const picPhone = cust.telepon || cust.phone;
+                        const forceContact = Boolean(cust.selectedContactId);
                         setVals((s) => ({
                           ...s,
                           [f.key]: name,
                           customerId: String(cust.id),
-                          ...(cust.pic && cust.pic !== "-" && (!s.kontak || s.kontak === "-") ? { kontak: cust.pic } : {}),
-                          ...(cust.phone && (!s.telepon || s.telepon === "-") ? { telepon: cust.phone } : {}),
-                          ...(cust.email && (!s.email || s.email === "-") ? { email: cust.email } : {}),
+                          ...(picName && picName !== "-" && (forceContact || !s.kontak || s.kontak === "-") ? { kontak: picName } : {}),
+                          ...(picPhone && (forceContact || !s.telepon || s.telepon === "-") ? { telepon: picPhone } : {}),
+                          ...(cust.email && (forceContact || !s.email || s.email === "-") ? { email: cust.email } : {}),
                         }));
                       }}
                     />

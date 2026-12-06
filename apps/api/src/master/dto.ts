@@ -29,7 +29,19 @@ export class ListQuery extends PageQuery {
   categoryId?: number;
 }
 
+function normalizeCustomerType(value: unknown) {
+  if (typeof value !== "string") return value;
+  const v = value.toUpperCase().trim();
+  if (v === "PERORANGAN" || v === "INDIVIDU" || v === "PERSONAL" || v === "INDIVIDUAL") return "PERORANGAN";
+  if (v === "PERUSAHAAN" || v === "COMPANY" || v === "INSTANSI" || v === "PT") return "PERUSAHAAN";
+  return v;
+}
+
 export class CustomerDto {
+  @Transform(({ value }) => normalizeCustomerType(value))
+  @IsOptional() @IsIn(["PERUSAHAAN", "PERORANGAN"])
+  type?: "PERUSAHAAN" | "PERORANGAN";
+
   @IsOptional() @IsString()
   name?: string;
 
@@ -38,6 +50,15 @@ export class CustomerDto {
 
   @IsOptional() @IsString()
   pic?: string;
+
+  @IsOptional() @IsString()
+  position?: string;
+
+  @IsOptional() @IsString()
+  picPhone?: string;
+
+  @IsOptional() @IsString()
+  picEmail?: string;
 
   @IsOptional() @IsString()
   email?: string;
@@ -53,6 +74,30 @@ export class CustomerDto {
 
   @IsOptional() @IsString()
   notes?: string;
+
+  @Transform(({ value }) => normalizeActiveStatus(value))
+  @IsOptional() @IsIn(["AKTIF", "NONAKTIF"])
+  status?: "AKTIF" | "NONAKTIF";
+}
+
+export class CustomerContactDto {
+  @IsOptional() @IsString()
+  name?: string;
+
+  @IsOptional() @IsString()
+  position?: string;
+
+  @IsOptional() @IsString()
+  phone?: string;
+
+  @IsOptional() @IsString()
+  email?: string;
+
+  @IsOptional() @IsString()
+  notes?: string;
+
+  @IsOptional() @IsBoolean()
+  isPrimary?: boolean;
 
   @Transform(({ value }) => normalizeActiveStatus(value))
   @IsOptional() @IsIn(["AKTIF", "NONAKTIF"])

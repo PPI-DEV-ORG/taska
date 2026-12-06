@@ -103,6 +103,7 @@ export class GenerateDocumentDto {
   @IsOptional() @IsString() intro?: string;
   @IsOptional() @IsString() closing?: string;
   @IsOptional() @IsString() projectName?: string;
+  @IsOptional() @IsString() refPoLabel?: string;
   @IsOptional() @IsString() refPoNumber?: string;
   @IsOptional() @IsString() refDeliveryNumber?: string;
   @IsOptional() @IsString() refVendorQuote?: string;

@@ -582,6 +582,15 @@ export function can(role: string, module: ModuleKey | string, action: Action): b
     }
   }
 
+  // Pengeluaran & Petty Cash pribadi (milik sendiri) adalah hak dasar semua karyawan bila tidak dicabut eksplisit.
+  if (
+    module === "expenses" &&
+    !Object.prototype.hasOwnProperty.call(table, "expenses") &&
+    (action === "M" || action === "L" || action === "C" || action === "U")
+  ) {
+    return true;
+  }
+
   // Role yang belum punya pengaturan modul Persetujuan sama sekali: boleh menyetujui bila punya hak Setujui ('V')
   // di modul lain. 'A' TIDAK dihitung: di matriks sekarang 'A' berarti Hapus/Batal, bukan Approve.
   if (module === "approvals" && (action === "A" || action === "V") && !Object.prototype.hasOwnProperty.call(table, "approvals")) {

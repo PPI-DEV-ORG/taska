@@ -11,6 +11,7 @@ const PATCH_FIELDS: Record<string, readonly string[]> = {
     "warehouseId",
   ],
   customers: [
+    "type",
     "name",
     "company",
     "pic",

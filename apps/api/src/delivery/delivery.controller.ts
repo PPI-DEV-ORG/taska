@@ -76,7 +76,7 @@ export class DeliveryController {
         },
         items: data.goods.map((g) => ({
           description: g[1] || "",
-          serialNumber: "",
+          serialNumber: g[5] || "",
           qty: Number(g[3]) || 1,
           unit: g[4] || "Unit",
           remark: g[2] && g[2] !== "-" ? `SKU: ${g[2]}` : "",

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { EmptyState, PageHeader, Chip } from "@/components/akuntra/basics";
 import { DataTable, FilterBar } from "@/components/akuntra/data-table";
-import { ConfirmDialog, FormDialog } from "@/components/akuntra/dialogs";
+import { ConfirmDialog, FormDialog, QuickAddCustomerDialog } from "@/components/akuntra/dialogs";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { useApp } from "@/store/app-store";
 import { hasUserPermission, findRoleDefForUser, type ModuleDef, type Role, type Row, type User } from "@/constants/modules";
@@ -626,6 +626,8 @@ export function ModuleList({ def, title, headerExtra }: { def: ModuleDef; title?
         <CreateSalesOrderDialog open={open} onOpenChange={setOpen} />
       ) : def.key === "quotations" ? (
         <CreateQuotationDialog open={open} onOpenChange={setOpen} />
+      ) : def.key === "customers" ? (
+        <QuickAddCustomerDialog open={open} onOpenChange={setOpen} size="lg" />
       ) : def.createFields ? (
         <FormDialog def={def} open={open} onOpenChange={setOpen} />
       ) : null}

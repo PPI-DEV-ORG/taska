@@ -27,7 +27,8 @@ export function CreateTaskDialog({
   existingTasks?: any[];
   onCreated?: () => void;
 }) {
-  const { data, addRow, toast } = useApp();
+  const { data, can, addRow, toast } = useApp();
+  const canSetDeadline = can("projects", "C");
   const [nama, setNama] = React.useState("");
   const [deskripsi, setDeskripsi] = React.useState("");
   const [parentTask, setParentTask] = React.useState("(Tugas Utama)");
@@ -100,7 +101,7 @@ export function CreateTaskDialog({
         deskripsi: deskripsi.trim() || undefined,
         pic,
         assigneeId: assigneeId ? Number(assigneeId) : undefined,
-        tenggat: tenggat || new Date().toISOString().slice(0, 10),
+        ...(canSetDeadline ? { tenggat: tenggat || new Date().toISOString().slice(0, 10) } : {}),
         perluBarang: perluBarang === "Ya",
         status: "TODO",
       });
@@ -234,13 +235,15 @@ export function CreateTaskDialog({
             />
           </FormField>
 
-          <FormField label="Tenggat Waktu">
-            <DatePicker
-              value={tenggat}
-              onChange={setTenggat}
-              placeholder="Pilih tenggat waktu"
-            />
-          </FormField>
+          {canSetDeadline ? (
+            <FormField label="Tenggat Waktu">
+              <DatePicker
+                value={tenggat}
+                onChange={setTenggat}
+                placeholder="Pilih tenggat waktu"
+              />
+            </FormField>
+          ) : null}
 
           <FormField label="Perlu Pembelian Barang?">
             <SearchableSelect

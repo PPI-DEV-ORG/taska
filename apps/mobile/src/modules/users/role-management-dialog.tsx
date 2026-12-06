@@ -96,14 +96,16 @@ const MODULE_GROUPS: { group: string; items: { key: string; label: string; desc:
     group: "Keuangan",
     items: [
       { key: "invoices", label: "Invoice", desc: "Tagihan ke customer & pembayaran" },
-      { key: "expenses", label: "Pengeluaran", desc: "Biaya operasional & reimburse" },
       { key: "accounting", label: "Akuntansi", desc: "Jurnal, COA, tutup buku" },
       { key: "reports", label: "Laporan", desc: "Rekap & analitik" },
     ],
   },
   {
-    group: "SDM",
-    items: [{ key: "hr", label: "Absensi & Payroll", desc: "Kehadiran & slip gaji" }],
+    group: "Pribadi & SDM",
+    items: [
+      { key: "expenses", label: "Pengeluaran & Petty Cash", desc: "Catat pengeluaran, reimburse & petty cash pribadi (default semua karyawan)" },
+      { key: "hr", label: "Absensi & Payroll", desc: "Kehadiran & slip gaji" },
+    ],
   },
   {
     group: "Sistem",
@@ -328,13 +330,20 @@ export function RoleManagementDialog({ open, onOpenChange }: { open: boolean; on
     setNewName("");
     setNewCode("");
     const perms = rolePerms(source);
+    if (!perms.expenses || perms.expenses.length === 0) {
+      perms.expenses = ["M", "L", "C", "U"];
+    }
     setDraftPerms(perms);
     setBaseline({ name: "", desc: "", perms: {} });
   }
 
   function pickTemplate(code: string) {
     setCloneFrom(code);
-    setDraftPerms(rolePerms(roles.find((r) => r.code === code)));
+    const perms = rolePerms(roles.find((r) => r.code === code));
+    if (!perms.expenses || perms.expenses.length === 0) {
+      perms.expenses = ["M", "L", "C", "U"];
+    }
+    setDraftPerms(perms);
   }
 
   async function handleClose(v: boolean) {
