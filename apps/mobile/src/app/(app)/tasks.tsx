@@ -1,25 +1,25 @@
 import * as React from "react";
-import { View, Pressable } from "react-native";
-import { useRouter } from "expo-router";
-import { Check, CheckSquare, Clock, ListChecks } from "lucide-react-native";
-import { Button } from "@/components/ui/button";
-import { Text } from "@/components/ui/text";
-import { PageHeader, Panel, Chip } from "@/components/akuntra/basics";
-import { StatusBadge } from "@/components/akuntra/status-badge";
+import { View } from "react-native";
+import { PageHeader, Panel } from "@/components/akuntra/basics";
 import { useApp } from "@/store/app-store";
-import { tanggal, compareDesc } from "@/lib/format";
-
+import { compareDesc } from "@/lib/format";
 import { FilterBar } from "@/components/akuntra/data-table";
 import { TaskDetailDialog } from "@/modules/task/task-detail-dialog";
 import { CompleteTaskDialog } from "@/modules/task/complete-task-dialog";
+import {
+  TaskBoardView,
+  TaskViewToggle,
+  taskProgressForStatus,
+  type TaskViewMode,
+} from "@/modules/task/task-board-view";
 import { type Row } from "@/constants/modules";
 
 export default function TasksScreen() {
-  const router = useRouter();
   const { data, user, patchRow, toast } = useApp();
 
   const [q, setQ] = React.useState("");
   const [filterStatus, setFilterStatus] = React.useState("");
+  const [view, setView] = React.useState<TaskViewMode>("kanban");
   const [detailTask, setDetailTask] = React.useState<Row | null>(null);
   const [completeTask, setCompleteTask] = React.useState<Row | null>(null);
 
@@ -37,13 +37,14 @@ export default function TasksScreen() {
     .filter((t) => !s || `${t.nama} ${t.project} ${t.pic}`.toLowerCase().includes(s))
     .sort(compareDesc);
 
-  function toggleTask(t: Row) {
-    if (t.status === "DONE") {
-      patchRow("tasks", t.id, { status: "IN PROGRESS", progres: 50 });
-      toast("Tugas dibuka kembali (IN PROGRESS)");
-    } else {
+  async function handleChangeTaskStatus(t: Row, nextStatus: string) {
+    const hasProof = Boolean((t as any).bastFileId || (t as any).proofFileId);
+    if (nextStatus === "DONE" && !hasProof) {
       setCompleteTask(t);
+      return;
     }
+    await patchRow("tasks", t.id, { status: nextStatus, progres: taskProgressForStatus(nextStatus) });
+    toast(`Status tugas diubah ke ${nextStatus}`);
   }
 
   return (
@@ -51,59 +52,47 @@ export default function TasksScreen() {
       <PageHeader
         title="Daftar Tugas (Tasks)"
         subtitle="Pelacakan progres pekerjaan teknis dan software engineering"
+        action={
+          <TaskViewToggle
+            view={view}
+            onView={(next) => {
+              setView(next);
+              if (next === "kanban") setFilterStatus("");
+            }}
+          />
+        }
       />
 
       <FilterBar
         search={q}
         onSearch={setQ}
         placeholder="Cari tugas, proyek, atau PIC..."
-        statuses={["TODO", "IN PROGRESS", "PENDING", "TESTED", "DONE", "REJECTED", "BLOCKED"]}
-        status={filterStatus}
-        onStatus={setFilterStatus}
+        statuses={view === "daftar" ? ["TODO", "IN PROGRESS", "PENDING", "TESTED", "DONE", "REJECTED", "BLOCKED"] : undefined}
+        status={view === "daftar" ? filterStatus : undefined}
+        onStatus={view === "daftar" ? setFilterStatus : undefined}
       />
 
-      <Panel title={`Tugas Terbuka (${tasks.length})`}>
-        <View className="gap-2">
-          {tasks.map((t) => (
-            <View
-              key={t.id}
-              className={`border-border border-b py-3 last:border-b-0 ${
-                t.parent ? "ml-6 pl-3 border-l-2 border-primary/40" : ""
-              }`}
-            >
-              <View className="flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-                <View className="flex-1 pr-0 sm:pr-3 min-w-0">
-                  <Text className="text-sm font-semibold">{t.nama}</Text>
-                  {t.deskripsi ? (
-                    <Text className="text-muted-foreground text-xs mt-0.5" numberOfLines={2}>
-                      {t.deskripsi}
-                    </Text>
-                  ) : null}
-                  <Text className="text-text-secondary text-xs mt-1">
-                    Project: {t.project} · PIC: {t.pic} · Tenggat: {tanggal(t.tenggat)}
-                  </Text>
-                </View>
-                <View className="flex-row flex-wrap items-center gap-2 justify-between sm:justify-end pt-1 sm:pt-0 border-t sm:border-t-0 border-border/40">
-                  <StatusBadge status={t.status} />
-                  <View className="flex-row items-center gap-1.5">
-                    <Button variant="outline" size="sm" className="h-8 px-2.5" onPress={() => setDetailTask(t)}>
-                      <Text className="text-xs">Detail</Text>
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-8 px-2.5"
-                      onPress={() => toggleTask(t)}
-                    >
-                      <Text className="text-xs">{t.status === "DONE" ? "Buka lagi" : "Selesai"}</Text>
-                    </Button>
-                  </View>
-                </View>
-              </View>
-            </View>
-          ))}
-        </View>
-      </Panel>
+      {view === "kanban" ? (
+        <TaskBoardView
+          tasks={tasks}
+          view="kanban"
+          showProject
+          onSelectTask={setDetailTask}
+          onChangeStatus={handleChangeTaskStatus}
+          emptyText="Belum ada tugas."
+        />
+      ) : (
+        <Panel title={`Daftar Tugas (${tasks.length})`} subtitle="Ketuk kartu tugas untuk melihat atau mengubah detail">
+          <TaskBoardView
+            tasks={tasks}
+            view="daftar"
+            showProject
+            onSelectTask={setDetailTask}
+            onChangeStatus={handleChangeTaskStatus}
+            emptyText="Belum ada tugas."
+          />
+        </Panel>
+      )}
       <TaskDetailDialog
         task={detailTask ? (data.tasks.find((t) => String(t.id) === String(detailTask.id)) ?? detailTask) : null}
         open={!!detailTask}

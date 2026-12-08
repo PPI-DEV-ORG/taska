@@ -45,6 +45,12 @@ import { ProjectWalletCard } from "@/modules/cash-advance/project-wallet-card";
 import { TaskDetailDialog } from "@/modules/task/task-detail-dialog";
 import { CreateTaskDialog } from "@/modules/task/create-task-dialog";
 import { CompleteTaskDialog } from "@/modules/task/complete-task-dialog";
+import {
+  TaskBoardView,
+  TaskViewToggle,
+  taskProgressForStatus,
+  type TaskViewMode,
+} from "@/modules/task/task-board-view";
 
 const TABS = ["Ringkasan", "Tugas", "Barang", "Dokumen", "Biaya", "Riwayat"] as const;
 
@@ -84,6 +90,7 @@ export default function ProjectDetailScreen() {
   const [requirements, setRequirements] = React.useState<any[]>([]);
   const [detailTask, setDetailTask] = React.useState<Row | null>(null);
   const [completeTask, setCompleteTask] = React.useState<Row | null>(null);
+  const [taskView, setTaskView] = React.useState<TaskViewMode>("daftar");
   const [progressEditOpen, setProgressEditOpen] = React.useState(false);
 
   React.useEffect(() => {
@@ -302,13 +309,15 @@ export default function ProjectDetailScreen() {
   const isLunas = project.pembayaran === "Lunas" || String(project.paymentStatus).toUpperCase() === "LUNAS";
   const hasProgressChanged = liveProgress !== currentProgress;
 
-  function toggleTask(t: Row) {
-    if (t.status === "DONE") {
-      patchRow("tasks", t.id, { status: "IN PROGRESS", progres: 50 });
-      toast("Status tugas diubah ke IN PROGRESS");
-    } else {
+  async function handleChangeTaskStatus(t: Row, nextStatus: string) {
+    const hasProof = Boolean((t as any).bastFileId || (t as any).proofFileId);
+    if (nextStatus === "DONE" && !hasProof) {
       setCompleteTask(t);
+      return;
     }
+    await patchRow("tasks", t.id, { status: nextStatus, progres: taskProgressForStatus(nextStatus) });
+    void loadProjectDetail();
+    toast(`Status tugas diubah ke ${nextStatus}`);
   }
 
   function markCompleted() {
@@ -323,12 +332,10 @@ export default function ProjectDetailScreen() {
     setSavingProgress(true);
     try {
       const clamped = Math.max(0, Math.min(100, Math.round(liveProgress)));
-      const nextStatus = clamped === 100 ? "Selesai" : project.status === "Selesai" ? "Berjalan" : project.status;
-      await patchRow("projects", project.id, { progres: clamped, status: nextStatus });
-      if (clamped === 100) {
-        await setStatus("projects", project.id, "Selesai");
-      }
-      toast(`Progres project berhasil disimpan: ${clamped}%${clamped === 100 ? " (Status Selesai)" : ""}`);
+      await patchRow("projects", project.id, { progres: clamped });
+      setRemoteDetail((prev) => (prev ? { ...prev, progres: clamped, progress: clamped } : prev));
+      void loadProjectDetail();
+      toast(`Progres project berhasil disimpan: ${clamped}%`);
     } finally {
       setSavingProgress(false);
     }
@@ -341,9 +348,45 @@ export default function ProjectDetailScreen() {
   // ── Ringkasan ──
   const pr = project as Row;
   const role = (user?.role || "").toLowerCase();
-  const canCloseProject = ["super_admin", "pm", "bos", "admin"].includes(role);
+  const canCloseProject = can("projects", "U") || ["super_admin", "pm", "bos", "admin"].includes(role);
   const canSeeInvoiceStage = ["super_admin", "admin", "bos", "finance"].includes(role);
-  const openTasks = tasks.filter((t) => t.status !== "DONE").length;
+  const taskCounts = (() => {
+    const counts = {
+      TODO: 0,
+      "IN PROGRESS": 0,
+      TESTED: 0,
+      DONE: 0,
+      PENDING: 0,
+      BLOCKED: 0,
+      REJECTED: 0,
+    };
+    for (const t of tasks) {
+      const st = String(t.status ?? "TODO").toUpperCase().replace(/_/g, " ");
+      if (st in counts) {
+        counts[st as keyof typeof counts] += 1;
+      } else {
+        counts.TODO += 1;
+      }
+    }
+    return counts;
+  })();
+  const excludedTaskCount = taskCounts.REJECTED + taskCounts.BLOCKED;
+  const countableTaskCount = Math.max(0, tasks.length - excludedTaskCount);
+  const openTasks = tasks.filter((t) => {
+    const st = String(t.status ?? "").toUpperCase();
+    return st !== "DONE" && st !== "REJECTED" && st !== "BLOCKED";
+  }).length;
+  const taskMetricBadges = tasks.length === 0
+    ? []
+    : [
+        { label: "TODO", count: taskCounts.TODO, cls: "bg-slate-500/10 border-slate-500/20", textCls: "text-slate-700 dark:text-slate-300", always: true },
+        { label: "In Progress", count: taskCounts["IN PROGRESS"], cls: "bg-sky-500/10 border-sky-500/20", textCls: "text-sky-700 dark:text-sky-300", always: true },
+        { label: "Tested", count: taskCounts.TESTED, cls: "bg-indigo-500/10 border-indigo-500/20", textCls: "text-indigo-700 dark:text-indigo-300", always: true },
+        { label: "Done", count: taskCounts.DONE, cls: "bg-emerald-500/10 border-emerald-500/20", textCls: "text-emerald-700 dark:text-emerald-300", always: true },
+        { label: "Pending", count: taskCounts.PENDING, cls: "bg-amber-500/10 border-amber-500/20", textCls: "text-amber-700 dark:text-amber-300", always: false },
+        { label: "Blocked", count: taskCounts.BLOCKED, cls: "bg-rose-500/10 border-rose-500/20", textCls: "text-rose-700 dark:text-rose-300", always: false },
+        { label: "Rejected", count: taskCounts.REJECTED, cls: "bg-neutral-500/10 border-neutral-500/20", textCls: "text-neutral-600 dark:text-neutral-300", always: false },
+      ].filter((it) => it.always || it.count > 0);
   const shortageCount = requirements.filter((r: any) => Number(r.shortageQty) > 0).length;
 
   const targetInfo = (() => {
@@ -376,8 +419,23 @@ export default function ProjectDetailScreen() {
   ];
   const nextStage = project.status === "Selesai" ? undefined : stageSteps.find((x) => !x.done);
 
-  const shortcutCards: { tab: TabKey; icon: typeof ListChecks; label: string; value: string; sub: string; warn?: boolean }[] = [
-    { tab: "Tugas", icon: ListChecks, label: "Tugas", value: `${openTasks} terbuka`, sub: `dari ${tasks.length} tugas` },
+  const shortcutCards: {
+    tab: TabKey;
+    icon: typeof ListChecks;
+    label: string;
+    value: string;
+    sub: string;
+    warn?: boolean;
+    badges?: { label: string; count: number; cls: string; textCls: string }[];
+  }[] = [
+    {
+      tab: "Tugas",
+      icon: ListChecks,
+      label: "Tugas",
+      value: `${taskCounts.DONE}/${countableTaskCount || tasks.length} selesai`,
+      sub: `${openTasks} berjalan · total ${tasks.length} tugas`,
+      badges: taskMetricBadges,
+    },
     ...(hasSupplyChain
       ? [
           {
@@ -423,7 +481,7 @@ export default function ProjectDetailScreen() {
             <Button size="sm" variant="ghost" onPress={() => setDeleteProjectOpen(true)} accessibilityLabel="Hapus proyek">
               <Trash2 size={14} color={colors.danger} />
             </Button>
-            {project.status !== "Selesai" && (user?.role === "super_admin" || user?.role === "pm" || user?.role === "bos" || user?.role === "admin") ? (
+            {project.status !== "Selesai" && canCloseProject ? (
               <Button size="sm" onPress={markCompleted}>
                 <Text>Selesaikan Proyek</Text>
               </Button>
@@ -466,6 +524,13 @@ export default function ProjectDetailScreen() {
                   style={{ width: `${Math.min(100, currentProgress)}%` }}
                 />
               </View>
+              {countableTaskCount > 0 ? (
+                <Text className="text-[11px] text-muted-foreground">
+                  Otomatis dari {taskCounts.DONE}/{countableTaskCount} tugas selesai
+                  {excludedTaskCount > 0 ? ` (${excludedTaskCount} rejected/blocked tidak dihitung)` : ""}
+                  {project.status !== "Selesai" && currentProgress >= 100 ? " · Proyek tetap berjalan sampai ditutup manual" : ""}
+                </Text>
+              ) : null}
               {project.status !== "Selesai" ? (
                 <Pressable onPress={() => setProgressEditOpen((v) => !v)} className="self-start flex-row items-center gap-1">
                   <Pencil size={12} color={colors.primary} />
@@ -518,7 +583,7 @@ export default function ProjectDetailScreen() {
                           className="h-8 px-3"
                           onPress={() => setLiveProgress(pct)}
                         >
-                          <Text className="text-xs">{pct === 100 ? "100% (Selesai)" : `${pct}%`}</Text>
+                          <Text className="text-xs">{`${pct}%`}</Text>
                         </Button>
                       ))}
                     </View>
@@ -624,6 +689,20 @@ export default function ProjectDetailScreen() {
                 </View>
                 <Text className={cn("text-base font-bold", c.warn ? "text-warning" : "text-foreground")}>{c.value}</Text>
                 <Text className="text-[11px] text-muted-foreground">{c.sub}</Text>
+                {c.badges && c.badges.length > 0 ? (
+                  <View className="flex-row flex-wrap gap-1 pt-1">
+                    {c.badges.map((b) => (
+                      <View
+                        key={b.label}
+                        className={cn("flex-row items-center gap-1 rounded-md border px-1.5 py-0.5", b.cls)}
+                      >
+                        <Text className={cn("text-[10px] font-medium", b.textCls)}>
+                          {b.label}: {b.count}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
               </Pressable>
             ))}
           </View>
@@ -652,67 +731,44 @@ export default function ProjectDetailScreen() {
             title="Tugas"
             subtitle={tasks.length ? `${openTasks} terbuka dari ${tasks.length} · ketuk tugas untuk detail` : "Bagi pekerjaan ke tim lapangan"}
             right={
-              <Button size="sm" onPress={() => setTaskModalOpen(true)}>
-                <Plus size={14} color={colors.background} />
-                <Text className="text-xs">Tambah tugas</Text>
-              </Button>
+              <View className="flex-row flex-wrap items-center gap-2">
+                <TaskViewToggle view={taskView} onView={setTaskView} />
+                <Button size="sm" onPress={() => setTaskModalOpen(true)}>
+                  <Plus size={14} color={colors.background} />
+                  <Text className="text-xs">Tambah tugas</Text>
+                </Button>
+              </View>
             }
           >
-            {tasks.length === 0 ? (
-              <Text className="text-muted-foreground py-4 text-center text-sm">Belum ada tugas untuk proyek ini.</Text>
-            ) : (
-              tasks.map((t) => (
-                <View
-                  key={t.id}
-                  className={`border-border border-b py-3 last:border-b-0 ${
-                    t.parent ? "ml-6 pl-3 border-l-2 border-primary/40" : ""
-                  }`}
-                >
-                  <View className="flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-                    <Pressable className="w-full sm:flex-1 sm:min-w-0 sm:pr-3" onPress={() => setDetailTask(t)}>
-                      <Text className={cn("text-sm font-semibold", t.status === "DONE" && "line-through text-muted-foreground")}>{t.nama || t.name}</Text>
-                      {t.deskripsi ? (
-                        <Text className="text-muted-foreground text-xs mt-0.5" numberOfLines={2}>
-                          {t.deskripsi}
-                        </Text>
-                      ) : null}
-                      <Text className="text-text-secondary text-xs mt-1">
-                        {t.pic} · tenggat {tanggal(t.tenggat)}
-                        {t.perluBarang ? " · perlu barang" : ""}
-                      </Text>
-                    </Pressable>
-                    <View className="flex-row flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0">
-                      <StatusBadge status={t.status} />
-                      <View className="flex-row items-center gap-1.5">
-                        <Button variant={t.status === "DONE" ? "ghost" : "outline"} size="sm" onPress={() => toggleTask(t)}>
-                          {t.status === "DONE" ? null : <Check size={13} color={colors.success} />}
-                          <Text className="text-xs">{t.status === "DONE" ? "Buka lagi" : "Selesai"}</Text>
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="size-8"
-                          onPress={() => void deleteRow("tasks", t.id)}
-                        >
-                          <Trash2 size={14} color={colors.danger} />
-                        </Button>
-                      </View>
-                    </View>
-                  </View>
-                </View>
-              ))
-            )}
+            <TaskBoardView
+              tasks={tasks}
+              view={taskView}
+              onSelectTask={setDetailTask}
+              onChangeStatus={handleChangeTaskStatus}
+              onDeleteTask={async (t) => {
+                await deleteRow("tasks", t.id);
+                void loadProjectDetail();
+              }}
+              onAddTask={() => setTaskModalOpen(true)}
+              emptyText="Belum ada tugas untuk proyek ini."
+            />
           </Panel>
           <TaskDetailDialog
             task={detailTask ? ((data.tasks ?? []).find((t: Row) => String(t.id) === String(detailTask.id)) ?? detailTask) : null}
             open={!!detailTask}
             onOpenChange={(v) => !v && setDetailTask(null)}
-            onSaved={(updated) => setDetailTask(updated)}
+            onSaved={(updated) => {
+              setDetailTask(updated);
+              void loadProjectDetail();
+            }}
           />
           <CompleteTaskDialog
             task={completeTask ? ((data.tasks ?? []).find((t: Row) => String(t.id) === String(completeTask.id)) ?? completeTask) : null}
             open={!!completeTask}
             onOpenChange={(v) => !v && setCompleteTask(null)}
+            onCompleted={() => {
+              void loadProjectDetail();
+            }}
           />
         </View>
       )}
@@ -1032,7 +1088,10 @@ export default function ProjectDetailScreen() {
       {/* Dialogs & Modals */}
       <CreateTaskDialog
         open={taskModalOpen}
-        onOpenChange={setTaskModalOpen}
+        onOpenChange={(v) => {
+          setTaskModalOpen(v);
+          if (!v) void loadProjectDetail();
+        }}
         projectId={project.id}
         projectName={project.nama || project.name}
         existingTasks={tasks}

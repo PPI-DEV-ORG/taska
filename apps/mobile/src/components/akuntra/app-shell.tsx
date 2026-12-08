@@ -391,6 +391,9 @@ function AccountDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v
   const [prevOpen, setPrevOpen] = React.useState(open);
   const [name, setName] = React.useState(user?.name ?? "");
   const [phone, setPhone] = React.useState(user?.phone ?? "");
+  const [bankName, setBankName] = React.useState(user?.bankName ?? "");
+  const [bankAccountNo, setBankAccountNo] = React.useState(user?.bankAccountNo ?? "");
+  const [bankAccountName, setBankAccountName] = React.useState(user?.bankAccountName ?? "");
   const [avatarUrl, setAvatarUrl] = React.useState<string>(user?.avatarUrl ?? "");
   const [avatarFileId, setAvatarFileId] = React.useState<number | undefined>(undefined);
   const [busy, setBusy] = React.useState(false);
@@ -400,6 +403,9 @@ function AccountDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v
     if (open && user) {
       setName(user.name ?? "");
       setPhone(user.phone ?? "");
+      setBankName(user.bankName ?? "");
+      setBankAccountNo(user.bankAccountNo ?? "");
+      setBankAccountName(user.bankAccountName ?? "");
       setAvatarUrl(user.avatarUrl ?? "");
       setAvatarFileId(undefined);
     }
@@ -483,6 +489,9 @@ function AccountDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v
       await updateProfile({
         name: name.trim(),
         phone: phone.trim(),
+        bankName: bankName.trim(),
+        bankAccountNo: bankAccountNo.trim(),
+        bankAccountName: bankAccountName.trim(),
         avatarFileId,
         avatarUrl,
       });
@@ -537,6 +546,7 @@ function AccountDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v
             <DialogTitle>Profil Saya</DialogTitle>
           </DialogHeader>
 
+          <ScrollView style={{ maxHeight: 480 }} contentContainerClassName="gap-3 pb-1">
           <View className="items-center gap-3 py-2">
             <Pressable onPress={pickPhoto} className="relative">
               <View className="bg-panel border-border size-20 items-center justify-center rounded-full border overflow-hidden">
@@ -575,6 +585,31 @@ function AccountDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v
               />
             </FormField>
 
+            <View className="bg-panel/40 border-border rounded-lg border p-3 gap-2.5">
+              <Text className="text-foreground text-xs font-semibold">Rekening Bank / E-Wallet (untuk Reimburse)</Text>
+              <FormField label="Bank / E-Wallet">
+                <Input
+                  value={bankName}
+                  onChangeText={setBankName}
+                  placeholder="Contoh: BCA, Mandiri, GoPay, OVO, DANA"
+                />
+              </FormField>
+              <FormField label="Nomor Rekening / No. HP E-Wallet">
+                <Input
+                  value={bankAccountNo}
+                  onChangeText={setBankAccountNo}
+                  placeholder="Contoh: 1234567890 / 0812xxxx"
+                />
+              </FormField>
+              <FormField label="Atas Nama Rekening">
+                <Input
+                  value={bankAccountName}
+                  onChangeText={setBankAccountName}
+                  placeholder="Nama pemilik rekening"
+                />
+              </FormField>
+            </View>
+
             <View className="bg-panel/60 border-border rounded-lg border p-3 gap-1.5">
               <View className="flex-row items-center justify-between">
                 <Text className="text-muted-foreground text-xs">Email</Text>
@@ -591,6 +626,7 @@ function AccountDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v
               <Text>Ganti Password</Text>
             </Button>
           </View>
+          </ScrollView>
 
           <View className="flex-row items-center justify-between gap-2 pt-2">
             <Button
@@ -607,7 +643,7 @@ function AccountDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v
               <Button variant="outline" onPress={() => onOpenChange(false)}>
                 <Text>Batal</Text>
               </Button>
-              <Button disabled={busy} onPress={handleSave}>
+              <Button loading={busy} onPress={handleSave}>
                 <Text>{busy ? "Menyimpan..." : "Simpan Profil"}</Text>
               </Button>
             </View>
@@ -654,7 +690,7 @@ function AccountDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (v
             <Button variant="outline" onPress={() => setPwdOpen(false)}>
               <Text>Batal</Text>
             </Button>
-            <Button disabled={pwdBusy} onPress={handleChangePassword}>
+            <Button loading={pwdBusy} onPress={handleChangePassword}>
               <Text>{pwdBusy ? "Menyimpan..." : "Simpan Password"}</Text>
             </Button>
           </View>

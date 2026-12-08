@@ -161,7 +161,7 @@ export default function LoginScreen() {
                 />
               </FormField>
 
-              <Button size="lg" disabled={busy} onPress={onSubmit}>
+              <Button size="lg" loading={busy} onPress={onSubmit}>
                 <Text>{busy ? "Masuk..." : "Masuk"}</Text>
               </Button>
             </View>

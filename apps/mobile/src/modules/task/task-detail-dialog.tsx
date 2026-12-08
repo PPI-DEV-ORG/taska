@@ -44,6 +44,7 @@ export function TaskDetailDialog({
   const [tenggat, setTenggat] = React.useState("");
   const [status, setStatus] = React.useState("TODO");
   const [proofFileId, setProofFileId] = React.useState<number | null>(null);
+  const [completionNote, setCompletionNote] = React.useState("");
 
   const fileInputRef = React.useRef<any>(null);
   const fileUploaderRef = React.useRef<FileUploaderHandle | null>(null);
@@ -80,6 +81,7 @@ export function TaskDetailDialog({
       setTenggat(String(active.tenggat ?? ""));
       setStatus(String(active.status ?? "TODO"));
       setProofFileId((active.proofFileId || active.bastFileId || active.fileId) ? Number(active.proofFileId || active.bastFileId || active.fileId) : null);
+      setCompletionNote(String(active.completionNote ?? ""));
     }
   }
 
@@ -115,6 +117,7 @@ export function TaskDetailDialog({
         ...(canSetDeadline ? { tenggat: tenggat || undefined } : {}),
         status,
         ...(finalFid ? { proofFileId: finalFid, fileId: finalFid } : {}),
+        ...(status === "DONE" ? { completionNote: completionNote.trim() } : {}),
       };
       const ok = await patchRow("tasks", task!.id, patch);
       if (!ok) return;
@@ -263,6 +266,15 @@ export function TaskDetailDialog({
                   autoFlush
                   onUploaded={(id) => setProofFileId(id)}
                 />
+                <View className="gap-1 mt-2">
+                  <Text className="text-xs font-medium text-muted-foreground">Catatan Penyelesaian (Opsional)</Text>
+                  <Textarea
+                    value={completionNote}
+                    onChangeText={setCompletionNote}
+                    placeholder="Contoh: Pekerjaan selesai dites normal, dokumentasi terlampir..."
+                    numberOfLines={3}
+                  />
+                </View>
               </View>
             )}
           </View>
@@ -290,6 +302,16 @@ export function TaskDetailDialog({
               <Text className="text-xs text-muted-foreground">Tenggat: {(tenggat || liveTask?.tenggat || task.tenggat) ? tanggal(tenggat || liveTask?.tenggat || task.tenggat) : "-"}</Text>
               <Text className="text-xs text-muted-foreground">Perlu pembelian barang: {(liveTask?.perluBarang ?? task.perluBarang) ? "Ya" : "Tidak"}</Text>
             </View>
+            {(() => {
+              const resolvedNote = String(completionNote || liveTask?.completionNote || task.completionNote || "").trim();
+              if (!resolvedNote) return null;
+              return (
+                <View className="gap-1.5 p-3 rounded-xl border border-primary/25 bg-primary/5">
+                  <Text className="text-xs font-semibold text-foreground">Catatan Penyelesaian</Text>
+                  <Text className="text-xs text-foreground leading-5">{resolvedNote}</Text>
+                </View>
+              );
+            })()}
             {(liveTask?.proofFileId || task.proofFileId || liveTask?.bastFileId || task.bastFileId || liveTask?.fileId || task.fileId) ? (() => {
               const fid = liveTask?.proofFileId || task.proofFileId || liveTask?.bastFileId || task.bastFileId || liveTask?.fileId || task.fileId;
               const fileUrl = authFileUrl(fid);

@@ -159,13 +159,39 @@ export class ProjectsService {
     return this.prisma.main.project.findUniqueOrThrow({ where: { id: projectId } });
   }
 
-  /** Progres project ditentukan secara manual oleh PM. Jika project SELESAI, selalu 100%. */
+  /**
+   * Hitung progres otomatis dari rasio tugas DONE terhadap tugas aktif
+   * (REJECTED dan BLOCKED dikecualikan). Progres 100% tidak mengubah status
+   * proyek menjadi SELESAI; proyek tanpa tugas aktif mempertahankan progres manual.
+   */
   async recomputeProgress(projectId: number): Promise<Project> {
     const current = await this.prisma.main.project.findUniqueOrThrow({ where: { id: projectId } });
-    if (current.status === "SELESAI" && current.progress !== 100) {
-      return this.prisma.main.project.update({ where: { id: projectId }, data: { progress: 100 } });
+    if (current.status === "SELESAI") {
+      if (current.progress !== 100) {
+        return this.prisma.main.project.update({ where: { id: projectId }, data: { progress: 100 } });
+      }
+      return current;
     }
-    return current;
+
+    const tasks = await this.prisma.main.task.findMany({
+      where: { projectId },
+      select: { status: true },
+    });
+    const countable = tasks.filter((t) => t.status !== "REJECTED" && t.status !== "BLOCKED");
+    if (countable.length === 0) {
+      return current;
+    }
+
+    const doneCount = countable.filter((t) => t.status === "DONE").length;
+    const nextProgress = Math.round((doneCount / countable.length) * 100);
+    if (nextProgress === current.progress) {
+      return current;
+    }
+
+    return this.prisma.main.project.update({
+      where: { id: projectId },
+      data: { progress: nextProgress },
+    });
   }
 
   async list(q: ProjectListQuery, user: RequestUser) {

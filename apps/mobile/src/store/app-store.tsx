@@ -256,7 +256,15 @@ type Ctx = {
   can: (navKey: string, action?: ActionCode) => boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
-  updateProfile: (patch: { name?: string; phone?: string; avatarFileId?: number; avatarUrl?: string }) => Promise<void>;
+  updateProfile: (patch: {
+    name?: string;
+    phone?: string;
+    bankName?: string;
+    bankAccountNo?: string;
+    bankAccountName?: string;
+    avatarFileId?: number;
+    avatarUrl?: string;
+  }) => Promise<void>;
   data: DB;
   addRow: (module: string, row: Record<string, any>) => Promise<Row | null>;
   deleteRow: (module: string, id: string) => Promise<boolean>;
@@ -782,11 +790,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const updateProfile = React.useCallback(
-    async (patch: { name?: string; phone?: string; avatarFileId?: number; avatarUrl?: string }) => {
+    async (patch: {
+      name?: string;
+      phone?: string;
+      bankName?: string;
+      bankAccountNo?: string;
+      bankAccountName?: string;
+      avatarFileId?: number;
+      avatarUrl?: string;
+    }) => {
       try {
         const updated = await api<ApiUser>("PATCH", "/auth/me", {
           ...(patch.name !== undefined ? { name: patch.name } : {}),
           ...(patch.phone !== undefined ? { phone: patch.phone } : {}),
+          ...(patch.bankName !== undefined ? { bankName: patch.bankName } : {}),
+          ...(patch.bankAccountNo !== undefined ? { bankAccountNo: patch.bankAccountNo } : {}),
+          ...(patch.bankAccountName !== undefined ? { bankAccountName: patch.bankAccountName } : {}),
           ...(patch.avatarFileId !== undefined ? { avatarFileId: patch.avatarFileId } : {}),
         });
         const u = apiUserToRow(updated);

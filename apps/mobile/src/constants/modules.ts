@@ -166,6 +166,10 @@ export type User = {
   status: string;
   phone?: string;
   position?: string;
+  bankName?: string;
+  bankAccountNo?: string;
+  bankAccountName?: string;
+  rekening?: string;
   avatarUrl?: string;
 };
 
@@ -669,6 +673,7 @@ export const MODULES: Record<string, ModuleDef> = {
     ],
     fields: [
       { label: "Tanggal", key: "tanggal", fmt: "date" }, { label: "Pelapor", key: "pelapor" },
+      { label: "Rekening / E-Wallet Pelapor", key: "reporterBank" },
       { label: "Kategori", key: "kategori" }, { label: "Nominal", key: "nominal", fmt: "rupiah" },
       { label: "Sumber Dana", key: "sumberDana" },
       { label: "Metode / Kas Bayar", key: "paymentMethod" },
@@ -818,7 +823,8 @@ export const MODULES: Record<string, ModuleDef> = {
     columns: [
       { key: "name", label: "Nama", primary: true, flex: 1.5 },
       { key: "email", label: "Email", flex: 1.8 },
-      { key: "phone", label: "Nomor Telepon", flex: 1.5 },
+      { key: "phone", label: "Nomor Telepon", flex: 1.3 },
+      { key: "rekening", label: "No. Rekening / E-Wallet", flex: 1.6 },
       { key: "roleLabel", label: "Role" },
       { key: "gudang", label: "Gudang", flex: 1.2 },
       { key: "status", label: "Status", fmt: "status", mobile: true },
@@ -827,12 +833,15 @@ export const MODULES: Record<string, ModuleDef> = {
       { label: "Email", key: "email" },
       { label: "Telepon", key: "phone" },
       { label: "Jabatan", key: "position" },
+      { label: "Bank / E-Wallet", key: "bankName" },
+      { label: "No. Rekening / E-Wallet", key: "bankAccountNo" },
+      { label: "Atas Nama Rekening", key: "bankAccountName" },
       { label: "Role", key: "roleLabel" },
       { label: "Gudang ditugaskan", key: "gudang" },
     ],
     statusKey: "status", statuses: ["Aktif", "Nonaktif"],
     titleOf: (r) => r.name, subtitleOf: (r) => r.email,
-    search: ["name", "email", "roleLabel"],
+    search: ["name", "email", "roleLabel", "bankName", "bankAccountNo", "bankAccountName", "rekening"],
     createLabel: "Tambah pengguna",
     createFields: [
       { key: "name", label: "Nama lengkap", type: "text", required: true, placeholder: "Masukkan nama lengkap" },
@@ -841,6 +850,9 @@ export const MODULES: Record<string, ModuleDef> = {
       { key: "roleLabel", label: "Role", type: "select", required: true, options: ["Super Admin", "Admin / Bos", "HR", "Sales", "Manajer Proyek", "Teknisi", "Procurement", "Finance", "Gudang", "System Engineer / Pre-Sales"] },
       { key: "phone", label: "Nomor telepon", type: "text", placeholder: "0812-xxxx-xxxx" },
       { key: "position", label: "Jabatan", type: "text", placeholder: "Contoh: Senior Engineer" },
+      { key: "bankName", label: "Bank / E-Wallet (untuk Reimburse)", type: "text", placeholder: "Contoh: BCA, Mandiri, GoPay, OVO, DANA" },
+      { key: "bankAccountNo", label: "Nomor Rekening / No. HP E-Wallet", type: "text", placeholder: "Contoh: 1234567890 / 0812xxxx" },
+      { key: "bankAccountName", label: "Atas Nama Rekening / E-Wallet", type: "text", placeholder: "Nama pemilik rekening" },
       { key: "gudang", label: "Gudang ditugaskan (Opsional)", type: "select", options: ["-"] },
     ],
     defaults: { status: "Aktif", gudang: "-" },

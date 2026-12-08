@@ -391,6 +391,8 @@ export function buildPatchBody(
       out.bastFileId = patch.bastFileId ? Number(patch.bastFileId) : null;
     if (patch.fileId !== undefined && patch.proofFileId === undefined)
       out.proofFileId = patch.fileId ? Number(patch.fileId) : null;
+    if (patch.completionNote !== undefined)
+      out.completionNote = patch.completionNote;
   } else if (module === "po-client") {
     if (patch.customer !== undefined) {
       out.customerId =

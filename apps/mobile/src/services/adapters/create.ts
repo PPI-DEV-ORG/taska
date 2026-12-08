@@ -170,6 +170,9 @@ export function buildCreateBody(
         phone: row.phone || row.telepon || undefined,
         position: row.position || row.jabatan || undefined,
         department: row.department || row.divisi || undefined,
+        bankName: row.bankName?.trim() || undefined,
+        bankAccountNo: row.bankAccountNo?.trim() || undefined,
+        bankAccountName: row.bankAccountName?.trim() || undefined,
         warehouseId:
           row.warehouseId != null && row.warehouseId !== ""
             ? Number(row.warehouseId)

@@ -48,7 +48,14 @@ export type CashAdvance = {
   reportedTotal: number;
   employeeId: number;
   requestedById: number;
-  employee: { id: number; name: string; role: string };
+  employee: {
+    id: number;
+    name: string;
+    role: string;
+    bankName?: string | null;
+    bankAccountNo?: string | null;
+    bankAccountName?: string | null;
+  };
   requestedBy: { id: number; name: string };
   approvedBy: { id: number; name: string } | null;
   disbursedBy: { id: number; name: string } | null;
@@ -507,6 +514,17 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
             {row.deliveryNote ? <Row2 label="Surat jalan" value={row.deliveryNote.number} /> : null}
             {row.project ? <Row2 label="Project" value={row.project.name} /> : null}
             <Row2 label="Pemegang uang" value={row.employee.name} />
+            {row.employee.bankName || row.employee.bankAccountNo ? (
+              <Row2
+                label="Rekening / E-Wallet"
+                value={[
+                  [row.employee.bankName, row.employee.bankAccountNo].filter(Boolean).join(" · "),
+                  row.employee.bankAccountName ? `(a.n. ${row.employee.bankAccountName})` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              />
+            ) : null}
             <Row2 label="Diajukan oleh" value={`${row.requestedBy.name} · ${tanggal(row.createdAt)}`} />
             <Row2 label="Nominal diajukan" value={rupiah(row.amount)} />
             {row.approvedAmount != null ? <Row2 label="Disetujui" value={`${rupiah(row.approvedAmount)}${row.approvedBy ? ` · ${row.approvedBy.name}` : ""}`} /> : null}
@@ -965,6 +983,17 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
                   <View className="rounded-lg border border-primary/50 bg-primary/5 p-3 gap-1.5">
                     <Text className="text-sm font-semibold text-foreground">Yakin bukukan laporan ini?</Text>
                     <Row2 label="Pemegang uang" value={row.employee.name} />
+            {row.employee.bankName || row.employee.bankAccountNo ? (
+              <Row2
+                label="Rekening / E-Wallet"
+                value={[
+                  [row.employee.bankName, row.employee.bankAccountNo].filter(Boolean).join(" · "),
+                  row.employee.bankAccountName ? `(a.n. ${row.employee.bankAccountName})` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" ")}
+              />
+            ) : null}
                     <Row2 label="Nota sah" value={`${row.items.length - rejectedCount} nota · ${rupiah(approvedTotal)}`} />
                     {rejectedCount > 0 ? <Row2 label="Nota ditolak" value={`${rejectedCount} nota · ${rupiah(employeeBurden)}`} /> : null}
                     {leftoverAmt > 0 ? (

@@ -8,7 +8,7 @@ import { Text } from "@/components/ui/text";
 import { useApp } from "@/store/app-store";
 import { colors } from "@/tokens";
 import { uploadFile } from "@/services/api";
-import { inferMimeTypeFromName, pickNativeDocuments } from "@/lib/native-file-picker";
+import { inferExtensionFromMimeType, inferMimeTypeFromName, pickNativeDocuments } from "@/lib/native-file-picker";
 import { WebCameraModal, captureNativePhoto } from "./camera-capture-modal";
 
 export type UploadKind = "foto" | "dokumen" | "video" | "semua";
@@ -177,8 +177,16 @@ export function FileUploader({
   }, [staged.length, onChange]);
 
   function stage(f: { name?: string; uri?: string; blob?: Blob; size?: number; mimeType?: string }): boolean {
-    const fileName = f.name || "file";
-    const ext = (fileName.split(".").pop() || "").toLowerCase();
+    let fileName = f.name || "file";
+    const dotIdx = fileName.lastIndexOf(".");
+    let ext = dotIdx > 0 && dotIdx < fileName.length - 1 ? fileName.slice(dotIdx + 1).toLowerCase() : "";
+    if (!ext) {
+      const mimeExt = inferExtensionFromMimeType(f.mimeType || f.blob?.type);
+      if (mimeExt) {
+        ext = mimeExt;
+        fileName = `${fileName}.${mimeExt}`;
+      }
+    }
 
     const allowed = allowedExtensions && allowedExtensions.length > 0
       ? allowedExtensions.map((e) => e.replace(/^\./, "").toLowerCase())

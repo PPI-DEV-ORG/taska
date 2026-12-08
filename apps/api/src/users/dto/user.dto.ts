@@ -61,6 +61,15 @@ export class CreateUserDto {
   @IsOptional() @IsString()
   department?: string;
 
+  @IsOptional() @IsString()
+  bankName?: string;
+
+  @IsOptional() @IsString()
+  bankAccountNo?: string;
+
+  @IsOptional() @IsString()
+  bankAccountName?: string;
+
   @Transform(({ value }) => normalizeRole(value))
   @IsOptional() @IsString()
   role?: Role;
@@ -88,6 +97,15 @@ export class UpdateUserDto {
 
   @IsOptional() @IsString()
   department?: string;
+
+  @IsOptional() @IsString()
+  bankName?: string | null;
+
+  @IsOptional() @IsString()
+  bankAccountNo?: string | null;
+
+  @IsOptional() @IsString()
+  bankAccountName?: string | null;
 
   @Transform(({ value }) => normalizeRole(value))
   @IsOptional() @IsString()
