@@ -11,6 +11,7 @@ import {
   Pressable,
   ScrollView,
   StatusBar,
+  StyleSheet,
   Text,
   useWindowDimensions,
   View,
@@ -29,11 +30,26 @@ import { FullWindowOverlay as RNFullWindowOverlay } from "react-native-screens";
 
 const MOBILE_DRAWER_BREAKPOINT = 640;
 
+const WRAPPED_SCROLL_VIEW_TYPE = (<ScrollView />).type;
+const WRAPPED_VIEW_TYPE = (<View />).type;
+
+function isScrollViewElement(child: React.ReactElement): boolean {
+  if (child.type === ScrollView || child.type === WRAPPED_SCROLL_VIEW_TYPE) return true;
+  const dn = (child.type as { displayName?: string } | null)?.displayName;
+  return typeof dn === "string" && dn.includes("ScrollView");
+}
+
+function isViewElement(child: React.ReactElement): boolean {
+  if (child.type === View || child.type === WRAPPED_VIEW_TYPE) return true;
+  const dn = (child.type as { displayName?: string } | null)?.displayName;
+  return typeof dn === "string" && (dn === "View" || dn === "CssInterop.View");
+}
+
 function hasDescendantScrollView(node: React.ReactNode): boolean {
   let found = false;
   React.Children.forEach(node, (child) => {
     if (found || !React.isValidElement(child)) return;
-    if (child.type === ScrollView) {
+    if (isScrollViewElement(child)) {
       found = true;
       return;
     }
@@ -54,20 +70,22 @@ function normalizeDrawerChildrenForNative(node: React.ReactNode): React.ReactNod
   return React.Children.map(node, (child) => {
     if (!React.isValidElement(child)) return child;
     const p = child.props as Record<string, any> | null;
-    if (child.type === ScrollView) {
+    if (isScrollViewElement(child)) {
       if (p?.horizontal) return child;
+      const flatStyle = (StyleSheet.flatten(p?.style) ?? {}) as Record<string, any>;
+      const { maxHeight: _dropMaxHeight, ...restStyle } = flatStyle;
       return React.cloneElement(child as React.ReactElement<React.ComponentProps<typeof ScrollView>>, {
         nestedScrollEnabled: true,
         scrollEnabled: true,
         overScrollMode: "always",
         keyboardShouldPersistTaps: p?.keyboardShouldPersistTaps ?? "handled",
-        style: [p?.style, { flex: 1, flexShrink: 1, minHeight: 0, maxHeight: undefined }],
+        style: [restStyle, { flex: 1, flexShrink: 1, minHeight: 0 }],
         contentContainerStyle: [p?.contentContainerStyle, { paddingBottom: 28 }],
       });
     }
     if (p?.children && hasDescendantScrollView(p.children)) {
       const nextChildren = normalizeDrawerChildrenForNative(p.children);
-      if (child.type === View) {
+      if (isViewElement(child)) {
         return React.cloneElement(child as React.ReactElement<ViewProps>, {
           style: [p.style, { flex: 1, flexShrink: 1, minHeight: 0 }],
           children: nextChildren,
