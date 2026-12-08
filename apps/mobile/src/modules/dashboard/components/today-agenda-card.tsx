@@ -159,11 +159,11 @@ export function TodayAgendaCard({ refreshKey }: { refreshKey?: number }) {
       >
         {todayItems.length === 0 ? (
           <View className="flex-row items-center justify-between py-2.5 px-1">
-            <View className="flex-row items-center gap-3">
-              <View className="size-10 rounded-xl bg-success/10 items-center justify-center">
+            <View className="flex-1 min-w-0 flex-row items-center gap-3">
+              <View className="size-10 shrink-0 rounded-xl bg-success/10 items-center justify-center">
                 <CheckCircle2 size={20} color={colors.success} />
               </View>
-              <View className="flex-1">
+              <View className="flex-1 min-w-0">
                 <Text className="text-sm font-semibold text-foreground">
                   {loading ? "Memuat agenda hari ini..." : "Tidak ada agenda terjadwal untuk hari ini"}
                 </Text>
