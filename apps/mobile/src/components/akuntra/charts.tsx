@@ -1,5 +1,14 @@
 import * as React from "react";
-import { Platform, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
+import Svg, {
+  Circle,
+  Defs,
+  Line,
+  LinearGradient,
+  Path,
+  Stop,
+  Text as SvgText,
+} from "react-native-svg";
 import { Text } from "@/components/ui/text";
 import { Panel } from "@/components/akuntra/basics";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
@@ -202,11 +211,36 @@ export function Funnel({
  * WaveChart: Grafik area bergelombang halus (Smooth Cubic Bezier)
  * dengan gradasi lembut palet warna Akuntra.
  */
+/** Hitung skala atas yang rapi (kelipatan 1, 2, 5, 10) agar garis grid & sumbu Y enak dibaca. */
+function niceCeiling(rawMax: number): number {
+  if (!(rawMax > 0)) return 1;
+  const exp = Math.pow(10, Math.floor(Math.log10(rawMax)));
+  const frac = rawMax / exp;
+  const nice = frac <= 1 ? 1 : frac <= 1.5 ? 1.5 : frac <= 2 ? 2 : frac <= 3 ? 3 : frac <= 5 ? 5 : 10;
+  return Math.max(rawMax, nice * exp);
+}
+
+/** Bangun kurva cubic bezier halus tanpa overshoot (monotone horizontal tangent). */
+function buildSmoothPath(pts: { x: number; y: number }[]): string {
+  const first = pts[0];
+  if (!first) return "";
+  if (pts.length === 1) return `M ${first.x.toFixed(1)} ${first.y.toFixed(1)}`;
+  let d = `M ${first.x.toFixed(1)} ${first.y.toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i];
+    const p1 = pts[i + 1];
+    if (!p0 || !p1) continue;
+    const dx = (p1.x - p0.x) * 0.42;
+    d += ` C ${(p0.x + dx).toFixed(1)} ${p0.y.toFixed(1)}, ${(p1.x - dx).toFixed(1)} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+  }
+  return d;
+}
+
 export function WaveChart({
   data,
   color = colors.primary,
   fillGradient = true,
-  height = 170,
+  height = 190,
   format = (n) => String(n),
   badgeText,
 }: {
@@ -217,274 +251,439 @@ export function WaveChart({
   format?: (n: number) => string;
   badgeText?: string;
 }) {
-  const gradId = React.useId().replace(/:/g, "");
-  const values = data.map((d) => d.value);
-  const max = Math.max(1, ...values);
-  const min = Math.min(0, ...values);
-  const range = max - min || 1;
+  const gradId = `wg_${React.useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const [containerW, setContainerW] = React.useState(0);
+  const [activeIdx, setActiveIdx] = React.useState<number | null>(null);
 
-  const width = 500;
-  const padX = 24;
-  const padTop = 18;
-  const padBottom = 28;
-  const chartHeight = height - 10;
-  const innerH = chartHeight - padTop - padBottom;
-  const stepX = data.length > 1 ? (width - padX * 2) / (data.length - 1) : 0;
+  const values = data.map((d) => d.value);
+  const rawMax = Math.max(0, ...values);
+  const yMax = niceCeiling(rawMax > 0 ? rawMax * 1.12 : 1);
+
+  const svgW = Math.max(260, containerW || 420);
+  const padLeft = 48;
+  const padRight = 22;
+  const padTop = 22;
+  const padBottom = 26;
+  const innerW = Math.max(120, svgW - padLeft - padRight);
+  const innerH = Math.max(80, height - padTop - padBottom);
+  const stepX = data.length > 1 ? innerW / (data.length - 1) : 0;
 
   const points = data.map((d, i) => {
-    const x = padX + i * stepX;
-    const y = padTop + innerH - ((d.value - min) / range) * innerH;
+    const x = data.length > 1 ? padLeft + i * stepX : padLeft + innerW / 2;
+    const y = padTop + innerH - (Math.max(0, d.value) / yMax) * innerH;
     return { x, y, value: d.value, label: d.label };
   });
 
-  // Buat Monotone Cubic Bezier path
+  const pathD = buildSmoothPath(points);
   const firstPt = points[0];
   const lastPt = points[points.length - 1];
-  let pathD = firstPt ? `M ${firstPt.x} ${firstPt.y}` : "";
-  for (let i = 0; i < points.length - 1; i++) {
-    const p0 = points[i];
-    const p1 = points[i + 1];
-    if (p0 && p1) {
-      const cpx1 = p0.x + (p1.x - p0.x) / 2;
-      const cpy1 = p0.y;
-      const cpx2 = p0.x + (p1.x - p0.x) / 2;
-      const cpy2 = p1.y;
-      pathD += ` C ${cpx1.toFixed(1)} ${cpy1.toFixed(1)}, ${cpx2.toFixed(1)} ${cpy2.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
-    }
-  }
-
   const baselineY = padTop + innerH;
-  const areaD = firstPt && lastPt
-    ? `${pathD} L ${lastPt.x.toFixed(1)} ${baselineY} L ${firstPt.x.toFixed(1)} ${baselineY} Z`
-    : "";
+  const areaD =
+    firstPt && lastPt
+      ? `${pathD} L ${lastPt.x.toFixed(1)} ${baselineY.toFixed(1)} L ${firstPt.x.toFixed(1)} ${baselineY.toFixed(1)} Z`
+      : "";
+
+  const activePt = activeIdx !== null ? points[activeIdx] : null;
+  const yTicks = [0, 0.5, 1];
 
   return (
     <View className="w-full">
-      {badgeText ? (
-        <View className="mb-2 flex-row items-center justify-between">
+      <View className="mb-2 flex-row flex-wrap items-center justify-between gap-2 min-h-[24px]">
+        {activePt ? (
+          <View className="flex-row items-center gap-2 rounded-full bg-panel border border-border px-2.5 py-0.5">
+            <View className="size-2 rounded-full" style={{ backgroundColor: color }} />
+            <Text className="text-[11px] font-bold text-foreground">
+              {activePt.label}: {format(activePt.value)}
+            </Text>
+          </View>
+        ) : badgeText ? (
           <View className="rounded-full bg-primary/10 px-2.5 py-0.5">
             <Text className="text-[11px] font-bold text-primary">{badgeText}</Text>
           </View>
-          <Text className="text-[11px] font-semibold text-muted-foreground">
-            Tertinggi: {format(max)}
-          </Text>
-        </View>
-      ) : null}
+        ) : (
+          <View />
+        )}
+        <Text className="text-[11px] font-semibold text-muted-foreground">
+          Tertinggi: {format(rawMax)}
+        </Text>
+      </View>
 
-      {Platform.OS === "web" ? (
-        <View style={{ height }} className="w-full overflow-hidden">
-          <svg
-            viewBox={`0 0 ${width} ${chartHeight}`}
-            style={{ width: "100%", height: "100%", overflow: "visible" }}
-            preserveAspectRatio="none"
-          >
-            <defs>
-              <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={color} stopOpacity={0.4} />
-                <stop offset="70%" stopColor={color} stopOpacity={0.06} />
-                <stop offset="100%" stopColor={color} stopOpacity={0} />
-              </linearGradient>
-            </defs>
+      <View
+        className="w-full relative"
+        style={{ height }}
+        onLayout={(e) => {
+          const w = Math.round(e.nativeEvent.layout.width);
+          if (w > 0 && w !== containerW) setContainerW(w);
+        }}
+      >
+        <Svg width={svgW} height={height}>
+          <Defs>
+            <LinearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0%" stopColor={color} stopOpacity={0.28} />
+              <Stop offset="80%" stopColor={color} stopOpacity={0.04} />
+              <Stop offset="100%" stopColor={color} stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
 
-            {/* Grid Lines Horisontal */}
-            {[0, 0.5, 1].map((p) => {
-              const y = padTop + innerH * (1 - p);
-              return (
-                <line
-                  key={p}
-                  x1={padX}
+          {/* Grid Horisontal & Label Sumbu Y */}
+          {yTicks.map((ratio) => {
+            const y = padTop + innerH * (1 - ratio);
+            const tickVal = Math.round(yMax * ratio * 10) / 10;
+            return (
+              <React.Fragment key={ratio}>
+                <Line
+                  x1={padLeft}
                   y1={y}
-                  x2={width - padX}
+                  x2={svgW - padRight}
                   y2={y}
                   stroke={colors.border}
-                  strokeWidth="1"
-                  strokeDasharray="4 4"
+                  strokeWidth={1}
+                  strokeDasharray={ratio === 0 ? undefined : "4,4"}
                 />
-              );
-            })}
-
-            {/* Area Gelombang */}
-            {fillGradient && areaD ? (
-              <path d={areaD} fill={`url(#${gradId})`} />
-            ) : null}
-
-            {/* Garis Kurva */}
-            {pathD ? (
-              <path
-                d={pathD}
-                fill="none"
-                stroke={color}
-                strokeWidth="3.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            ) : null}
-
-            {/* Titik Koordinat (Dots) */}
-            {points.map((pt, idx) => (
-              <g key={idx}>
-                <circle cx={pt.x} cy={pt.y} r={5} fill={color} stroke="#FFFFFF" strokeWidth="2.5" />
-                <text
-                  x={pt.x}
-                  y={pt.y - 10}
-                  textAnchor="middle"
-                  fontSize="10"
-                  fontWeight="bold"
-                  fill={colors.foreground}
+                <SvgText
+                  x={padLeft - 8}
+                  y={y + 3.5}
+                  textAnchor="end"
+                  fontSize={10}
+                  fill={colors.muted}
                 >
-                  {format(pt.value)}
-                </text>
-              </g>
-            ))}
-          </svg>
-        </View>
-      ) : (
-        /* Fallback View untuk Mobile Native */
-        <View style={{ height }} className="flex-row items-end gap-2 pt-6">
-          {data.map((d, i) => (
-            <View key={i} className="flex-1 items-center justify-end">
-              <View
-                style={{
-                  height: Math.max(6, (d.value / max) * (height - 40)),
-                  width: "70%",
-                  backgroundColor: color,
-                  borderRadius: 4,
-                }}
-              />
-            </View>
+                  {format(tickVal)}
+                </SvgText>
+              </React.Fragment>
+            );
+          })}
+
+          {/* Garis Panduan Vertikal saat Hover / Tap */}
+          {activePt ? (
+            <Line
+              x1={activePt.x}
+              y1={padTop}
+              x2={activePt.x}
+              y2={baselineY}
+              stroke={color}
+              strokeOpacity={0.35}
+              strokeWidth={1.2}
+              strokeDasharray="3,3"
+            />
+          ) : null}
+
+          {/* Area Gradient */}
+          {fillGradient && areaD ? <Path d={areaD} fill={`url(#${gradId})`} /> : null}
+
+          {/* Kurva Halus */}
+          {pathD ? (
+            <Path
+              d={pathD}
+              fill="none"
+              stroke={color}
+              strokeWidth={2.6}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          ) : null}
+
+          {/* Titik & Label Nilai */}
+          {points.map((pt, idx) => {
+            const isActive = activeIdx === idx;
+            const showLabel = isActive || pt.value > 0;
+            return (
+              <React.Fragment key={idx}>
+                {isActive ? (
+                  <Circle cx={pt.x} cy={pt.y} r={9} fill={color} fillOpacity={0.16} />
+                ) : null}
+                <Circle
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={isActive ? 5 : 3.8}
+                  fill={pt.value > 0 || isActive ? color : "#FFFFFF"}
+                  stroke={pt.value > 0 || isActive ? "#FFFFFF" : color}
+                  strokeWidth={2}
+                />
+                {showLabel ? (
+                  <SvgText
+                    x={pt.x}
+                    y={Math.max(12, pt.y - 10)}
+                    textAnchor="middle"
+                    fontSize={10.5}
+                    fontWeight="700"
+                    fill={colors.foreground}
+                  >
+                    {format(pt.value)}
+                  </SvgText>
+                ) : null}
+                {/* Label Sumbu X tepat di bawah titik */}
+                <SvgText
+                  x={pt.x}
+                  y={height - 6}
+                  textAnchor="middle"
+                  fontSize={10.5}
+                  fontWeight={isActive ? "700" : "500"}
+                  fill={isActive ? colors.foreground : colors.muted}
+                >
+                  {pt.label}
+                </SvgText>
+              </React.Fragment>
+            );
+          })}
+        </Svg>
+
+        {/* Zona Interaktif Hover (Web) & Tap (Mobile) */}
+        <View
+          style={{
+            position: "absolute",
+            top: 0,
+            bottom: 0,
+            left: padLeft - 12,
+            right: padRight - 12,
+            flexDirection: "row",
+          }}
+        >
+          {points.map((_, idx) => (
+            <Pressable
+              key={idx}
+              style={{ flex: 1, height: "100%" }}
+              onPress={() => setActiveIdx((cur) => (cur === idx ? null : idx))}
+              {...(Platform.OS === "web"
+                ? {
+                    onHoverIn: () => setActiveIdx(idx),
+                    onHoverOut: () => setActiveIdx(null),
+                  }
+                : {})}
+            />
           ))}
         </View>
-      )}
-
-      {/* Label Sumbu X */}
-      <View className="mt-1 flex-row justify-between px-2">
-        {data.map((d, i) => (
-          <Text
-            key={i}
-            className="text-[11px] font-semibold text-muted-foreground text-center"
-            style={{ width: `${100 / data.length}%` }}
-            numberOfLines={1}
-          >
-            {d.label}
-          </Text>
-        ))}
       </View>
     </View>
   );
 }
 
 /**
- * LineChart: Garis tren multi-seri untuk perbandingan metrik over time
+ * LineChart: Grafik garis tren multi-seri responsif 1:1 (tanpa distorsi) dengan kurva halus & tooltip interaktif
  */
 export function LineChart({
   data,
   series,
   format = (n) => String(n),
-  height = 175,
+  height = 190,
 }: {
   data: { label: string; values: number[] }[];
   series: Series[];
   format?: (n: number) => string;
   height?: number;
 }) {
-  const allValues = data.flatMap((d) => d.values);
-  const max = Math.max(1, ...allValues);
-  const min = 0;
-  const range = max - min || 1;
+  const baseGradId = `lg_${React.useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const [containerW, setContainerW] = React.useState(0);
+  const [activeIdx, setActiveIdx] = React.useState<number | null>(null);
 
-  const width = 500;
-  const padX = 28;
-  const padTop = 18;
+  const allValues = data.flatMap((d) => d.values);
+  const rawMax = Math.max(0, ...allValues);
+  const yMax = niceCeiling(rawMax > 0 ? rawMax * 1.12 : 1);
+
+  const svgW = Math.max(260, containerW || 420);
+  const padLeft = 48;
+  const padRight = 22;
+  const padTop = 20;
   const padBottom = 26;
-  const chartHeight = height - 10;
-  const innerH = chartHeight - padTop - padBottom;
-  const stepX = data.length > 1 ? (width - padX * 2) / (data.length - 1) : 0;
+  const innerW = Math.max(120, svgW - padLeft - padRight);
+  const innerH = Math.max(80, height - padTop - padBottom);
+  const stepX = data.length > 1 ? innerW / (data.length - 1) : 0;
+  const baselineY = padTop + innerH;
+
+  const seriesPoints = series.map((s, sIdx) => ({
+    series: s,
+    points: data.map((d, i) => {
+      const val = d.values[sIdx] ?? 0;
+      const x = data.length > 1 ? padLeft + i * stepX : padLeft + innerW / 2;
+      const y = padTop + innerH - (Math.max(0, val) / yMax) * innerH;
+      return { x, y, val, label: d.label };
+    }),
+  }));
+
+  const activeDatum = activeIdx !== null ? data[activeIdx] : null;
+  const activeX =
+    activeIdx !== null
+      ? data.length > 1
+        ? padLeft + activeIdx * stepX
+        : padLeft + innerW / 2
+      : null;
+
+  const yTicks = [0, 0.5, 1];
 
   return (
     <View className="w-full">
-      {Platform.OS === "web" ? (
-        <View style={{ height }} className="w-full overflow-hidden">
-          <svg
-            viewBox={`0 0 ${width} ${chartHeight}`}
-            style={{ width: "100%", height: "100%", overflow: "visible" }}
-            preserveAspectRatio="none"
-          >
-            {/* Grid Horisontal */}
-            {[0, 0.5, 1].map((p) => {
-              const y = padTop + innerH * (1 - p);
-              return (
-                <line
-                  key={p}
-                  x1={padX}
+      {/* Bar Tooltip / Ringkasan Interaktif */}
+      <View className="mb-2 flex-row flex-wrap items-center justify-between gap-2 min-h-[24px]">
+        {activeDatum ? (
+          <View className="flex-row flex-wrap items-center gap-2.5 rounded-full bg-panel border border-border px-2.5 py-0.5">
+            <Text className="text-[11px] font-bold text-foreground">{activeDatum.label}</Text>
+            {series.map((s, sIdx) => (
+              <View key={s.name} className="flex-row items-center gap-1">
+                <View className="size-2 rounded-full" style={{ backgroundColor: s.color }} />
+                <Text className="text-[11px] text-foreground">
+                  {s.name}: <Text className="font-bold">{format(activeDatum.values[sIdx] ?? 0)}</Text>
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <Text className="text-[11px] text-muted-foreground">
+            {Platform.OS === "web" ? "Arahkan kursor ke titik untuk detail" : "Ketuk grafik untuk melihat detail"}
+          </Text>
+        )}
+        <Text className="text-[11px] font-semibold text-muted-foreground">
+          Tertinggi: {format(rawMax)}
+        </Text>
+      </View>
+
+      <View
+        className="w-full relative"
+        style={{ height }}
+        onLayout={(e) => {
+          const w = Math.round(e.nativeEvent.layout.width);
+          if (w > 0 && w !== containerW) setContainerW(w);
+        }}
+      >
+        <Svg width={svgW} height={height}>
+          <Defs>
+            {series.map((s, sIdx) => (
+              <LinearGradient key={s.name} id={`${baseGradId}_${sIdx}`} x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0%" stopColor={s.color} stopOpacity={sIdx === 0 ? 0.14 : 0.12} />
+                <Stop offset="100%" stopColor={s.color} stopOpacity={0} />
+              </LinearGradient>
+            ))}
+          </Defs>
+
+          {/* Grid Horisontal & Label Sumbu Y */}
+          {yTicks.map((ratio) => {
+            const y = padTop + innerH * (1 - ratio);
+            const tickVal = Math.round(yMax * ratio * 10) / 10;
+            return (
+              <React.Fragment key={ratio}>
+                <Line
+                  x1={padLeft}
                   y1={y}
-                  x2={width - padX}
+                  x2={svgW - padRight}
                   y2={y}
                   stroke={colors.border}
-                  strokeWidth="1"
-                  strokeDasharray="4 4"
+                  strokeWidth={1}
+                  strokeDasharray={ratio === 0 ? undefined : "4,4"}
                 />
-              );
-            })}
+                <SvgText
+                  x={padLeft - 8}
+                  y={y + 3.5}
+                  textAnchor="end"
+                  fontSize={10}
+                  fill={colors.muted}
+                >
+                  {format(tickVal)}
+                </SvgText>
+              </React.Fragment>
+            );
+          })}
 
-            {/* Seri Garis */}
-            {series.map((s, sIdx) => {
-              const pts = data.map((d, i) => ({
-                x: padX + i * stepX,
-                y: padTop + innerH - ((d.values[sIdx] ?? 0) / range) * innerH,
-                val: d.values[sIdx] ?? 0,
-              }));
+          {/* Garis Panduan Vertikal */}
+          {activeX !== null ? (
+            <Line
+              x1={activeX}
+              y1={padTop}
+              x2={activeX}
+              y2={baselineY}
+              stroke={colors.muted}
+              strokeOpacity={0.45}
+              strokeWidth={1.2}
+              strokeDasharray="3,3"
+            />
+          ) : null}
 
-              const firstPt = pts[0];
-              let lineD = firstPt ? `M ${firstPt.x} ${firstPt.y}` : "";
-              for (let i = 1; i < pts.length; i++) {
-                const pt = pts[i];
-                if (pt) {
-                  lineD += ` L ${pt.x} ${pt.y}`;
-                }
-              }
-
-              return (
-                <g key={s.name}>
-                  <path
+          {/* Area & Kurva tiap Seri */}
+          {seriesPoints.map(({ series: s, points: pts }, sIdx) => {
+            const lineD = buildSmoothPath(pts);
+            const first = pts[0];
+            const last = pts[pts.length - 1];
+            const areaD =
+              first && last
+                ? `${lineD} L ${last.x.toFixed(1)} ${baselineY.toFixed(1)} L ${first.x.toFixed(1)} ${baselineY.toFixed(1)} Z`
+                : "";
+            return (
+              <React.Fragment key={s.name}>
+                {areaD ? <Path d={areaD} fill={`url(#${baseGradId}_${sIdx})`} /> : null}
+                {lineD ? (
+                  <Path
                     d={lineD}
                     fill="none"
                     stroke={s.color}
-                    strokeWidth="2.8"
+                    strokeWidth={2.5}
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
-                  {pts.map((pt, pIdx) => (
-                    <circle
-                      key={pIdx}
-                      cx={pt.x}
-                      cy={pt.y}
-                      r={4.5}
-                      fill={s.color}
-                      stroke="#FFFFFF"
-                      strokeWidth="2"
-                    />
-                  ))}
-                </g>
-              );
-            })}
-          </svg>
-        </View>
-      ) : (
-        <BarChart data={data} series={series} format={format} height={height} />
-      )}
+                ) : null}
+                {pts.map((pt, pIdx) => {
+                  const isActive = activeIdx === pIdx;
+                  return (
+                    <React.Fragment key={pIdx}>
+                      {isActive ? (
+                        <Circle cx={pt.x} cy={pt.y} r={8} fill={s.color} fillOpacity={0.16} />
+                      ) : null}
+                      <Circle
+                        cx={pt.x}
+                        cy={pt.y}
+                        r={isActive ? 4.8 : 3.5}
+                        fill={pt.val > 0 || isActive ? s.color : "#FFFFFF"}
+                        stroke={pt.val > 0 || isActive ? "#FFFFFF" : s.color}
+                        strokeWidth={2}
+                      />
+                    </React.Fragment>
+                  );
+                })}
+              </React.Fragment>
+            );
+          })}
 
-      {/* Sumbu X */}
-      <View className="mt-1 flex-row justify-between px-2">
-        {data.map((d, i) => (
-          <Text
-            key={i}
-            className="text-[11px] font-semibold text-muted-foreground text-center"
-            style={{ width: `${100 / data.length}%` }}
-            numberOfLines={1}
-          >
-            {d.label}
-          </Text>
-        ))}
+          {/* Label Sumbu X */}
+          {data.map((d, idx) => {
+            const x = data.length > 1 ? padLeft + idx * stepX : padLeft + innerW / 2;
+            const isActive = activeIdx === idx;
+            return (
+              <SvgText
+                key={idx}
+                x={x}
+                y={height - 6}
+                textAnchor="middle"
+                fontSize={10.5}
+                fontWeight={isActive ? "700" : "500"}
+                fill={isActive ? colors.foreground : colors.muted}
+              >
+                {d.label}
+              </SvgText>
+            );
+          })}
+        </Svg>
+
+        {/* Zona Interaktif Hover (Web) & Tap (Mobile) */}
+        <View
+          style={{
+            position: "absolute",
+            top: 0,
+            bottom: 0,
+            left: padLeft - 12,
+            right: padRight - 12,
+            flexDirection: "row",
+          }}
+        >
+          {data.map((_, idx) => (
+            <Pressable
+              key={idx}
+              style={{ flex: 1, height: "100%" }}
+              onPress={() => setActiveIdx((cur) => (cur === idx ? null : idx))}
+              {...(Platform.OS === "web"
+                ? {
+                    onHoverIn: () => setActiveIdx(idx),
+                    onHoverOut: () => setActiveIdx(null),
+                  }
+                : {})}
+            />
+          ))}
+        </View>
       </View>
 
       <Legend series={series} />

@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
 import { Panel, KpiCard, KpiRow } from "@/components/akuntra/basics";
-import { ChartCard, HBarChart, WaveChart, PieChart } from "@/components/akuntra/charts";
+import { ChartCard, HBarChart, LineChart, WaveChart, PieChart } from "@/components/akuntra/charts";
 import { ClipboardCheck, AlertTriangle, Wallet, TrendingUp, Receipt } from "lucide-react-native";
 import { api } from "@/services/api";
 import { colors } from "@/tokens";
@@ -152,6 +152,29 @@ export function FinanceDashboard({ user, data, approvals, isMobile }: FinanceDas
     };
   });
 
+  const salesPerformanceData = last6Months.map(({ year, month, label }) => {
+    let billed = 0;
+    let paid = 0;
+    (data.invoices ?? []).forEach((inv: any) => {
+      const dStr = inv.tanggal || inv.jatuhTempo;
+      if (!dStr) return;
+      const id = new Date(dStr);
+      if (!isNaN(id.getTime()) && id.getFullYear() === year && id.getMonth() === month) {
+        billed += Number(inv.total) || 0;
+        paid += Number(inv.terbayar) || 0;
+      }
+    });
+    const bJt = billed / 1_000_000;
+    const pJt = paid / 1_000_000;
+    return {
+      label,
+      values: [
+        bJt >= 10 ? Math.round(bJt) : Math.round(bJt * 10) / 10,
+        pJt >= 10 ? Math.round(pJt) : Math.round(pJt * 10) / 10,
+      ],
+    };
+  });
+
   const expPieSlices = expCategories.map((c, i) => ({
     label: c.label,
     value: c.amount || c.value,
@@ -262,6 +285,19 @@ export function FinanceDashboard({ user, data, approvals, isMobile }: FinanceDas
             color={colors.primary}
             format={(n) => `${n} jt`}
             badgeText="Kas Masuk Bulanan"
+          />
+        </ChartCard>
+        <ChartCard
+          title="Performa Penjualan & Realisasi Faktur"
+          subtitle="Perbandingan Nilai Faktur Terbit vs Pembayaran Diterima (Juta Rp)"
+        >
+          <LineChart
+            data={salesPerformanceData}
+            series={[
+              { name: "Faktur Terbit", color: colors.navy },
+              { name: "Kas Diterima", color: colors.primary },
+            ]}
+            format={(n) => `${n} jt`}
           />
         </ChartCard>
       </View>
