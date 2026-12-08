@@ -2039,7 +2039,7 @@ export class MaintenanceService {
           orderBy: { date: "desc" },
         },
         followUps: {
-          include: { user: { select: { id: true, name: true } } },
+          include: { creator: { select: { id: true, name: true } } },
           orderBy: { date: "desc" },
         },
         logoFile: true,

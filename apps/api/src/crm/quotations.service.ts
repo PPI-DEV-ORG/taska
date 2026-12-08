@@ -830,35 +830,43 @@ export class QuotationsService {
         },
       });
       if (leadRow) {
-        const suggestedNo = await this.docnum.suggest("penawaran");
-        const kop = await this.resolveKopDefaults();
+        const [suggestedNo, kop, lh] = await Promise.all([
+          this.docnum.suggest("penawaran"),
+          this.resolveKopDefaults(),
+          this.letterhead.resolve(),
+        ]);
         const buffer = await buildQuotationXlsx({
           quoteNo: query.nomor || suggestedNo,
           date: new Date(),
-          city: "Bekasi",
+          city: lh.city || "Bekasi",
           customerName: leadRow.customer?.name || query.customer || "-",
           leadName: leadRow.name,
           total: Number(leadRow.estimatedValue) || 0,
           signerName: leadRow.owner?.name || query.signer || "Sales",
           kopText: kop.kopText,
           kopLogoDataUrl: kop.kopLogoDataUrl,
+          letterhead: lh,
         });
         const safeName = leadRow.name.replace(/[^a-zA-Z0-9_-]/g, "-");
         return { buffer, filename: `Template-Penawaran-${safeName}.xlsx` };
       }
     }
 
-    const suggestedNo = query.nomor || (await this.docnum.suggest("penawaran"));
-    const kop = await this.resolveKopDefaults();
+    const [suggestedNo, kop, lh] = await Promise.all([
+      query.nomor ? Promise.resolve(query.nomor) : this.docnum.suggest("penawaran"),
+      this.resolveKopDefaults(),
+      this.letterhead.resolve(),
+    ]);
     const buffer = await buildQuotationXlsx({
       quoteNo: suggestedNo,
       date: new Date(),
-      city: "Bekasi",
+      city: lh.city || "Bekasi",
       customerName: query.customer || "-",
       leadName: query.lead || "Pekerjaan",
       signerName: query.signer || "Sales",
       kopText: kop.kopText,
       kopLogoDataUrl: kop.kopLogoDataUrl,
+      letterhead: lh,
     });
     return {
       buffer,
@@ -889,35 +897,43 @@ export class QuotationsService {
         },
       });
       if (leadRow) {
-        const suggestedNo = await this.docnum.suggest("penawaran");
-        const kop = await this.resolveKopDefaults();
+        const [suggestedNo, kop, lh] = await Promise.all([
+          this.docnum.suggest("penawaran"),
+          this.resolveKopDefaults(),
+          this.letterhead.resolve(),
+        ]);
         const buffer = await buildQuotationPdf({
           quoteNo: query.nomor || suggestedNo,
           date: new Date(),
-          city: "Bekasi",
+          city: lh.city || "Bekasi",
           customerName: leadRow.customer?.name || query.customer || "-",
           leadName: leadRow.name,
           total: Number(leadRow.estimatedValue) || 0,
           signerName: leadRow.owner?.name || query.signer || "Sales",
           kopText: kop.kopText,
           kopLogoDataUrl: kop.kopLogoDataUrl,
+          letterhead: lh,
         });
         const safeName = leadRow.name.replace(/[^a-zA-Z0-9_-]/g, "-");
         return { buffer, filename: `Template-Penawaran-${safeName}.pdf` };
       }
     }
 
-    const suggestedNo = query.nomor || (await this.docnum.suggest("penawaran"));
-    const kop = await this.resolveKopDefaults();
+    const [suggestedNo, kop, lh] = await Promise.all([
+      query.nomor ? Promise.resolve(query.nomor) : this.docnum.suggest("penawaran"),
+      this.resolveKopDefaults(),
+      this.letterhead.resolve(),
+    ]);
     const buffer = await buildQuotationPdf({
       quoteNo: suggestedNo,
       date: new Date(),
-      city: "Bekasi",
+      city: lh.city || "Bekasi",
       customerName: query.customer || "-",
       leadName: query.lead || "Pekerjaan",
       signerName: query.signer || "Sales",
       kopText: kop.kopText,
       kopLogoDataUrl: kop.kopLogoDataUrl,
+      letterhead: lh,
     });
     return {
       buffer,

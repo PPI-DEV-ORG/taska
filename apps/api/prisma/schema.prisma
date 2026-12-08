@@ -885,7 +885,7 @@ model Lead {
   sourceId       Int?
   source         LeadSource? @relation(fields: [sourceId], references: [id])
   clientType     ClientType  @default(END_USER)
-  need           String?
+  need           String?     @db.Text
   contactName    String?
   estimatedValue Decimal?    @db.Decimal(18, 2)
   probability    Int         @default(20)

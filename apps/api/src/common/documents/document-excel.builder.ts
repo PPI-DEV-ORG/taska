@@ -85,6 +85,7 @@ export async function buildUnifiedDocumentExcel(
   const { accentArgb, panelArgb } = resolveThemeColors(lh);
   const fontAccentBold: Partial<ExcelJS.Font> = { name: "Calibri", size: 10.5, bold: true, color: { argb: accentArgb } };
   const wb = new ExcelJS.Workbook();
+  wb.calcProperties.fullCalcOnLoad = true;
   const title = DOC_TITLES[dto.docType];
   const ws = wb.addWorksheet(title.slice(0, 31), {
     views: [{ showGridLines: true }],
@@ -377,7 +378,7 @@ export async function buildUnifiedDocumentExcel(
     ws.getCell(`${labelCol}${row}`).font = FONT_BOLD;
     ws.getCell(`${labelCol}${row}`).alignment = { horizontal: "right" };
     ws.getCell(`${totalColL}${row}`).value = {
-      formula: `SUM(${totalColL}${firstItemRow}:${totalColL}${lastItemRow})`,
+      formula: `SUM(${totalColL}${firstItemRow}:INDEX(${totalColL}:${totalColL},ROW()-1))`,
       result: fin.subtotal,
     };
     ws.getCell(`${totalColL}${row}`).font = FONT_BOLD;

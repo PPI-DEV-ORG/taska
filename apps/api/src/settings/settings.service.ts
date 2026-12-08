@@ -57,6 +57,29 @@ export const DEFAULTS: Record<string, string> = {
   "nomor.pelanggan": "INV/YYYY/MM/NNN",
   "nomor.supplier": "RNC/YYYY/MM/NNN",
   "nomor.proyek": "PRJ/YYYY/NNN",
+  "nomor.kerusakan": "DMG/YYYY/MM/NNN",
+};
+
+/** Pemetaan alias ramah-UI (company-profile-dialog) ke kunci SystemSetting `nomor.*`. */
+const DOC_FORMAT_ALIASES: Record<string, string> = {
+  penawaran: "nomor.penawaran",
+  salesOrder: "nomor.clientPO",
+  clientPO: "nomor.clientPO",
+  poSupplier: "nomor.pesanan",
+  pesanan: "nomor.pesanan",
+  invoice: "nomor.pelanggan",
+  invoiceOut: "nomor.pelanggan",
+  pelanggan: "nomor.pelanggan",
+  suratJalan: "nomor.suratJalan",
+  request: "nomor.permintaan",
+  permintaan: "nomor.permintaan",
+  penerimaan: "nomor.penerimaan",
+  kerusakan: "nomor.kerusakan",
+  proforma: "nomor.proforma",
+  uangJalan: "nomor.uangJalan",
+  invoiceIn: "nomor.supplier",
+  supplier: "nomor.supplier",
+  proyek: "nomor.proyek",
 };
 
 export interface CompanyProfile {
@@ -370,18 +393,30 @@ export class SettingsService implements OnModuleInit, OnModuleDestroy {
       "nomor.pelanggan",
       "nomor.supplier",
       "nomor.proyek",
+      "nomor.kerusakan",
     ];
     const result: Record<string, string> = {};
     for (const k of keys) {
       result[k] = await this.getSafe(k);
     }
+    // Sertakan alias ramah-UI agar form Pengaturan membaca nilai asli dari DB
+    result.penawaran = result["nomor.penawaran"];
+    result.salesOrder = result["nomor.clientPO"];
+    result.poSupplier = result["nomor.pesanan"];
+    result.invoice = result["nomor.pelanggan"];
+    result.suratJalan = result["nomor.suratJalan"];
+    result.request = result["nomor.permintaan"];
+    result.penerimaan = result["nomor.penerimaan"];
+    result.kerusakan = result["nomor.kerusakan"];
     return result;
   }
 
   async updateDocFormats(formats: Record<string, string>, user: RequestUser): Promise<Record<string, string>> {
-    for (const [key, val] of Object.entries(formats || {})) {
-      if (key.startsWith("nomor.") && typeof val === "string" && val.trim()) {
-        await this.set(key, val.trim(), user, `Format penomoran dokumen ${key}`);
+    for (const [rawKey, val] of Object.entries(formats || {})) {
+      if (typeof val !== "string" || !val.trim()) continue;
+      const dbKey = rawKey.startsWith("nomor.") ? rawKey : DOC_FORMAT_ALIASES[rawKey];
+      if (dbKey) {
+        await this.set(dbKey, val.trim(), user, `Format penomoran dokumen ${dbKey}`);
       }
     }
     return this.getDocFormats();

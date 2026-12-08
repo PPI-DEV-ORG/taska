@@ -42,12 +42,12 @@ export function applyFormat(format: string, year: number, month: number, seq: nu
   const romanMonth = ROMAN_MONTHS[Math.max(0, Math.min(11, month - 1))] || "I";
   const yy = String(year).slice(-2);
   return format
-    .replace(/\{YYYY\}|YYYY/g, String(year))
+    .replace(/\{TAHUN\}|\{YYYY\}|YYYY/g, String(year))
     .replace(/\{YY\}|\bYY\b/g, yy)
-    .replace(/\{ROMAN_MM\}|ROMAN_MM/g, romanMonth)
-    .replace(/\{MM\}|MM/g, pad(month, 2))
+    .replace(/\{BULAN_ROMAWI\}|\{ROMAN_MM\}|ROMAN_MM/g, romanMonth)
+    .replace(/\{BULAN\}|\{MM\}|MM/g, pad(month, 2))
     .replace(/\{NNNN\}|\{SEQ4\}|N{4}/g, pad(seq, 4))
-    .replace(/\{NNN\}|\{SEQ\}|N{3}/g, pad(seq, 3))
+    .replace(/\{NNN\}|\{SEQ3\}|\{SEQ\}|N{3}/g, pad(seq, 3))
     .replace(/##{3}/g, pad(seq, 3))
     .replace(/##/g, pad(seq, 2));
 }

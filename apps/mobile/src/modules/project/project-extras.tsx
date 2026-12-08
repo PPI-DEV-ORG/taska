@@ -1249,9 +1249,9 @@ export function ProjectExtras({ row, section }: { row: Row; section?: "boq" | "d
 
             {pnl && pnl.hppLines.length > 0 ? (
               <View className="gap-2 pt-2 border-t border-border">
-                <View className="flex-row items-center justify-between">
-                  <Text className="text-xs font-semibold text-foreground">Rincian HPP Barang ({pnl.hppLines.length} produk)</Text>
-                  <Text className="text-xs font-bold text-danger">{rupiah(pnl.hppGoods)}</Text>
+                <View className="flex-row items-start justify-between gap-2">
+                  <Text className="flex-1 text-xs font-semibold text-foreground">Rincian HPP Barang ({pnl.hppLines.length} produk)</Text>
+                  <Text className="shrink-0 text-xs font-bold text-danger text-right">{rupiah(pnl.hppGoods)}</Text>
                 </View>
                 {pnl.missingCostProducts > 0 ? (
                   <Text className="text-[11px] text-warning">
@@ -1280,12 +1280,12 @@ export function ProjectExtras({ row, section }: { row: Row; section?: "boq" | "d
 
             {/* Rincian Material & Jasa Tambahan di Luar BOQ */}
             <View className="gap-2 pt-2 border-t border-border mt-1">
-              <View className="flex-row items-center justify-between">
-                <Text className="text-xs font-semibold text-foreground">
+              <View className="flex-row items-start justify-between gap-2">
+                <Text className="flex-1 text-xs font-semibold text-foreground">
                   Rincian Material & Jasa Tambahan di Luar BOQ ({extraRequirements.length} item)
                 </Text>
                 {extraItemsCost > 0 ? (
-                  <Text className="text-xs font-bold text-rose-500">
+                  <Text className="shrink-0 text-xs font-bold text-rose-500 text-right">
                     Total Beban: {rupiah(extraItemsCost)}
                   </Text>
                 ) : null}
