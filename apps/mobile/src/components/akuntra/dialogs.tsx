@@ -1420,7 +1420,12 @@ export function FormDialog({
             {title ?? (mode === "edit" ? `Ubah ${effectiveDef?.singular ?? "Data"}` : (effectiveDef?.createLabel ?? `Tambah ${effectiveDef?.singular ?? "Data"}`))}
           </DialogTitle>
         </DialogHeader>
-        <ScrollView style={{ maxHeight: 520 }} contentContainerClassName="gap-4 pb-1">
+        <ScrollView
+          style={{ maxHeight: 520 }}
+          contentContainerClassName="gap-4 pb-1"
+          nestedScrollEnabled
+          keyboardShouldPersistTaps="handled"
+        >
           {isSoCreate ? (
             <View className="bg-panel border-border/80 rounded-xl border p-3 gap-2">
               <Text className="text-xs font-bold text-foreground">
