@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE `Lead` MODIFY COLUMN `need` TEXT NULL;
