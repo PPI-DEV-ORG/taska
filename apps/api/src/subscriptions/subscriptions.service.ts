@@ -451,7 +451,12 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
 
   private async userMap(ids: Array<number | null | undefined>) {
     const unique = Array.from(
-      new Set(ids.filter((id): id is number => Number.isFinite(Number(id)))),
+      new Set(
+        ids
+          .filter((id): id is number => id != null && id !== ("" as unknown as number))
+          .map((id) => Number(id))
+          .filter((id) => Number.isInteger(id) && id > 0),
+      ),
     );
     if (!unique.length) return new Map<number, any>();
     const users = await this.db().user.findMany({
@@ -865,6 +870,16 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
     const providerName = provider?.name ?? optionalString(dto.providerName);
     if (!providerName) throw new BadRequestException("Provider langganan wajib dipilih.");
 
+    const picUserId = Number(dto.picUserId);
+    if (!Number.isInteger(picUserId) || picUserId <= 0) {
+      throw new BadRequestException("PIC langganan wajib dipilih.");
+    }
+    const picUser = await this.db().user.findUnique({
+      where: { id: picUserId },
+      select: { id: true },
+    });
+    if (!picUser) throw new BadRequestException("PIC langganan tidak ditemukan.");
+
     const startDate = dateOnly(dto.startDate);
     if (!startDate) throw new BadRequestException("Tanggal mulai wajib diisi.");
     const billingCycle = dto.billingCycle || category.defaultBillingCycle || "ANNUAL";
@@ -922,7 +937,7 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
           mrc,
           arc,
           department: dto.department.trim(),
-          picUserId: Number(dto.picUserId) > 0 ? Number(dto.picUserId) : null,
+          picUserId,
           businessPurpose: dto.businessPurpose.trim(),
           status: dto.status || "ACTIVE",
           paymentStatus: dto.paymentStatus || "UNPAID",
@@ -1039,6 +1054,18 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
     }
     if (!providerName) throw new BadRequestException("Provider langganan wajib dipilih.");
 
+    if (dto.picUserId !== undefined) {
+      const picUserId = Number(dto.picUserId);
+      if (!Number.isInteger(picUserId) || picUserId <= 0) {
+        throw new BadRequestException("PIC langganan wajib dipilih.");
+      }
+      const picUser = await this.db().user.findUnique({
+        where: { id: picUserId },
+        select: { id: true },
+      });
+      if (!picUser) throw new BadRequestException("PIC langganan tidak ditemukan.");
+    }
+
     const startDate = dateOnly(dto.startDate) ?? existing.startDate;
     const billingCycle = dto.billingCycle ?? existing.billingCycle;
     const expirationDate =
@@ -1113,9 +1140,7 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
           mrc,
           arc,
           department,
-          ...(dto.picUserId !== undefined
-            ? { picUserId: Number(dto.picUserId) > 0 ? Number(dto.picUserId) : null }
-            : {}),
+          ...(dto.picUserId !== undefined ? { picUserId: Number(dto.picUserId) } : {}),
           ...(dto.businessPurpose !== undefined
             ? { businessPurpose: dto.businessPurpose }
             : {}),
@@ -1145,7 +1170,10 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
 
   async remove(id: number, user?: RequestUser) {
     const existing = await this.get(id);
-    if (existing.status === "ACTIVE" && existing.paymentRecords?.length) {
+    const isTimeExpired = Boolean(
+      existing.expirationDate && startOfDay(existing.expirationDate) < startOfDay(new Date()),
+    );
+    if (existing.status === "ACTIVE" && !isTimeExpired && existing.paymentRecords?.length) {
       throw new ConflictException(
         "Langganan aktif yang sudah memiliki pembayaran tidak dapat dihapus. Gunakan pembatalan.",
       );

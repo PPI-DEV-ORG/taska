@@ -256,13 +256,20 @@ function FormContent({
   );
 
   function handleCategory(category: SubCategory | null) {
-    setForm((prev) => ({
-      ...prev,
-      categoryId: category?.id ?? null,
-      billingCycle: category?.defaultBillingCycle ?? prev.billingCycle,
-      expenseAccountCode: category?.expenseAccountCode ?? prev.expenseAccountCode,
-      prepaidAccountCode: category?.prepaidAccountCode ?? prev.prepaidAccountCode,
-    }));
+    setForm((prev) => {
+      const nextCycle = category?.defaultBillingCycle ?? prev.billingCycle;
+      const cycleChanged = nextCycle !== prev.billingCycle;
+      const autoEnd = cycleChanged ? cycleEndDate(prev.startDate, nextCycle) : prev.expirationDate;
+      return {
+        ...prev,
+        categoryId: category?.id ?? null,
+        billingCycle: nextCycle,
+        expirationDate: autoEnd,
+        nextRenewalDate: cycleChanged ? autoEnd : prev.nextRenewalDate,
+        expenseAccountCode: category?.expenseAccountCode ?? prev.expenseAccountCode,
+        prepaidAccountCode: category?.prepaidAccountCode ?? prev.prepaidAccountCode,
+      };
+    });
     setErrors((prev) => ({ ...prev, categoryId: "" }));
   }
 
@@ -349,7 +356,7 @@ function FormContent({
       exchangeRateDate: form.exchangeRateDate || undefined,
       idrEquivalent: form.idrEquivalent ? Number(form.idrEquivalent.replace(/\D/g, "")) : undefined,
       department: form.department.trim(),
-      picUserId: form.picUserId ? Number(form.picUserId) : undefined,
+      picUserId: Number(form.picUserId),
       businessPurpose: form.businessPurpose.trim(),
       status: form.status,
       paymentStatus: form.paymentStatus,
@@ -372,6 +379,7 @@ function FormContent({
     if (!form.providerId) nextErrors.providerId = "Provider wajib dipilih.";
     if (!form.startDate) nextErrors.startDate = "Tanggal mulai wajib diisi.";
     if (!form.department.trim()) nextErrors.department = "Departemen wajib diisi.";
+    if (!form.picUserId) nextErrors.picUserId = "PIC langganan wajib dipilih.";
     if (!form.businessPurpose.trim()) nextErrors.businessPurpose = "Tujuan bisnis wajib diisi.";
     if (costNumber <= 0) nextErrors.cost = "Biaya harus lebih dari 0.";
     if (Math.abs(allocationSum - 100) > 0.01) {
@@ -391,10 +399,10 @@ function FormContent({
       const payload = buildPayload();
       if (subscription?.id) {
         await api.patch(`/subscriptions/${subscription.id}`, payload);
-        toast("Langganan berhasil diperbarui");
+        toast("Langganan berhasil diperbarui", "success");
       } else {
         await api.post("/subscriptions", payload);
-        toast("Langganan berhasil dibuat");
+        toast("Langganan berhasil dibuat", "success");
       }
       onSuccess();
       onClose();
@@ -715,11 +723,13 @@ function FormContent({
                   </FormField>
                 </View>
                 <View className="min-w-[220px] flex-1">
-                  <FormField label="PIC Langganan">
+                  <FormField label="PIC Langganan" required error={errors.picUserId}>
                     <UserSelect
                       userId={form.picUserId || null}
                       value={form.picUserId || ""}
                       onChange={(user: any) => set("picUserId", user?.id ? String(user.id) : "")}
+                      error={Boolean(errors.picUserId)}
+                      allowClear={false}
                       placeholder="Pilih penanggung jawab..."
                     />
                   </FormField>
