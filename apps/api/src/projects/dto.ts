@@ -284,6 +284,9 @@ export class TaskDto {
   @IsOptional() @Type(() => Number) @IsInt()
   fileId?: number;
 
+  @IsOptional() @IsString()
+  completionNote?: string;
+
   @IsOptional() @IsInt()
   doFileId?: number;
 }
@@ -311,6 +314,9 @@ export class TaskStatusDto {
 
   @IsOptional() @IsString()
   note?: string;
+
+  @IsOptional() @IsString()
+  completionNote?: string;
 
   @IsOptional() @Type(() => Number) @IsInt()
   proofFileId?: number;

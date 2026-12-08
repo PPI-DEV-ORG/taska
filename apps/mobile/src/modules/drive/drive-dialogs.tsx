@@ -210,8 +210,8 @@ export function FolderFormDialog({
           </Button>
           <Button
             size="sm"
-            onPress={() => void handleSave()}
-            disabled={saving}
+            onPress={handleSave}
+            loading={saving}
             style={{ backgroundColor: colors.primary }}
           >
             <Text className="text-xs font-semibold text-white">
@@ -307,8 +307,8 @@ export function RenameFileDialog({
           </Button>
           <Button
             size="sm"
-            onPress={() => void handleSave()}
-            disabled={saving}
+            onPress={handleSave}
+            loading={saving}
             style={{ backgroundColor: colors.primary }}
           >
             <Text className="text-xs font-semibold text-white">
@@ -480,8 +480,8 @@ export function MoveItemDialog({
           </Button>
           <Button
             size="sm"
-            onPress={() => void handleMove()}
-            disabled={moving}
+            onPress={handleMove}
+            loading={moving}
             style={{ backgroundColor: colors.primary }}
           >
             <Text className="text-xs font-semibold text-white">
@@ -838,8 +838,9 @@ export function MultiUploadDialog({
           </Button>
           <Button
             size="sm"
-            onPress={() => void handleUpload()}
-            disabled={uploading || queue.length === 0}
+            onPress={handleUpload}
+            loading={uploading}
+            disabled={queue.length === 0}
             style={{ backgroundColor: colors.primary }}
           >
             <Text className="text-xs font-semibold text-white">
@@ -1168,8 +1169,8 @@ export function FolderAccessDialog({
           </Button>
           <Button
             size="sm"
-            onPress={() => void handleSave()}
-            disabled={saving}
+            onPress={handleSave}
+            loading={saving}
             style={{ backgroundColor: colors.primary }}
           >
             <Text className="text-xs font-semibold text-white">
@@ -1371,8 +1372,8 @@ export function DriveShareDialog({
           </Button>
           <Button
             size="sm"
-            onPress={() => void handleGenerate()}
-            disabled={creating}
+            onPress={handleGenerate}
+            loading={creating}
             style={{ backgroundColor: colors.primary }}
           >
             <Text className="text-xs font-semibold text-white">

@@ -114,7 +114,7 @@ export class ExpensesService {
       this.prisma.main.expense.findMany({
         where,
         include: {
-          reporter: { select: { id: true, name: true, role: true } },
+          reporter: { select: { id: true, name: true, role: true, bankName: true, bankAccountNo: true, bankAccountName: true } },
           category: { select: { id: true, name: true } },
           costCenter: { select: { id: true, name: true } },
           project: { select: { id: true, name: true } },
@@ -159,7 +159,7 @@ export class ExpensesService {
     const row = await this.prisma.main.expense.findUnique({
       where: { id },
       include: {
-        reporter: { select: { id: true, name: true, role: true } },
+        reporter: { select: { id: true, name: true, role: true, bankName: true, bankAccountNo: true, bankAccountName: true } },
         category: true,
         costCenter: true,
         project: { select: { id: true, name: true } },
@@ -234,7 +234,7 @@ export class ExpensesService {
         status: dto.status ?? "DILAPORKAN",
       },
       include: {
-        reporter: { select: { id: true, name: true, role: true } },
+        reporter: { select: { id: true, name: true, role: true, bankName: true, bankAccountNo: true, bankAccountName: true } },
         category: { select: { id: true, name: true } },
         costCenter: { select: { id: true, name: true } },
         project: { select: { id: true, name: true } },
@@ -364,7 +364,7 @@ export class ExpensesService {
           ...(dto.status ? { status: dto.status } : {}),
         },
         include: {
-          reporter: { select: { id: true, name: true, role: true } },
+          reporter: { select: { id: true, name: true, role: true, bankName: true, bankAccountNo: true, bankAccountName: true } },
           category: { select: { id: true, name: true } },
           costCenter: { select: { id: true, name: true } },
           project: { select: { id: true, name: true } },

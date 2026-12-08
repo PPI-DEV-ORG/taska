@@ -1760,7 +1760,7 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
               </Button>
               <Button
                 onPress={handleSaveForm}
-                disabled={saving}
+                loading={saving}
                 className={cn("h-10 px-5 rounded-xl bg-primary", isMobile && "flex-[2]")}
               >
                 <Check size={16} color={colors.background} className="mr-1.5" />
@@ -1839,6 +1839,19 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
           </DialogHeader>
 
           <View className="gap-3 py-2">
+            {row?.pelapor ? (
+              <View className="bg-panel/60 border-border rounded-xl border p-3 gap-1">
+                <Text className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  Tujuan Transfer Reimbursement ({row.pelapor})
+                </Text>
+                <Text className="text-sm font-semibold text-foreground" selectable>
+                  {row.reporterBank && row.reporterBank !== "-"
+                    ? row.reporterBank
+                    : "Belum mengisi nomor rekening / e-wallet di Data Pengguna"}
+                </Text>
+              </View>
+            ) : null}
+
             <FormField
               label="Pilih Akun Kas / Bank (CoA) *"
               hint="Rekening kas atau bank yang digunakan untuk membayar reimbursement (Kredit Kas/Bank)"
@@ -1913,7 +1926,7 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
                   setSubmittingExpense(false);
                 }
               }}
-              disabled={submittingExpense}
+              loading={submittingExpense}
             >
               <Check size={16} color={colors.background} className="mr-1.5" />
               <Text>{submittingExpense ? "Menyimpan..." : "Setujui & Selesaikan"}</Text>
@@ -2007,7 +2020,7 @@ export function ModuleDetail({ moduleKey, id }: { moduleKey: string; id: string 
             <Button variant="outline" onPress={() => setDeliveryDocOpen(false)} disabled={submittingDeliveryDoc}>
               <Text>Batal</Text>
             </Button>
-            <Button onPress={handleSaveDeliveryDoc} disabled={submittingDeliveryDoc}>
+            <Button onPress={handleSaveDeliveryDoc} loading={submittingDeliveryDoc}>
               <Text>{submittingDeliveryDoc ? "Menyimpan & Potong Stok..." : "Simpan & Proses Pengiriman"}</Text>
             </Button>
           </DialogFooter>

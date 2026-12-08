@@ -24,6 +24,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { WebCameraModal } from "@/components/akuntra/camera-capture-modal";
 import { useApp } from "@/store/app-store";
 import { api, apiBase, appendAccessToken, uploadFile, downloadDocumentationPdf } from "@/services/api";
+import { pickNativeDocuments } from "@/lib/native-file-picker";
 import { colors } from "@/tokens";
 
 export type DocPhotoItem = {
@@ -43,6 +44,7 @@ type StagedItem = {
   size?: number;
   blob?: Blob;
   uri?: string;
+  mimeType?: string;
   isPdf: boolean;
   previewUri?: string;
   caption: string;
@@ -211,6 +213,42 @@ export function DocumentationPhotosPanel({
     }
   }
 
+  async function pickNativeDocumentsFiles() {
+    try {
+      const picked = await pickNativeDocuments({ multiple: true, mimeTypes: "*/*" });
+      if (picked.length === 0) return;
+
+      const newItems: StagedItem[] = [];
+      for (const f of picked) {
+        const dotIdx = f.name.lastIndexOf(".");
+        const ext = dotIdx > 0 && dotIdx < f.name.length - 1 ? f.name.slice(dotIdx + 1).toLowerCase() : "";
+        const pdf = ext === "pdf" || f.mimeType === "application/pdf";
+        const isImg = ["png", "jpg", "jpeg", "webp", "gif", "heic", "heif"].includes(ext) || f.mimeType.startsWith("image/");
+        if (!pdf && !isImg) {
+          toast(`File "${f.name}" bukan format gambar atau PDF yang didukung.`, "danger");
+          continue;
+        }
+        newItems.push({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          name: f.name,
+          size: f.size || undefined,
+          uri: f.uri,
+          mimeType: f.mimeType,
+          previewUri: isImg ? f.uri : undefined,
+          isPdf: pdf,
+          caption: "",
+        });
+      }
+
+      if (newItems.length > 0) {
+        setStagedItems((prev) => [...prev, ...newItems]);
+        toast(`${newItems.length} berkas siap diunggah.`);
+      }
+    } catch (e: any) {
+      toast(e?.message || "Gagal memilih dokumen dari perangkat", "danger");
+    }
+  }
+
   async function captureNativeCamera() {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
@@ -269,7 +307,7 @@ export function DocumentationPhotosPanel({
     try {
       for (const [i, item] of stagedItems.entries()) {
         setUploadProgress(`Mengunggah ${i + 1}/${stagedItems.length}... (${item.name})`);
-        const payload = item.blob ?? (item.uri ? { uri: item.uri, name: item.name, type: item.isPdf ? "application/pdf" : "image/jpeg" } : null);
+        const payload = item.blob ?? (item.uri ? { uri: item.uri, name: item.name, type: item.mimeType || (item.isPdf ? "application/pdf" : "image/jpeg") } : null);
         const fileKind = item.isPdf ? "dokumen" : "foto";
         const fileId = await uploadFile(payload, fileKind, category);
         if (fileId) {
@@ -737,6 +775,15 @@ export function DocumentationPhotosPanel({
                     <Text className="text-xs font-semibold text-primary">Pilih Banyak Foto</Text>
                   </Button>
 
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onPress={pickNativeDocumentsFiles}
+                    className="flex-row items-center gap-1.5"
+                  >
+                    <FileText size={14} color={colors.primary} />
+                    <Text className="text-xs font-semibold">Pilih PDF / File</Text>
+                  </Button>
                   <Button
                     size="sm"
                     variant="outline"

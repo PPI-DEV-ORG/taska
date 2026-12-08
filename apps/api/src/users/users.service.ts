@@ -26,6 +26,9 @@ const SELECT = {
   phone: true,
   position: true,
   department: true,
+  bankName: true,
+  bankAccountNo: true,
+  bankAccountName: true,
   role: true,
   status: true,
   warehouseId: true,
@@ -48,6 +51,8 @@ export class UsersService {
               { name: { contains: q.q } },
               { email: { contains: q.q } },
               { department: { contains: q.q } },
+              { bankName: { contains: q.q } },
+              { bankAccountNo: { contains: q.q } },
             ],
           }
         : {}),

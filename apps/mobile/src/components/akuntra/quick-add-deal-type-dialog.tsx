@@ -100,7 +100,7 @@ export function QuickAddDealTypeDialog({
           <Button variant="outline" onPress={() => handleOpenChange(false)} disabled={loading}>
             <Text>Batal</Text>
           </Button>
-          <Button onPress={handleSave} disabled={loading}>
+          <Button onPress={handleSave} loading={loading}>
             <Text>{loading ? "Menyimpan..." : "Simpan Jenis Transaksi"}</Text>
           </Button>
         </DialogFooter>

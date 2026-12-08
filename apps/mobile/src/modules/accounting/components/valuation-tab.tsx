@@ -270,7 +270,7 @@ export function ValuationTab({ onRefreshParent, onCountChange }: ValuationTabPro
             <Button variant="outline" onPress={() => setSelected(null)} disabled={submitting}>
               <Text>Batal</Text>
             </Button>
-            <Button onPress={() => void handleSubmit()} disabled={submitting || parsedCost <= 0}>
+            <Button onPress={handleSubmit} loading={submitting} disabled={parsedCost <= 0}>
               <Text className="text-white font-semibold">
                 {submitting ? "Memposting..." : "Posting Valuasi"}
               </Text>

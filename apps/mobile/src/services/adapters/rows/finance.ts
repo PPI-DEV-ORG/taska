@@ -1,5 +1,6 @@
 import type { Row } from "@/constants/modules";
 import { d, idOf, n, nameOf } from "../row-helpers";
+import { formatBankAccount } from "../roles";
 import { toLabel } from "../status-maps";
 
 export function mapExpenses(raw: any, base: Row): Row {
@@ -7,6 +8,14 @@ export function mapExpenses(raw: any, base: Row): Row {
     ...base,
     tanggal: d(raw.date),
     pelapor: nameOf(raw.reporter) ?? "",
+    reporterBankName: raw.reporter?.bankName ?? "",
+    reporterBankAccountNo: raw.reporter?.bankAccountNo ?? "",
+    reporterBankAccountName: raw.reporter?.bankAccountName ?? "",
+    reporterBank: formatBankAccount(
+      raw.reporter?.bankName,
+      raw.reporter?.bankAccountNo,
+      raw.reporter?.bankAccountName,
+    ),
     kategori: nameOf(raw.category) ?? "-",
     categoryId: idOf(raw.category),
     nominal: n(raw.amount),

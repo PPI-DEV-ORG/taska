@@ -287,7 +287,7 @@ export function QuickAddSupplierDialog({
           <Button variant="outline" onPress={() => { resetForm(); onOpenChange(false); }} disabled={loading}>
             <Text>Batal</Text>
           </Button>
-          <Button onPress={handleSave} disabled={loading}>
+          <Button onPress={handleSave} loading={loading}>
             <Text>{loading ? "Menyimpan..." : "Simpan Pemasok"}</Text>
           </Button>
         </DialogFooter>

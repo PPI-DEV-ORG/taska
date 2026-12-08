@@ -371,7 +371,7 @@ export function QuickAddCustomerDialog({
           >
             <Text>Batal</Text>
           </Button>
-          <Button onPress={handleSave} disabled={loading}>
+          <Button onPress={handleSave} loading={loading}>
             <Plus size={16} color={colors.background} />
             <Text>
               {loading

@@ -6,6 +6,9 @@ const PATCH_FIELDS: Record<string, readonly string[]> = {
     "phone",
     "position",
     "department",
+    "bankName",
+    "bankAccountNo",
+    "bankAccountName",
     "role",
     "status",
     "warehouseId",
@@ -132,6 +135,7 @@ const PATCH_FIELDS: Record<string, readonly string[]> = {
   tasks: [
     "name",
     "description",
+    "completionNote",
     "parentId",
     "assigneeId",
     "dueDate",

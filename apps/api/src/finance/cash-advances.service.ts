@@ -38,7 +38,7 @@ const FINANCE_ROLES = ["SUPER_ADMIN", "ADMIN", "BOS", "FINANCE"];
 const SOURCE = "CashAdvance";
 
 const include = {
-  employee: { select: { id: true, name: true, role: true } },
+  employee: { select: { id: true, name: true, role: true, bankName: true, bankAccountNo: true, bankAccountName: true } },
   requestedBy: { select: { id: true, name: true } },
   approvedBy: { select: { id: true, name: true } },
   disbursedBy: { select: { id: true, name: true } },

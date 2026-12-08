@@ -930,7 +930,7 @@ export default function NewPurchaseRequestScreen() {
             <Footer
               onBack={() => setStep(1)}
               next={
-                <Button onPress={submit} disabled={busy}>
+                <Button onPress={submit} loading={busy}>
                   <Check size={16} color={colors.background} />
                   <Text>{busy ? "Mengirim..." : "Kirim Permintaan"}</Text>
                 </Button>

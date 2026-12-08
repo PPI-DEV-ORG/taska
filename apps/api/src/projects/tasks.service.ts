@@ -225,6 +225,10 @@ export class TasksService {
       data: {
         name: dto.name ?? task.name,
         description: dto.description !== undefined ? dto.description : task.description,
+        completionNote:
+          dto.completionNote !== undefined
+            ? dto.completionNote.trim() || null
+            : task.completionNote,
         parentId: dto.parentId !== undefined ? dto.parentId : task.parentId,
         assigneeId: dto.assigneeId !== undefined ? dto.assigneeId : task.assigneeId,
         dueDate: dto.dueDate !== undefined ? (dto.dueDate ? new Date(dto.dueDate) : null) : task.dueDate,
@@ -284,6 +288,8 @@ export class TasksService {
       }).catch(() => {});
     }
 
+    const nextNote =
+      dto.completionNote !== undefined ? dto.completionNote : dto.note;
     const progress = dto.status === "DONE" ? 100 : (dto.progress ?? task.progress);
     const updated = await this.prisma.main.task.update({
       where: { id },
@@ -291,6 +297,9 @@ export class TasksService {
         status: dto.status as any,
         progress,
         ...(proofFileId ? { bastFileId: proofFileId } : {}),
+        ...(nextNote !== undefined
+          ? { completionNote: nextNote.trim() || null }
+          : {}),
       },
       include: {
         project: { select: { id: true, name: true } },

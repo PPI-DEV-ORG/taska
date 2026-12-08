@@ -375,8 +375,14 @@ export class UploadService {
     const folder = (row.path.split("/")[0] || "").toLowerCase();
     const ref = `${row.refType ?? ""} ${folder}`.toLowerCase();
 
-    // Foto profil dapat dilihat oleh semua pengguna yang login
-    if (ref.includes("foto-profil") || ref.includes("profil") || ref.includes("avatar")) {
+    // Foto profil dan logo kop dokumen perusahaan dapat dilihat oleh semua pengguna yang login
+    if (
+      ref.includes("foto-profil") ||
+      ref.includes("profil") ||
+      ref.includes("avatar") ||
+      ref.includes("-logo") ||
+      ref.includes("kop-logo")
+    ) {
       return;
     }
 
@@ -385,19 +391,23 @@ export class UploadService {
       // melihat milik orang lain butuh hak kelola (U) di HR / Payroll, bukan sekadar L.
       { match: (s) => s.includes("absen") || s.includes("attendance"), modules: ["hr"], action: "U" },
       { match: (s) => s.includes("payroll") || s.includes("gaji") || s.includes("slip"), modules: ["payroll", "hr"], action: "U" },
-      { match: (s) => s.includes("foto-struk") || s.includes("expense") || s.includes("reimburse") || s.includes("nota") || s.includes("biaya"), modules: ["expenses", "financeOut", "accounting"] },
-      { match: (s) => s.includes("invoice") || s.includes("tagihan") || s.includes("faktur") || s.includes("payment") || s.includes("po-client"), modules: ["invoices", "poClient", "accounting"] },
+      { match: (s) => s.includes("foto-struk") || s.includes("expense") || s.includes("reimburse") || s.includes("nota-biaya") || s.includes("biaya") || s.includes("cash-advance") || s.includes("petty-cash") || s.includes("uang-jalan"), modules: ["expenses", "financeOut", "accounting"] },
+      { match: (s) => s.includes("bukti-bayar-supplier"), modules: ["supplierBills", "procurement", "invoices", "accounting"] },
+      { match: (s) => s.includes("invoice") || s.includes("tagihan") || s.includes("faktur") || s.includes("payment") || s.includes("bukti-bayar") || s.includes("po-client") || s.includes("clientpo") || s.includes("clientso") || s.includes("nota-so") || s.includes("nota"), modules: ["invoices", "poClient", "quotations", "accounting"] },
       { match: (s) => s.includes("penawaran") || s.includes("quotation") || s.includes("lead"), modules: ["quotations", "leads"] },
       { match: (s) => s.includes("survey"), modules: ["surveys", "leads"] },
+      { match: (s) => s.includes("poc"), modules: ["pocReports", "projects", "leads", "surveys"] },
+      { match: (s) => s.includes("visit") || s.includes("kunjungan"), modules: ["visitReports", "projects", "leads", "surveys"] },
       { match: (s) => s.includes("opname") || s.includes("stock"), modules: ["opname", "stock"] },
       { match: (s) => s.includes("surat-jalan") || s.includes("delivery"), modules: ["delivery", "shipments"] },
-      { match: (s) => s.includes("kerusakan") || s.includes("damage"), modules: ["damageReports"] },
+      { match: (s) => s.includes("kerusakan") || s.includes("damage") || s.includes("return") || s.includes("retur"), modules: ["damageReports", "receiving", "delivery", "stock"] },
       { match: (s) => s.includes("request-barang") || s.includes("purchase-request") || s.includes("request"), modules: ["requests", "procurement"] },
       { match: (s) => s.includes("po-supplier") || s.includes("supplier"), modules: ["procurement", "supplierBills"] },
       { match: (s) => s.includes("penerimaan") || s.includes("receiving"), modules: ["receiving", "procurement"] },
-      { match: (s) => s.includes("proyek") || s.includes("project") || s.includes("dokumentasi"), modules: ["projects", "tasks", "maintenance"] },
+      { match: (s) => s.includes("proyek") || s.includes("project") || s.includes("task") || s.includes("tugas") || s.includes("issue") || s.includes("dokumentasi") || s.includes("bast") || s.includes("bahp"), modules: ["projects", "tasks", "maintenance", "maintenanceReports"] },
       { match: (s) => s.includes("contract") || s.includes("kontrak"), modules: ["contracts"] },
-      { match: (s) => s.includes("maintenance"), modules: ["maintenance"] },
+      { match: (s) => s.includes("subscription") || s.includes("langganan"), modules: ["subscriptions"] },
+      { match: (s) => s.includes("maintenance"), modules: ["maintenance", "maintenanceReports"] },
       { match: (s) => s.includes("asset") || s.includes("aset"), modules: ["fixedAssets"] },
       { match: (s) => s.includes("whatsapp"), modules: ["leads", "projects", "quotations"] },
     ];
@@ -411,7 +421,7 @@ export class UploadService {
     }
 
     // Fallback untuk file lama tanpa refType/folder spesifik: cek relasi dokumen sensitif
-    const [inv, pay, exp, spo, pr, docPhoto] = await Promise.all([
+    const [inv, pay, exp, spo, pr, docPhoto, taskDoc] = await Promise.all([
       this.prisma.main.invoiceOut.findFirst({
         where: { OR: [{ fileId: id }, { paidFileId: id }, { latestFileId: id }] },
         select: { id: true },
@@ -430,6 +440,10 @@ export class UploadService {
         select: { id: true },
       }),
       this.prisma.main.documentationPhoto.findFirst({ where: { fileId: id }, select: { id: true } }),
+      this.prisma.main.task.findFirst({
+        where: { OR: [{ bastFileId: id }, { bahpFileId: id }, { doFileId: id }] },
+        select: { id: true, assigneeId: true, project: { select: { picId: true } } },
+      }),
     ]);
 
     if (inv || pay) {
@@ -453,6 +467,17 @@ export class UploadService {
         return;
       }
       throw new ForbiddenException("Anda tidak memiliki izin untuk mengakses foto dokumentasi ini.");
+    }
+    if (taskDoc) {
+      if (
+        can(role, "projects", "L") ||
+        can(role, "tasks", "L") ||
+        taskDoc.assigneeId === user.id ||
+        taskDoc.project?.picId === user.id
+      ) {
+        return;
+      }
+      throw new ForbiddenException("Anda tidak memiliki izin untuk mengakses bukti tugas ini.");
     }
 
     throw new ForbiddenException("Anda tidak memiliki izin untuk mengakses berkas ini.");
