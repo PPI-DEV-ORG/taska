@@ -117,5 +117,12 @@ describe("QuotationsService.exportTemplateExcel letterhead", () => {
     expect(totalCell?.formula).toBe("SUM(F18:INDEX(F:F,ROW()-1))");
     expect(ppnCell?.formula).toBe("ROUND(F19*0.11,0)");
     expect(grandCell?.formula).toBe("F19+F20");
+
+    // Pastikan semua sel nominal (Harga, Total, TOTAL, PPN, GRAND TOTAL) memakai format Rupiah ("Rp")
+    expect(ws!.getCell("E18").numFmt).toContain("Rp");
+    expect(ws!.getCell("F18").numFmt).toContain("Rp");
+    expect(ws!.getCell("F19").numFmt).toContain("Rp");
+    expect(ws!.getCell("F20").numFmt).toContain("Rp");
+    expect(ws!.getCell("F21").numFmt).toContain("Rp");
   });
 });

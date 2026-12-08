@@ -401,7 +401,7 @@ export async function buildQuotationXlsx(params: {
     valPpn.value = { formula: `ROUND(${ppnBaseExpr}*0.11,0)`, result: finalPpn };
   }
   valPpn.font = { name: "Calibri", size: 10, bold: true };
-  valPpn.numFmt = "#,##0.00";
+  valPpn.numFmt = '"Rp"* #,##0';
   valPpn.alignment = { horizontal: "right", vertical: "middle" };
   valPpn.border = thinBorder;
 
@@ -442,7 +442,7 @@ export async function buildQuotationXlsx(params: {
     result: finalGrandTotal,
   };
   valGrand.font = { name: "Calibri", size: 10, bold: true };
-  valGrand.numFmt = "#,##0.00";
+  valGrand.numFmt = '"Rp"* #,##0';
   valGrand.alignment = { horizontal: "right", vertical: "middle" };
   valGrand.border = thinBorder;
 
@@ -458,7 +458,7 @@ export async function buildQuotationXlsx(params: {
     const valDp = ws.getCell(dpRowIdx, 6);
     valDp.value = Number(params.dpAmount);
     valDp.font = { name: "Calibri", size: 10, bold: true };
-    valDp.numFmt = "#,##0.00";
+    valDp.numFmt = '"Rp"* #,##0';
     valDp.alignment = { horizontal: "right", vertical: "middle" };
     valDp.border = thinBorder;
   }
