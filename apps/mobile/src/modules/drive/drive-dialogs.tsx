@@ -8,7 +8,7 @@ import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { colors } from "@/tokens";
-import { api, apiBase, apiOrigin, getAccess } from "@/services/api";
+import { api, apiOrigin } from "@/services/api";
 import { useApp } from "@/store/app-store";
 import { formatBytes } from "@/modules/file-management/file-ui";
 import {
@@ -651,19 +651,9 @@ export function MultiUploadDialog({
         }
       }
 
-      const token = getAccess();
-      const resp = await fetch(`${apiBase()}/drive/files/upload`, {
-        method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        body: form,
-      });
-
-      const json = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        throw new Error(json?.message || `Gagal mengunggah (${resp.status})`);
-      }
-
-      const data = json?.data ?? json;
+      // Pakai api() agar di Android/iOS FormData dikirim lewat XMLHttpRequest
+      // (expo/fetch di Expo 58 menolak part { uri, name, type } dengan "Unsupported FormDataPart implementation").
+      const data = await api<any>("POST", "/drive/files/upload", undefined, { form });
       const okCount = data?.uploadedCount ?? queue.length;
       const failCount = data?.failedCount ?? 0;
 
