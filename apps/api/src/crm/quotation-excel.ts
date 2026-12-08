@@ -123,9 +123,24 @@ export async function buildQuotationXlsx(params: {
   signerTitle?: string;
 }): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
+  wb.calcProperties.fullCalcOnLoad = true;
   const ws = wb.addWorksheet("Penawaran", {
     views: [{ showGridLines: true }],
   });
+
+  const estimateWrappedHeight = (
+    text: string,
+    charsPerLine: number,
+    lineHeight = 16,
+    minHeight = 18,
+  ) => {
+    const lines = String(text || "").split("\n");
+    let totalLines = 0;
+    for (const line of lines) {
+      totalLines += Math.max(1, Math.ceil(line.length / Math.max(10, charsPerLine)));
+    }
+    return Math.max(minHeight, totalLines * lineHeight + 4);
+  };
 
   ws.columns = [
     { key: "no", width: 6 },
@@ -191,13 +206,19 @@ export async function buildQuotationXlsx(params: {
   const leadTitle = params.leadName?.trim() || "Pekerjaan";
   const subjectText =
     params.subject?.trim() || `Penawaran Pengadaan Barang & Jasa Instalasi ${leadTitle}`;
+  const fullSubject = `Subject : ${subjectText}`;
+  ws.mergeCells("A11:F11");
   const c11 = ws.getCell("A11");
-  c11.value = `Subject : ${subjectText}`;
+  c11.value = fullSubject;
   c11.font = serifFont;
+  c11.alignment = { horizontal: "left", vertical: "top", wrapText: true };
+  ws.getRow(11).height = estimateWrappedHeight(fullSubject, 92);
 
+  ws.mergeCells("A12:F12");
   const c12 = ws.getCell("A12");
   c12.value = `Quote No. : ${params.quoteNo}`;
   c12.font = serifFont;
+  c12.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
 
   // 5. Pembuka (Rows 14-15)
   const c14 = ws.getCell("A14");
@@ -207,9 +228,12 @@ export async function buildQuotationXlsx(params: {
   const introText =
     params.intro?.trim() ||
     `Sesuai permintaan Bapak / Ibu sebelumnya, berikut penawaran dari kami terkait pengadaan Barang & Jasa Instalasi ${leadTitle}`;
+  ws.mergeCells("A15:F15");
   const c15 = ws.getCell("A15");
   c15.value = introText;
   c15.font = serifFont;
+  c15.alignment = { horizontal: "left", vertical: "top", wrapText: true };
+  ws.getRow(15).height = estimateWrappedHeight(introText, 92);
 
   // 6. Table Header (Row 17)
   const headerRowIdx = 17;
@@ -275,8 +299,10 @@ export async function buildQuotationXlsx(params: {
       !it.serialNumbers.every((sn) => (it.item || "").includes(sn))
         ? ` (SN: ${it.serialNumbers.join(", ")})`
         : "";
-    cItem.value = `${it.item || ""}${snSuffix}${discText ? `\n${discText}` : ""}`;
+    const itemText = `${it.item || ""}${snSuffix}${discText ? `\n${discText}` : ""}`;
+    cItem.value = itemText;
     cItem.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
+    row.height = estimateWrappedHeight(itemText, 40, 15, 20);
 
     const cQty = row.getCell(3);
     cQty.value = qty;
@@ -327,7 +353,8 @@ export async function buildQuotationXlsx(params: {
   lblTotal.border = thinBorder;
 
   const valTotal = ws.getCell(totalRowIdx, 6);
-  valTotal.value = { formula: `SUM(F${firstItemRow}:F${lastItemRow})`, result: finalTotal };
+  // Gunakan INDEX(..., ROW()-1) agar saat user menyisipkan baris item baru tepat di atas TOTAL, rumus otomatis ikut menjumlahkan.
+  valTotal.value = { formula: `SUM(F${firstItemRow}:INDEX(F:F,ROW()-1))`, result: finalTotal };
   valTotal.font = { name: "Calibri", size: 10, bold: true };
   valTotal.numFmt = '"Rp"* #,##0';
   valTotal.alignment = { horizontal: "right", vertical: "middle" };
@@ -353,20 +380,25 @@ export async function buildQuotationXlsx(params: {
 
   // PPN (11%)
   const ppnRowIdx = currRow++;
+  const hasExplicitZeroPpn = params.ppn !== undefined && Number(params.ppn) === 0;
   const lblPpn = ws.getCell(ppnRowIdx, 5);
-  lblPpn.value = finalPpn > 0 ? (params.ppnIncluded ? "PPN 11% (SUDAH TERMASUK)" : "PPN (11%)") : "PPN";
+  lblPpn.value = hasExplicitZeroPpn
+    ? "PPN"
+    : params.ppnIncluded
+      ? "PPN 11% (SUDAH TERMASUK)"
+      : "PPN (11%)";
   lblPpn.font = { name: "Calibri", size: 10, bold: true };
   lblPpn.alignment = { horizontal: "right", vertical: "middle" };
   lblPpn.border = thinBorder;
 
   const valPpn = ws.getCell(ppnRowIdx, 6);
-  if (finalPpn > 0 && params.ppnIncluded) {
-    valPpn.value = finalPpn;
-  } else if (finalPpn > 0) {
-    const formulaStr = discRowIdx ? `(F${totalRowIdx}-F${discRowIdx})*0.11` : `F${totalRowIdx}*0.11`;
-    valPpn.value = { formula: formulaStr, result: finalPpn };
-  } else {
+  const ppnBaseExpr = discRowIdx ? `(F${totalRowIdx}-F${discRowIdx})` : `F${totalRowIdx}`;
+  if (hasExplicitZeroPpn) {
     valPpn.value = 0;
+  } else if (params.ppnIncluded) {
+    valPpn.value = { formula: `ROUND(${ppnBaseExpr}*11/111,0)`, result: finalPpn };
+  } else {
+    valPpn.value = { formula: `ROUND(${ppnBaseExpr}*0.11,0)`, result: finalPpn };
   }
   valPpn.font = { name: "Calibri", size: 10, bold: true };
   valPpn.numFmt = "#,##0.00";
@@ -459,9 +491,12 @@ export async function buildQuotationXlsx(params: {
       cVal.value = `: ${parts.slice(1).join(" : ").trim()}`;
       cVal.font = serifFont;
     } else {
+      ws.mergeCells(`B${r}:F${r}`);
       const cTxt = ws.getCell(r, 2);
       cTxt.value = nText;
       cTxt.font = serifFont;
+      cTxt.alignment = { horizontal: "left", vertical: "top", wrapText: true };
+      ws.getRow(r).height = estimateWrappedHeight(nText, 86);
     }
   });
 
@@ -495,10 +530,14 @@ export async function buildQuotationXlsx(params: {
 
   // 11. Closing Paragraph
   const closeRow = currRow++;
-  const cClose = ws.getCell(closeRow, 1);
-  cClose.value =
+  const closeText =
     "Sekian surat penawaran ini kami buat dengan harapan agar Bapak bisa bekerjasama dengan perusahaan kami. Kami tunggu tanggapan dan kabar baik";
+  ws.mergeCells(`A${closeRow}:F${closeRow}`);
+  const cClose = ws.getCell(closeRow, 1);
+  cClose.value = closeText;
   cClose.font = serifFont;
+  cClose.alignment = { horizontal: "left", vertical: "top", wrapText: true };
+  ws.getRow(closeRow).height = estimateWrappedHeight(closeText, 92, 16, 22);
 
   // Blank row
   currRow++;
