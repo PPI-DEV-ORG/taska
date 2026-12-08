@@ -7,6 +7,8 @@ import { colors } from "@/tokens";
 import { api, apiBase, getAccess } from "@/services/api";
 import { useApp } from "@/store/app-store";
 import { formatBytes } from "@/modules/file-management/file-ui";
+import { PdfWebView } from "@/components/akuntra/pdf-webview";
+import { openFilePreview } from "@/components/akuntra/file-preview-modal";
 import {
   Download,
   ExternalLink,
@@ -275,9 +277,27 @@ export function DrivePreviewModal({
             <View className="rounded-2xl border border-border overflow-hidden bg-card">
               <View className="flex-row items-center justify-between px-3 py-2 bg-muted/30 border-b border-border/60">
                 <Text className="text-xs font-bold text-foreground">Pratinjau PDF</Text>
-                <Button size="sm" variant="ghost" onPress={() => void handleOpenExternal()} className="h-7 gap-1 px-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={() => {
+                    if (Platform.OS === "web") {
+                      void handleOpenExternal();
+                    } else {
+                      openFilePreview({
+                        url: nativeContentUri,
+                        fileName: file.name,
+                        mimeType: file.mimeType || "application/pdf",
+                        title: file.name,
+                      });
+                    }
+                  }}
+                  className="h-7 gap-1 px-2"
+                >
                   <ExternalLink size={12} color={colors.primary} />
-                  <Text className="text-[11px] font-semibold text-primary">Buka di Tab Baru</Text>
+                  <Text className="text-[11px] font-semibold text-primary">
+                    {Platform.OS === "web" ? "Buka di Tab Baru" : "Layar Penuh"}
+                  </Text>
                 </Button>
               </View>
               {Platform.OS === "web" && blobUrl ? (
@@ -287,15 +307,8 @@ export function DrivePreviewModal({
                   style={{ width: "100%", height: "58vh", border: "none" }}
                 />
               ) : (
-                <View className="p-8 items-center justify-center gap-3">
-                  <FileText size={36} color="#EF4444" />
-                  <Text className="text-xs text-muted-foreground text-center">
-                    Dokumen PDF siap dibuka di viewer perangkat.
-                  </Text>
-                  <Button size="sm" onPress={() => void handleOpenExternal()} className="gap-1.5">
-                    <ExternalLink size={13} color="#FFF" />
-                    <Text className="text-xs text-white font-semibold">Buka PDF</Text>
-                  </Button>
+                <View style={{ width: "100%", height: 420 }}>
+                  <PdfWebView key={nativeContentUri} url={nativeContentUri} title={file.name} />
                 </View>
               )}
             </View>

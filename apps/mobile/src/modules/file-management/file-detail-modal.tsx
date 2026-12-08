@@ -285,22 +285,14 @@ export function FileDetailModal({
                           className="gap-1 h-7 px-2"
                         >
                           <ExternalLink size={12} color={colors.primary} />
-                          <Text className="text-[11px] font-semibold text-primary">Buka di Tab Baru</Text>
+                          <Text className="text-[11px] font-semibold text-primary">
+                            {Platform.OS === "web" ? "Buka di Tab Baru" : "Layar Penuh"}
+                          </Text>
                         </Button>
                       </View>
-                      {Platform.OS === "web" ? (
-                        <View style={{ width: "100%", height: 260 }}>
-                          <PdfWebView key={fileUrl} url={fileUrl} title={file.displayName} />
-                        </View>
-                      ) : (
-                        <View className="p-4 items-center justify-center space-y-2">
-                          <Text className="text-xs text-muted-foreground">Pratinjau dokumen PDF siap dibuka</Text>
-                          <Button size="sm" onPress={handleOpenPreview} className="gap-1.5">
-                            <Eye size={13} color="#FFF" />
-                            <Text className="text-xs text-white font-semibold">Buka PDF</Text>
-                          </Button>
-                        </View>
-                      )}
+                      <View style={{ width: "100%", height: Platform.OS === "web" ? 280 : 380 }}>
+                        <PdfWebView key={fileUrl} url={fileUrl} title={file.displayName} />
+                      </View>
                     </View>
                   );
                 }
