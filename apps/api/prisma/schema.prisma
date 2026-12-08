@@ -373,9 +373,12 @@ model User {
   passwordHash String
   name         String
   phone        String?
-  position     String?
-  department   String?
-  role         String       @default("SALES") @db.VarChar(64)
+  position        String?
+  department      String?
+  bankName        String?
+  bankAccountNo   String?
+  bankAccountName String?
+  role            String       @default("SALES") @db.VarChar(64)
   status       ActiveStatus @default(AKTIF)
   warehouseId  Int?
   warehouse    Warehouse?   @relation(fields: [warehouseId], references: [id])
@@ -1494,9 +1497,10 @@ model Task {
   parentId      Int?
   parent        Task?      @relation("TaskTree", fields: [parentId], references: [id])
   children      Task[]     @relation("TaskTree")
-  name          String
-  description   String?    @db.Text
-  assigneeId    Int?
+  name           String
+  description    String?    @db.Text
+  completionNote String?    @db.Text
+  assigneeId     Int?
   assignee      User?      @relation("TaskAssignee", fields: [assigneeId], references: [id])
   dueDate       DateTime?  @db.Date
   priority      Priority   @default(SEDANG)

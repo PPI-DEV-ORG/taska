@@ -181,6 +181,9 @@ export class AuthService {
           phone: true,
           position: true,
           department: true,
+          bankName: true,
+          bankAccountNo: true,
+          bankAccountName: true,
           role: true,
           status: true,
           warehouseId: true,
@@ -196,13 +199,32 @@ export class AuthService {
     return { ...row, avatarFileId: avatar?.id ?? null };
   }
 
-  async updateMe(user: RequestUser, dto: { name?: string; phone?: string; avatarFileId?: number }) {
-    if (dto.name?.trim() || dto.phone !== undefined) {
+  async updateMe(
+    user: RequestUser,
+    dto: {
+      name?: string;
+      phone?: string;
+      bankName?: string;
+      bankAccountNo?: string;
+      bankAccountName?: string;
+      avatarFileId?: number;
+    },
+  ) {
+    if (
+      dto.name?.trim() ||
+      dto.phone !== undefined ||
+      dto.bankName !== undefined ||
+      dto.bankAccountNo !== undefined ||
+      dto.bankAccountName !== undefined
+    ) {
       await this.prisma.main.user.update({
         where: { id: user.id },
         data: {
           ...(dto.name?.trim() ? { name: dto.name.trim() } : {}),
           ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
+          ...(dto.bankName !== undefined ? { bankName: dto.bankName.trim() || null } : {}),
+          ...(dto.bankAccountNo !== undefined ? { bankAccountNo: dto.bankAccountNo.trim() || null } : {}),
+          ...(dto.bankAccountName !== undefined ? { bankAccountName: dto.bankAccountName.trim() || null } : {}),
         },
       });
     }

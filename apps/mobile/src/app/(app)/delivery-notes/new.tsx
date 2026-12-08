@@ -1403,7 +1403,8 @@ export default function NewDeliveryNoteScreen() {
               size="lg"
               className="flex-1 bg-primary"
               onPress={() => submit()}
-              disabled={submitting || isCancelled}
+              loading={submitting}
+              disabled={isCancelled}
             >
               <Check size={18} color="#ffffff" />
               <Text className="font-semibold text-white">
@@ -1417,7 +1418,8 @@ export default function NewDeliveryNoteScreen() {
                 variant={initialExistingDn?.persetujuan === "Disetujui" ? "outline" : "default"}
                 className={initialExistingDn?.persetujuan === "Disetujui" ? "flex-1 border-neutral-300" : "flex-1 bg-primary"}
                 onPress={() => submit("Menunggu pengiriman")}
-                disabled={submitting || isCancelled}
+                loading={submitting}
+                disabled={isCancelled}
               >
                 <Text className={initialExistingDn?.persetujuan === "Disetujui" ? "text-neutral-700 font-medium" : "font-semibold text-white"}>
                   {submitting ? "Memproses..." : "Simpan Perubahan"}
@@ -1428,7 +1430,7 @@ export default function NewDeliveryNoteScreen() {
                   size="lg"
                   className="flex-1 bg-primary"
                   onPress={() => submit("Dikirim")}
-                  disabled={submitting}
+                  loading={submitting}
                 >
                   <Check size={18} color="#ffffff" />
                   <Text className="font-semibold text-white">
@@ -1445,7 +1447,7 @@ export default function NewDeliveryNoteScreen() {
             size="lg"
             className="flex-1 bg-primary"
             onPress={() => submit("Menunggu pengiriman")}
-            disabled={submitting}
+            loading={submitting}
           >
             <Check size={18} color="#ffffff" />
             <Text className="font-semibold text-white">

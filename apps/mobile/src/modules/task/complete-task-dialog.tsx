@@ -51,19 +51,38 @@ export function CompleteTaskDialog({
 
     setSubmitting(true);
     try {
+      const trimmedNote = note.trim();
       const patchOk = await patchRow("tasks", task!.id, {
         status: "DONE",
         progres: 100,
         proofFileId: finalFid,
         fileId: finalFid,
+        ...(trimmedNote ? { completionNote: trimmedNote } : {}),
       });
       if (!patchOk) return;
 
-      const statusOk = await setStatus("tasks", task!.id, "DONE", note.trim() || undefined, finalFid ? { proofFileId: finalFid } : undefined);
+      const statusExtra: Record<string, any> = {
+        ...(finalFid ? { proofFileId: finalFid } : {}),
+        ...(trimmedNote ? { completionNote: trimmedNote } : {}),
+      };
+      const statusOk = await setStatus(
+        "tasks",
+        task!.id,
+        "DONE",
+        trimmedNote || undefined,
+        Object.keys(statusExtra).length > 0 ? statusExtra : undefined,
+      );
       if (!statusOk) return;
       toast("Tugas berhasil diselesaikan dengan bukti!");
       onOpenChange(false);
-      onCompleted?.({ ...task!, status: "DONE", progres: 100, proofFileId: finalFid, fileId: finalFid });
+      onCompleted?.({
+        ...task!,
+        status: "DONE",
+        progres: 100,
+        proofFileId: finalFid,
+        fileId: finalFid,
+        ...(trimmedNote ? { completionNote: trimmedNote } : {}),
+      });
     } catch (err: any) {
       toast(err?.message || "Gagal menyelesaikan tugas", "danger");
     } finally {

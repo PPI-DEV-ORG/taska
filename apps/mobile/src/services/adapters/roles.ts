@@ -88,6 +88,19 @@ export function roleToUi(role: string | undefined): Role {
   return role.toLowerCase();
 }
 
+export function formatBankAccount(
+  bankName?: string | null,
+  bankAccountNo?: string | null,
+  bankAccountName?: string | null,
+): string {
+  const parts: string[] = [];
+  if (bankName?.trim()) parts.push(bankName.trim());
+  if (bankAccountNo?.trim()) parts.push(bankAccountNo.trim());
+  const base = parts.join(" · ");
+  if (!base) return "-";
+  return bankAccountName?.trim() ? `${base} (a.n. ${bankAccountName.trim()})` : base;
+}
+
 export function apiUserToRow(u: ApiUser): User {
   const role = roleToUi(u.role);
   const roleLabel = roleLabelOf(u.role);
@@ -104,6 +117,10 @@ export function apiUserToRow(u: ApiUser): User {
     phone: u.phone ?? "",
     position: u.position ?? "",
     department: u.department ?? "",
+    bankName: u.bankName ?? "",
+    bankAccountNo: u.bankAccountNo ?? "",
+    bankAccountName: u.bankAccountName ?? "",
+    rekening: formatBankAccount(u.bankName, u.bankAccountNo, u.bankAccountName),
     warehouseId: u.warehouseId ?? null,
     avatarFileId: u.avatarFileId ?? null,
     avatarUrl: u.avatarFileId ? authFileUrl(u.avatarFileId) : "",

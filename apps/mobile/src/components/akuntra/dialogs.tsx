@@ -578,21 +578,25 @@ export function ConfirmDialog({
   open, onOpenChange, title, description, confirmLabel = "Ya, lanjutkan", destructive, onConfirm, reasonLabel, reasonOptions,
 }: {
   open: boolean; onOpenChange: (v: boolean) => void; title: string; description: string; confirmLabel?: string;
-  destructive?: boolean; onConfirm: (reason?: string) => void; reasonLabel?: string; reasonOptions?: string[];
+  destructive?: boolean; onConfirm: (reason?: string) => unknown; reasonLabel?: string; reasonOptions?: string[];
 }) {
   const [prevOpen, setPrevOpen] = React.useState(open);
   const [reason, setReason] = React.useState("");
   const [err, setErr] = React.useState("");
+  const [submitting, setSubmitting] = React.useState(false);
+  const submittingRef = React.useRef(false);
 
   if (open !== prevOpen) {
     setPrevOpen(open);
     if (open) {
       setReason("");
       setErr("");
+      setSubmitting(false);
     }
   }
 
   function handleOpenChange(v: boolean) {
+    if (!v && submittingRef.current) return;
     if (!v) {
       setReason("");
       setErr("");
@@ -600,10 +604,20 @@ export function ConfirmDialog({
     onOpenChange(v);
   }
 
-  function go() {
+  async function go() {
+    if (submittingRef.current) return;
     if (reasonLabel && !reason.trim()) { setErr(`${reasonLabel} wajib diisi.`); return; }
-    handleOpenChange(false);
-    onConfirm(reason.trim() || undefined);
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      await onConfirm(reason.trim() || undefined);
+      submittingRef.current = false;
+      setSubmitting(false);
+      handleOpenChange(false);
+    } catch {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
   }
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -622,8 +636,10 @@ export function ConfirmDialog({
           </FormField>
         ) : null}
         <DialogFooter>
-          <Button variant="outline" onPress={() => onOpenChange(false)}><Text>Batal</Text></Button>
-          <Button variant={destructive ? "destructive" : "default"} onPress={go}><Text>{confirmLabel}</Text></Button>
+          <Button variant="outline" disabled={submitting} onPress={() => handleOpenChange(false)}><Text>Batal</Text></Button>
+          <Button variant={destructive ? "destructive" : "default"} loading={submitting} onPress={go}>
+            <Text>{submitting ? "Memproses..." : confirmLabel}</Text>
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -1087,6 +1103,8 @@ export function FormDialog({
   const [quickCustomerKey, setQuickCustomerKey] = React.useState<string | null>(null);
   const [quickSupplierKey, setQuickSupplierKey] = React.useState<string | null>(null);
   const [quickDealTypeKey, setQuickDealTypeKey] = React.useState<string | null>(null);
+  const [submitting, setSubmitting] = React.useState(false);
+  const submittingRef = React.useRef(false);
   const fileHandles = React.useRef<(FileUploaderHandle | null)[]>([]);
   const fileHandleAt = (i: number) => (h: FileUploaderHandle | null) => { fileHandles.current[i] = h; };
 
@@ -1181,6 +1199,7 @@ export function FormDialog({
   }
 
   function handleOpenChange(v: boolean) {
+    if (!v && submittingRef.current) return;
     if (!v) {
       setVals({});
       setErrs({});
@@ -1194,6 +1213,7 @@ export function FormDialog({
   }
 
   async function submit() {
+    if (submittingRef.current) return;
     const e: Record<string, string> = {};
     fields.forEach((f) => {
       if (mode === "edit" && f.type === "password") return;
@@ -1337,46 +1357,59 @@ export function FormDialog({
       row.total = tot;
       row.grandTotal = row.totalAfterDisc;
     }
-    let uploadedIds: (number | null)[] = [];
+    submittingRef.current = true;
+    setSubmitting(true);
     try {
-      uploadedIds = await Promise.all(fileHandles.current.map((h) => h?.flush() ?? Promise.resolve(null)));
-    } catch (err: any) {
-      toast(err?.message || "Gagal mengunggah file lampiran. Periksa format dan ukuran file.", "danger");
-      return;
-    }
-    fields.forEach((f, idx) => {
-      const fid = uploadedIds[idx];
-      if (f.type === "file" && fid != null) {
-        if (f.key === "dokumen" || f.key === "fileId") {
-          row.fileId = fid;
-        } else {
-          row[f.key] = fid;
-        }
+      let uploadedIds: (number | null)[] = [];
+      try {
+        uploadedIds = await Promise.all(fileHandles.current.map((h) => h?.flush() ?? Promise.resolve(null)));
+      } catch (err: any) {
+        toast(err?.message || "Gagal mengunggah file lampiran. Periksa format dan ukuran file.", "danger");
+        return;
       }
-    });
-    if (row.fileId == null) {
-      const fallbackFirst = uploadedIds.find((id, idx) => id != null && fields[idx]?.key !== "soFileId");
-      if (fallbackFirst != null) row.fileId = fallbackFirst;
-    }
-
-    if (onSubmit) {
-      await onSubmit(row);
-      handleOpenChange(false);
-    } else if (def) {
-      if (mode === "edit" && initialRow) {
-        await patchRow(targetKey!, initialRow.id, row);
-        toast(`${effectiveDef?.singular ?? def.singular} diperbarui`);
-        handleOpenChange(false);
-      } else {
-        const saved = await addRow(targetKey!, row);
-        if (saved) {
-          toast(`${effectiveDef?.singular ?? def.singular} berhasil dibuat`);
-          if (def?.key === "po-client") {
-            void refreshModule("po-client");
+      fields.forEach((f, idx) => {
+        const fid = uploadedIds[idx];
+        if (f.type === "file" && fid != null) {
+          if (f.key === "dokumen" || f.key === "fileId") {
+            row.fileId = fid;
+          } else {
+            row[f.key] = fid;
           }
+        }
+      });
+      if (row.fileId == null) {
+        const fallbackFirst = uploadedIds.find((id, idx) => id != null && fields[idx]?.key !== "soFileId");
+        if (fallbackFirst != null) row.fileId = fallbackFirst;
+      }
+
+      if (onSubmit) {
+        await onSubmit(row);
+        submittingRef.current = false;
+        setSubmitting(false);
+        handleOpenChange(false);
+      } else if (def) {
+        if (mode === "edit" && initialRow) {
+          await patchRow(targetKey!, initialRow.id, row);
+          toast(`${effectiveDef?.singular ?? def.singular} diperbarui`);
+          submittingRef.current = false;
+          setSubmitting(false);
           handleOpenChange(false);
+        } else {
+          const saved = await addRow(targetKey!, row);
+          if (saved) {
+            toast(`${effectiveDef?.singular ?? def.singular} berhasil dibuat`);
+            if (def?.key === "po-client") {
+              void refreshModule("po-client");
+            }
+            submittingRef.current = false;
+            setSubmitting(false);
+            handleOpenChange(false);
+          }
         }
       }
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
     }
   }
   return (
@@ -2154,8 +2187,10 @@ export function FormDialog({
           })}
         </ScrollView>
         <DialogFooter>
-          <Button variant="outline" onPress={() => onOpenChange(false)}><Text>Batal</Text></Button>
-          <Button onPress={submit}><Text>{submitLabel ?? "Simpan"}</Text></Button>
+          <Button variant="outline" disabled={submitting} onPress={() => handleOpenChange(false)}><Text>Batal</Text></Button>
+          <Button loading={submitting} onPress={submit}>
+            <Text>{submitting ? "Menyimpan..." : (submitLabel ?? "Simpan")}</Text>
+          </Button>
         </DialogFooter>
         <QuickAddCustomerDialog
           open={!!quickCustomerKey}
@@ -2194,7 +2229,7 @@ export function FormDialog({
 
 export function ApprovalBar({
   amount, amountLabel, financeOk, onApprove, onReject, compact,
-}: { amount: number; amountLabel?: string; financeOk?: boolean; onApprove: () => void; onReject: (reason?: string) => void; compact?: boolean }) {
+}: { amount: number; amountLabel?: string; financeOk?: boolean; onApprove: () => unknown; onReject: (reason?: string) => unknown; compact?: boolean }) {
   const [rej, setRej] = React.useState(false);
   const big = amount > BOS_THRESHOLD;
   const labelText = amountLabel !== undefined ? amountLabel : (amount > 0 ? rupiah(amount) : null);

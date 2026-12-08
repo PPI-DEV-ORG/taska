@@ -1,7 +1,8 @@
+import * as React from "react";
 import { TextClassContext } from "@/components/ui/text";
 import { cn } from "@/lib/utils";
 import { cva, type VariantProps } from "class-variance-authority";
-import { Platform, Pressable } from "react-native";
+import { ActivityIndicator, Platform, Pressable } from "react-native";
 
 const buttonVariants = cva(
   cn(
@@ -101,20 +102,95 @@ const buttonTextVariants = cva(
 
 type ButtonProps = React.ComponentProps<typeof Pressable> &
   React.RefAttributes<typeof Pressable> &
-  VariantProps<typeof buttonVariants>;
+  VariantProps<typeof buttonVariants> & {
+    /** Tampilkan spinner dan nonaktifkan tombol saat aksi sedang berlangsung. */
+    loading?: boolean;
+    /** Matikan penguncian otomatis jika onPress mengembalikan Promise. */
+    disableAutoLoading?: boolean;
+  };
 
-function Button({ className, variant, size, ...props }: ButtonProps) {
+function Button({
+  className,
+  variant,
+  size,
+  loading = false,
+  disableAutoLoading = false,
+  disabled,
+  onPress,
+  children,
+  accessibilityState,
+  ...props
+}: ButtonProps) {
+  const [autoBusy, setAutoBusy] = React.useState(false);
+  const busyRef = React.useRef(false);
+  const mountedRef = React.useRef(true);
+
+  React.useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const isBusy = Boolean(loading || autoBusy);
+  const isDisabled = Boolean(disabled || isBusy);
+
+  // Kunci tombol secara sinkron saat onPress async dipanggil agar tap cepat/koneksi lambat tidak memicu multi-submit.
+  const handlePress = React.useCallback(
+    (event: Parameters<NonNullable<ButtonProps["onPress"]>>[0]) => {
+      if (disabled || loading || busyRef.current || !onPress) return;
+      const result: unknown = onPress(event);
+      if (
+        !disableAutoLoading &&
+        result != null &&
+        typeof (result as PromiseLike<unknown>).then === "function"
+      ) {
+        busyRef.current = true;
+        setAutoBusy(true);
+        Promise.resolve(result).finally(() => {
+          busyRef.current = false;
+          if (mountedRef.current) {
+            setAutoBusy(false);
+          }
+        });
+      }
+    },
+    [disabled, loading, disableAutoLoading, onPress],
+  );
+
+  const spinnerColor =
+    !variant || variant === "default" || variant === "destructive"
+      ? "#ffffff"
+      : "#0f766e";
+
   return (
     <TextClassContext.Provider value={buttonTextVariants({ variant, size })}>
       <Pressable
         className={cn(
-          props.disabled && "opacity-50",
+          isDisabled && "opacity-50",
           buttonVariants({ variant, size }),
           className,
         )}
         role="button"
+        disabled={isDisabled}
+        accessibilityState={{ ...accessibilityState, disabled: isDisabled, busy: isBusy }}
+        onPress={onPress ? handlePress : undefined}
         {...props}
-      />
+      >
+        {typeof children === "function"
+          ? (state) => (
+              <>
+                {isBusy ? <ActivityIndicator size="small" color={spinnerColor} /> : null}
+                {children(state)}
+              </>
+            )
+          : (
+              <>
+                {isBusy ? <ActivityIndicator size="small" color={spinnerColor} /> : null}
+                {children}
+              </>
+            )}
+      </Pressable>
     </TextClassContext.Provider>
   );
 }

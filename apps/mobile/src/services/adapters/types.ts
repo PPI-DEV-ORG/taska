@@ -5,6 +5,9 @@ export type ApiUser = {
   phone?: string | null;
   position?: string | null;
   department?: string | null;
+  bankName?: string | null;
+  bankAccountNo?: string | null;
+  bankAccountName?: string | null;
   role: string;
   status: string;
   warehouseId?: number | null;

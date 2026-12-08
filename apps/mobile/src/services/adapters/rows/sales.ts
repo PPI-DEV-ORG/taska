@@ -454,6 +454,7 @@ export function mapTasks(raw: any, base: Row): Row {
     parentId: raw.parentId != null ? String(raw.parentId) : null,
     nama: raw.name ?? "",
     deskripsi: raw.description ?? "",
+    completionNote: raw.completionNote ?? "",
     pic: nameOf(raw.assignee) ?? "",
     assigneeId: idOf(raw.assignee),
     tenggat: d(raw.dueDate),

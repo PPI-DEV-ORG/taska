@@ -469,7 +469,7 @@ export default function StockOpnameScreen() {
             </Text>
           </View>
 
-          <Button size="lg" onPress={submitOpname} disabled={busy} className="w-full">
+          <Button size="lg" onPress={submitOpname} loading={busy} className="w-full">
             <Check size={18} color={colors.background} />
             <Text>{busy ? "Mengajukan..." : "Ajukan Penyesuaian Opname"}</Text>
           </Button>

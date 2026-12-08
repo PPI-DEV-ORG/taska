@@ -2033,7 +2033,7 @@ export class MaintenanceService {
         expenses: {
           include: {
             reporter: { select: { id: true, name: true } },
-            payer: { select: { id: true, name: true } },
+            paidBy: { select: { id: true, name: true } },
             project: { select: { id: true, name: true } },
           },
           orderBy: { date: "desc" },
