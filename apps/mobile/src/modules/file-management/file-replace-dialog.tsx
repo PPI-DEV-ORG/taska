@@ -1,10 +1,11 @@
 import * as React from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, View } from "react-native";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
 import { colors } from "@/tokens";
 import { api } from "@/services/api";
+import { pickNativeDocuments } from "@/lib/native-file-picker";
 import { useApp } from "@/store/app-store";
 import {
   UploadCloud,
@@ -28,9 +29,8 @@ export function FileReplaceDialog({
   const [selectedFile, setSelectedFile] = React.useState<any | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
 
-  const handlePickFile = () => {
-    // Pada web browser / web platform
-    if (typeof document !== "undefined") {
+  const handlePickFile = async () => {
+    if (Platform.OS === "web" && typeof document !== "undefined") {
       const input = document.createElement("input");
       input.type = "file";
       input.onchange = (e: any) => {
@@ -40,6 +40,21 @@ export function FileReplaceDialog({
         }
       };
       input.click();
+      return;
+    }
+    try {
+      const picked = await pickNativeDocuments({ multiple: false, mimeTypes: "*/*" });
+      if (picked[0]) {
+        setSelectedFile({
+          uri: picked[0].uri,
+          name: picked[0].name,
+          size: picked[0].size,
+          type: picked[0].mimeType,
+          isNative: true,
+        });
+      }
+    } catch (e) {
+      toast((e as Error).message || "Gagal memilih berkas.", "danger");
     }
   };
 
@@ -52,9 +67,17 @@ export function FileReplaceDialog({
     setSubmitting(true);
     try {
       const formData = new FormData();
-      formData.append("file", selectedFile);
+      if (selectedFile.isNative) {
+        formData.append("file", {
+          uri: selectedFile.uri,
+          name: selectedFile.name,
+          type: selectedFile.type || "application/octet-stream",
+        } as any);
+      } else {
+        formData.append("file", selectedFile);
+      }
 
-      await api.put(`/file-management/files/${file.id}/replace`, formData);
+      await api("PUT", `/file-management/files/${file.id}/replace`, undefined, { form: formData });
       toast("Berkas berhasil diperbarui ke versi baru!", "success");
       onSuccess();
       onClose();

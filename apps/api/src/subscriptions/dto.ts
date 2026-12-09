@@ -8,8 +8,10 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   Min,
   MinLength,
+  ValidateIf,
   ValidateNested,
 } from "class-validator";
 import { PageQuery } from "../common/dto/page-query.js";
@@ -159,6 +161,7 @@ export class CostAllocationDto {
   @Type(() => Number)
   @IsNumber()
   @Min(0)
+  @Max(100)
   percentage!: number;
 }
 
@@ -256,10 +259,10 @@ export class CreateSubscriptionDto {
   @MinLength(1)
   department!: string;
 
-  @IsOptional()
   @Transform(toInt)
-  @IsInt()
-  picUserId?: number;
+  @IsInt({ message: "PIC langganan wajib dipilih." })
+  @Min(1, { message: "PIC langganan wajib dipilih." })
+  picUserId!: number;
 
   @IsString()
   @MinLength(2)
@@ -334,7 +337,7 @@ export class UpdateSubscriptionDto {
   @IsOptional() @IsDateString() exchangeRateDate?: string;
   @IsOptional() @Type(() => Number) @IsNumber() @Min(0) idrEquivalent?: number;
   @IsOptional() @IsString() @MinLength(1) department?: string;
-  @IsOptional() @Transform(toInt) @IsInt() picUserId?: number | null;
+  @ValidateIf((_, value) => value !== undefined) @Transform(({ value }) => (value === "" || value === null ? 0 : Number(value))) @IsInt({ message: "PIC langganan wajib dipilih." }) @Min(1, { message: "PIC langganan wajib dipilih." }) picUserId?: number;
   @IsOptional() @IsString() @MinLength(2) businessPurpose?: string;
   @IsOptional() @IsIn(SUBSCRIPTION_STATUSES) status?: string;
   @IsOptional() @IsIn(PAYMENT_STATUSES) paymentStatus?: string;
@@ -406,7 +409,7 @@ export class RenewSubscriptionDto {
   paymentDueDate?: string;
 
   @IsOptional()
-  @IsString()
+  @IsIn(["CASH", "AP"])
   fundingType?: string; // "CASH" | "AP"
 
   @IsOptional()
@@ -487,9 +490,9 @@ export class PrepaidGenerateDto {
 }
 
 export class PostPrepaidDto {
-  @Type(() => Number) @IsInt() periodYear!: number;
-  @Type(() => Number) @IsInt() periodMonth!: number;
-  @IsOptional() @IsArray() @IsInt({ each: true }) scheduleIds?: number[];
+  @Type(() => Number) @IsInt() @Min(2000) @Max(2100) periodYear!: number;
+  @Type(() => Number) @IsInt() @Min(1) @Max(12) periodMonth!: number;
+  @IsOptional() @IsArray() @Type(() => Number) @IsInt({ each: true }) scheduleIds?: number[];
 }
 
 export class CancellationRequestDto {

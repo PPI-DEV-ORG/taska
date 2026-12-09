@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { resolve, sep } from "node:path";
 
 let cachedUploadRoots: string[] | null = null;
 let lastRootsCheck = 0;
@@ -22,7 +22,7 @@ export function getUploadRoots(): string[] {
 }
 
 /**
- * Normalisasi path berkas relatif terhadap direktori upload
+ * Normalisasi path berkas relatif terhadap direktori upload (blokir path traversal "..")
  */
 export function normalizeRelativeUploadPath(filePath: string): string {
   if (!filePath) return "";
@@ -30,7 +30,25 @@ export function normalizeRelativeUploadPath(filePath: string): string {
   if (clean.toLowerCase().startsWith("uploads/")) {
     clean = clean.slice("uploads/".length);
   }
-  return clean;
+  const segments = clean.split("/").filter(Boolean);
+  if (segments.some((s) => s === ".." || s === ".")) {
+    return "";
+  }
+  return segments.join("/");
+}
+
+/**
+ * Resolve path absolut di dalam root uploads dengan jaminan tidak keluar dari direktori root.
+ */
+export function resolveSafeUploadPath(root: string, relKey: string): string | null {
+  const clean = normalizeRelativeUploadPath(relKey);
+  if (!clean) return null;
+  const resolvedRoot = resolve(root);
+  const fullPath = resolve(resolvedRoot, clean);
+  if (fullPath !== resolvedRoot && !fullPath.startsWith(resolvedRoot + sep)) {
+    return null;
+  }
+  return fullPath;
 }
 
 /**
@@ -45,8 +63,8 @@ export function isLocalFileInUploadDir(filePath: string): boolean {
 
   const roots = getUploadRoots();
   for (const root of roots) {
-    if (existsSync(resolve(root, clean))) return true;
-    if (existsSync(resolve(root, filePath))) return true;
+    const safePath = resolveSafeUploadPath(root, clean);
+    if (safePath && existsSync(safePath)) return true;
   }
   return false;
 }

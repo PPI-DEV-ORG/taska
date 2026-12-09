@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, View } from "react-native";
 import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ConfirmDialog } from "@/components/akuntra/dialogs";
 import { colors } from "@/tokens";
 import { api } from "@/services/api";
 import { useApp } from "@/store/app-store";
@@ -135,30 +136,32 @@ export function DriveExplorer({
     void Promise.resolve().then(() => loadBrowse());
   }, [loadBrowse]);
 
-  const handleDeleteFolder = async (folder: DriveFolderItem) => {
-    const ok =
-      typeof confirm === "function"
-        ? confirm(`Hapus folder "${folder.name}" beserta seluruh subfolder dan berkas di dalamnya?`)
-        : true;
-    if (!ok) return;
-    try {
-      await api.delete(`/drive/folders/${folder.id}`);
-      toast(`Folder "${folder.name}" berhasil dihapus.`, "success");
-      void loadBrowse();
-    } catch (e) {
-      toast((e as Error).message, "danger");
-    }
+  const [deleteTarget, setDeleteTarget] = React.useState<
+    | { kind: "folder"; item: DriveFolderItem }
+    | { kind: "file"; item: DriveFileItem }
+    | null
+  >(null);
+
+  const handleDeleteFolder = (folder: DriveFolderItem) => {
+    setDeleteTarget({ kind: "folder", item: folder });
   };
 
-  const handleDeleteFile = async (file: DriveFileItem) => {
-    const ok =
-      typeof confirm === "function"
-        ? confirm(`Hapus berkas "${file.name}"?`)
-        : true;
-    if (!ok) return;
+  const handleDeleteFile = (file: DriveFileItem) => {
+    setDeleteTarget({ kind: "file", item: file });
+  };
+
+  const executeDeleteTarget = async () => {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setDeleteTarget(null);
     try {
-      await api.delete(`/drive/files/${file.id}`);
-      toast(`Berkas "${file.name}" berhasil dihapus.`, "success");
+      if (target.kind === "folder") {
+        await api.delete(`/drive/folders/${target.item.id}`);
+        toast(`Folder "${target.item.name}" berhasil dihapus.`, "success");
+      } else {
+        await api.delete(`/drive/files/${target.item.id}`);
+        toast(`Berkas "${target.item.name}" berhasil dihapus.`, "success");
+      }
       void loadBrowse();
     } catch (e) {
       toast((e as Error).message, "danger");
@@ -661,6 +664,22 @@ export function DriveExplorer({
         visible={Boolean(shareFile)}
         onClose={() => setShareFile(null)}
         file={shareFile}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
+        title={deleteTarget?.kind === "folder" ? "Hapus Folder?" : "Hapus Berkas?"}
+        description={
+          deleteTarget?.kind === "folder"
+            ? `Hapus folder "${deleteTarget.item.name}" beserta seluruh subfolder dan berkas di dalamnya?`
+            : deleteTarget
+              ? `Hapus berkas "${deleteTarget.item.name}" secara permanen?`
+              : ""
+        }
+        confirmLabel="Hapus"
+        destructive
+        onConfirm={executeDeleteTarget}
       />
     </View>
   );

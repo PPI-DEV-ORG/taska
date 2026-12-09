@@ -68,9 +68,9 @@ export function EventCard({ item, onPress }: { item: CalItem; onPress: (i: CalIt
           </View>
           <StatusBadge status={statusLabel(item)} />
           {item.hasConflict ? (
-            <View className="flex-row items-center gap-1 rounded-full bg-warning/15 border border-warning/30 px-2 py-0.5">
-              <AlertTriangle size={11} color={colors.warning} />
-              <Text className="text-[11px] font-semibold text-warning">Bentrok: {item.conflictWith}</Text>
+            <View className="flex-row items-center gap-1 rounded-full bg-warning/15 border border-warning/30 px-2 py-0.5 max-w-full">
+              <AlertTriangle size={11} color={colors.warning} className="shrink-0" />
+              <Text className="text-[11px] font-semibold text-warning shrink" numberOfLines={1}>Bentrok: {item.conflictWith}</Text>
             </View>
           ) : null}
         </View>

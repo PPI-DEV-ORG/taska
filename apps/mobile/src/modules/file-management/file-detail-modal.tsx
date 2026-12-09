@@ -1,10 +1,12 @@
 import * as React from "react";
 import { ActivityIndicator, Image, Linking, Platform, Pressable, ScrollView, View } from "react-native";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { ConfirmDialog } from "@/components/akuntra/dialogs";
 import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
 import { colors } from "@/tokens";
 import { downloadAndShareUrl, openExternalUrl } from "@/lib/native-download";
+import { copyOrShareText } from "@/lib/copy-text";
 import { openFilePreview } from "@/components/akuntra/file-preview-modal";
 import { PdfWebView } from "@/components/akuntra/pdf-webview";
 import { api, apiBase, authFileUrl, getAccess } from "@/services/api";
@@ -49,16 +51,18 @@ export function FileDetailModal({
   const [shareOpen, setShareOpen] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
   const [cleaningLocal, setCleaningLocal] = React.useState(false);
+  const [previewError, setPreviewError] = React.useState<string | null>(null);
+  const [confirmCleanupOpen, setConfirmCleanupOpen] = React.useState(false);
+  const [confirmDeleteState, setConfirmDeleteState] = React.useState<{ force: boolean } | null>(null);
 
-  const handleCleanupLocalCopy = async () => {
+  const handleCleanupLocalCopy = () => {
     if (!file) return;
-    if (
-      !confirm(
-        "Hapus salinan fisik berkas di server lokal untuk menghemat kapasitas disk? Berkas utama di NAS tetap aman dan dokumen ERP tetap terhubung.",
-      )
-    ) {
-      return;
-    }
+    setConfirmCleanupOpen(true);
+  };
+
+  const executeCleanupLocalCopy = async () => {
+    if (!file) return;
+    setConfirmCleanupOpen(false);
     setCleaningLocal(true);
     try {
       const res = await api.post<any>(`/file-management/files/${file.id}/cleanup-local`, {});
@@ -88,6 +92,7 @@ export function FileDetailModal({
 
   React.useEffect(() => {
     const timer = setTimeout(() => {
+      setPreviewError(null);
       if (visible && fileId) {
         void loadDetail();
       } else {
@@ -99,34 +104,11 @@ export function FileDetailModal({
 
   const copyChecksum = async () => {
     if (!file?.checksumSha256) return;
-    let copied = false;
-    if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-      try {
-        await navigator.clipboard.writeText(file.checksumSha256);
-        copied = true;
-      } catch {
-        copied = false;
-      }
-    }
-    if (!copied && typeof document !== "undefined") {
-      try {
-        const textArea = document.createElement("textarea");
-        textArea.value = file.checksumSha256;
-        textArea.style.position = "fixed";
-        textArea.style.top = "-9999px";
-        textArea.style.left = "-9999px";
-        textArea.style.opacity = "0";
-        document.body.appendChild(textArea);
-        textArea.focus();
-        textArea.select();
-        copied = document.execCommand("copy");
-        document.body.removeChild(textArea);
-      } catch {
-        copied = false;
-      }
-    }
-    if (copied) {
+    const res = await copyOrShareText(file.checksumSha256, "Checksum SHA-256");
+    if (res === "copied") {
       toast("Checksum SHA-256 disalin ke clipboard", "success");
+    } else if (res === "failed") {
+      toast("Gagal menyalin checksum.", "danger");
     }
   };
 
@@ -171,16 +153,13 @@ export function FileDetailModal({
     }
 
     const force = inUse && isSuperAdmin;
-    if (
-      !confirm(
-        force
-          ? `File ini masih terhubung ke ${file.usedBy.length} dokumen. Super Admin yakin ingin menghapus secara paksa (force delete)?`
-          : "Pindahkan berkas ini ke tempat sampah?",
-      )
-    ) {
-      return;
-    }
+    setConfirmDeleteState({ force });
+  };
 
+  const executeDelete = async () => {
+    if (!file || !confirmDeleteState) return;
+    const { force } = confirmDeleteState;
+    setConfirmDeleteState(null);
     setDeleting(true);
     try {
       await api.delete(`/file-management/files/${file.id}?force=${force}`);
@@ -250,11 +229,22 @@ export function FileDetailModal({
                 if (isImage) {
                   return (
                     <View className="rounded-2xl border border-border overflow-hidden bg-muted/20 items-center justify-center p-2 relative">
-                      <Image
-                        source={{ uri: fileUrl }}
-                        style={{ width: "100%", height: 220 }}
-                        resizeMode="contain"
-                      />
+                      {previewError ? (
+                        <View className="py-8 px-4 items-center gap-2">
+                          <Text className="text-xs text-muted-foreground text-center">{previewError}</Text>
+                          <Button size="sm" variant="outline" onPress={handleDownload} className="gap-1.5">
+                            <Download size={13} color={colors.primary} />
+                            <Text className="text-xs font-semibold">Unduh Berkas</Text>
+                          </Button>
+                        </View>
+                      ) : (
+                        <Image
+                          source={{ uri: fileUrl }}
+                          style={{ width: "100%", height: 220 }}
+                          resizeMode="contain"
+                          onError={() => setPreviewError("Gagal menampilkan gambar.")}
+                        />
+                      )}
                       <View className="absolute bottom-3 right-3 flex-row gap-2">
                         <Button
                           size="sm"
@@ -285,20 +275,33 @@ export function FileDetailModal({
                           className="gap-1 h-7 px-2"
                         >
                           <ExternalLink size={12} color={colors.primary} />
-                          <Text className="text-[11px] font-semibold text-primary">Buka di Tab Baru</Text>
+                          <Text className="text-[11px] font-semibold text-primary">
+                            {Platform.OS === "web" ? "Buka di Tab Baru" : "Layar Penuh"}
+                          </Text>
                         </Button>
                       </View>
-                      {Platform.OS === "web" ? (
-                        <View style={{ width: "100%", height: 260 }}>
-                          <PdfWebView key={fileUrl} url={fileUrl} title={file.displayName} />
+                      {previewError ? (
+                        <View className="py-10 px-4 items-center gap-2.5">
+                          <Text className="text-xs text-muted-foreground text-center">{previewError}</Text>
+                          <View className="flex-row gap-2">
+                            <Button size="sm" onPress={handleOpenPreview} className="gap-1.5">
+                              <ExternalLink size={13} color="#fff" />
+                              <Text className="text-xs font-semibold text-white">Buka PDF</Text>
+                            </Button>
+                            <Button size="sm" variant="outline" onPress={handleDownload} className="gap-1.5">
+                              <Download size={13} color={colors.primary} />
+                              <Text className="text-xs font-semibold">Unduh</Text>
+                            </Button>
+                          </View>
                         </View>
                       ) : (
-                        <View className="p-4 items-center justify-center space-y-2">
-                          <Text className="text-xs text-muted-foreground">Pratinjau dokumen PDF siap dibuka</Text>
-                          <Button size="sm" onPress={handleOpenPreview} className="gap-1.5">
-                            <Eye size={13} color="#FFF" />
-                            <Text className="text-xs text-white font-semibold">Buka PDF</Text>
-                          </Button>
+                        <View style={{ width: "100%", height: Platform.OS === "web" ? 280 : 380 }}>
+                          <PdfWebView
+                            key={fileUrl}
+                            url={fileUrl}
+                            title={file.displayName}
+                            onError={(msg) => setPreviewError(msg || "Gagal memuat pratinjau PDF.")}
+                          />
                         </View>
                       )}
                     </View>
@@ -564,6 +567,30 @@ export function FileDetailModal({
         visible={shareOpen}
         onClose={() => setShareOpen(false)}
         file={file}
+      />
+
+      <ConfirmDialog
+        open={confirmCleanupOpen}
+        onOpenChange={(open) => { if (!open) setConfirmCleanupOpen(false); }}
+        title="Bersihkan Salinan Lokal?"
+        description="Hapus salinan fisik berkas di server lokal untuk menghemat kapasitas disk? Berkas utama di NAS tetap aman dan dokumen ERP tetap terhubung."
+        confirmLabel="Bersihkan"
+        destructive
+        onConfirm={executeCleanupLocalCopy}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteState)}
+        onOpenChange={(open) => { if (!open) setConfirmDeleteState(null); }}
+        title={confirmDeleteState?.force ? "Hapus Paksa Berkas?" : "Hapus Berkas?"}
+        description={
+          confirmDeleteState?.force
+            ? `File ini masih terhubung ke ${file?.usedBy?.length ?? 0} dokumen. Super Admin yakin ingin menghapus secara paksa (force delete)?`
+            : "Pindahkan berkas ini ke tempat sampah?"
+        }
+        confirmLabel="Hapus"
+        destructive
+        onConfirm={executeDelete}
       />
     </>
   );

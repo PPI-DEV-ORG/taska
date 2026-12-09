@@ -195,7 +195,7 @@ function extractZipEntry(zip: Buffer, targetPath: string): Buffer | null {
       const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
       const compData = zip.subarray(dataStart, dataStart + compSize);
       if (method === 0) return compData;
-      if (method === 8) return inflateRawSync(compData);
+      if (method === 8) return inflateRawSync(compData, { maxOutputLength: 20 * 1024 * 1024 });
       return null;
     }
 
