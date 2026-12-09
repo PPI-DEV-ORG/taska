@@ -1697,17 +1697,15 @@ export function BatchSerialRegisterModal({
             <Text className="text-xs font-semibold text-foreground">
               Bantuan Generate Cepat (Opsional):
             </Text>
+            <FormField label="Prefix SN">
+              <Input
+                value={genPrefix}
+                onChangeText={setGenPrefix}
+                placeholder="UNV-IPC-"
+              />
+            </FormField>
             <View className="flex-row items-end gap-2">
               <View className="flex-1">
-                <FormField label="Prefix SN">
-                  <Input
-                    value={genPrefix}
-                    onChangeText={setGenPrefix}
-                    placeholder="UNV-IPC-"
-                  />
-                </FormField>
-              </View>
-              <View className="w-24">
                 <FormField label="Jumlah Unit">
                   <Input
                     value={genCount}
