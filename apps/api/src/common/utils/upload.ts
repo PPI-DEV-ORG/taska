@@ -115,6 +115,29 @@ export function isSafeInlineMime(mimeType: string | null | undefined): boolean {
   return SAFE_INLINE_MIMES.has(norm);
 }
 
+const EXT_TO_MIME: Record<string, string> = {
+  pdf: "application/pdf",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  gif: "image/gif",
+  txt: "text/plain",
+  csv: "text/csv",
+  json: "application/json",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+};
+
+/**
+ * Format header Content-Disposition sesuai RFC 6266 agar nama file ber-spasi/unicode tidak menjadi %20.
+ */
+export function contentDispositionHeader(mode: "inline" | "attachment", fileName: string): string {
+  const asciiFallback = (fileName || "file").replace(/[^\x20-\x7E]/g, "_").replace(/["\\]/g, "_");
+  return `${mode}; filename="${asciiFallback}"; filename*=UTF-8''${encodeURIComponent(fileName || "file")}`;
+}
+
 /**
  * Validasi keamanan untuk upload umum (Drive / Replace File):
  * menolak ekstensi/MIME skrip berbahaya (HTML/SVG/JS/EXE) dan mengembalikan MIME aman.
@@ -129,9 +152,18 @@ export function assertSafeUploadedFile(
   if (ext && BLOCKED_EXTENSIONS.has(ext)) {
     throw new BadRequestException(`Tipe berkas .${ext} tidak diizinkan demi keamanan.`);
   }
-  const normalizedMime = (clientMimeType || "").split(";")[0]?.trim().toLowerCase() || "application/octet-stream";
+  let normalizedMime = (clientMimeType || "").split(";")[0]?.trim().toLowerCase() || "application/octet-stream";
   if (DANGEROUS_MIME_RE.test(normalizedMime)) {
     throw new BadRequestException("Tipe MIME berkas tidak diizinkan demi keamanan.");
+  }
+  // Inferensi MIME dari magic bytes / ekstensi jika client mengirim kosong atau application/octet-stream (umum di Android SAF)
+  if (!normalizedMime || normalizedMime === "application/octet-stream") {
+    const sniffed = sniffFile(buffer);
+    if (sniffed && EXT_TO_MIME[sniffed.ext]) {
+      normalizedMime = EXT_TO_MIME[sniffed.ext];
+    } else if (ext && EXT_TO_MIME[ext]) {
+      normalizedMime = EXT_TO_MIME[ext];
+    }
   }
   // Cek isi awal teks agar file HTML/SVG tidak menyamar dengan ekstensi lain
   const head = buffer.subarray(0, Math.min(buffer.length, 512)).toString("utf8").trimStart().toLowerCase();

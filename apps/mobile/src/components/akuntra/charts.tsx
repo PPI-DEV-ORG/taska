@@ -14,6 +14,8 @@ import { Panel } from "@/components/akuntra/basics";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { chartSeries, colors } from "@/tokens";
 
+const safeNonNeg = (v: number): number => (Number.isFinite(v) ? Math.max(0, v) : 0);
+
 export type Series = { name: string; color: string };
 
 export function ChartCard({
@@ -161,7 +163,7 @@ export function HBarChart({
           <View className="bg-muted/40 h-2.5 overflow-hidden rounded-full">
             <View
               style={{
-                width: `${(d.value / max) * 100}%`,
+                width: `${(safeNonNeg(d.value) / max) * 100}%`,
                 backgroundColor: d.color ?? chartSeries[i % chartSeries.length],
                 height: "100%",
                 borderRadius: 999,
@@ -255,7 +257,7 @@ export function WaveChart({
   const [containerW, setContainerW] = React.useState(0);
   const [activeIdx, setActiveIdx] = React.useState<number | null>(null);
 
-  const values = data.map((d) => d.value);
+  const values = data.map((d) => safeNonNeg(d.value));
   const rawMax = Math.max(0, ...values);
   const yMax = niceCeiling(rawMax > 0 ? rawMax * 1.12 : 1);
 
@@ -269,9 +271,10 @@ export function WaveChart({
   const stepX = data.length > 1 ? innerW / (data.length - 1) : 0;
 
   const points = data.map((d, i) => {
+    const val = safeNonNeg(d.value);
     const x = data.length > 1 ? padLeft + i * stepX : padLeft + innerW / 2;
-    const y = padTop + innerH - (Math.max(0, d.value) / yMax) * innerH;
-    return { x, y, value: d.value, label: d.label };
+    const y = padTop + innerH - (val / yMax) * innerH;
+    return { x, y, value: val, label: d.label };
   });
 
   const pathD = buildSmoothPath(points);
@@ -309,13 +312,19 @@ export function WaveChart({
       </View>
 
       <View
-        className="w-full relative"
+        className="w-full relative overflow-hidden"
         style={{ height }}
         onLayout={(e) => {
           const w = Math.round(e.nativeEvent.layout.width);
           if (w > 0 && w !== containerW) setContainerW(w);
         }}
       >
+        {data.length === 0 ? (
+          <View className="flex-1 items-center justify-center">
+            <Text className="text-xs text-muted-foreground">Belum ada data untuk ditampilkan</Text>
+          </View>
+        ) : (
+        <>
         <Svg width={svgW} height={height}>
           <Defs>
             <LinearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
@@ -452,6 +461,8 @@ export function WaveChart({
             />
           ))}
         </View>
+        </>
+        )}
       </View>
     </View>
   );
@@ -475,7 +486,7 @@ export function LineChart({
   const [containerW, setContainerW] = React.useState(0);
   const [activeIdx, setActiveIdx] = React.useState<number | null>(null);
 
-  const allValues = data.flatMap((d) => d.values);
+  const allValues = data.flatMap((d) => d.values.map((v) => safeNonNeg(v)));
   const rawMax = Math.max(0, ...allValues);
   const yMax = niceCeiling(rawMax > 0 ? rawMax * 1.12 : 1);
 
@@ -492,9 +503,9 @@ export function LineChart({
   const seriesPoints = series.map((s, sIdx) => ({
     series: s,
     points: data.map((d, i) => {
-      const val = d.values[sIdx] ?? 0;
+      const val = safeNonNeg(d.values[sIdx] ?? 0);
       const x = data.length > 1 ? padLeft + i * stepX : padLeft + innerW / 2;
-      const y = padTop + innerH - (Math.max(0, val) / yMax) * innerH;
+      const y = padTop + innerH - (val / yMax) * innerH;
       return { x, y, val, label: d.label };
     }),
   }));
@@ -536,13 +547,19 @@ export function LineChart({
       </View>
 
       <View
-        className="w-full relative"
+        className="w-full relative overflow-hidden"
         style={{ height }}
         onLayout={(e) => {
           const w = Math.round(e.nativeEvent.layout.width);
           if (w > 0 && w !== containerW) setContainerW(w);
         }}
       >
+        {data.length === 0 ? (
+          <View className="flex-1 items-center justify-center">
+            <Text className="text-xs text-muted-foreground">Belum ada data untuk ditampilkan</Text>
+          </View>
+        ) : (
+        <>
         <Svg width={svgW} height={height}>
           <Defs>
             {series.map((s, sIdx) => (
@@ -684,6 +701,8 @@ export function LineChart({
             />
           ))}
         </View>
+        </>
+        )}
       </View>
 
       <Legend series={series} />
@@ -712,7 +731,7 @@ export function PieChart({
   format?: (n: number) => string;
 }) {
   const { isMobile } = useBreakpoint();
-  const total = data.reduce((acc, d) => acc + (d.value || 0), 0);
+  const total = data.reduce((acc, d) => acc + safeNonNeg(d.value), 0);
   const safeTotal = Math.max(1, total);
 
   // Perhitungan SVG Donut
@@ -722,12 +741,14 @@ export function PieChart({
   const slices = data.reduce<
     { label: string; value: number; color: string; pct: number; strokeDash: number; offset: number }[]
   >((acc, d, i) => {
-    const pct = total > 0 ? (d.value / safeTotal) * 100 : 0;
+    const val = safeNonNeg(d.value);
+    const pct = total > 0 ? (val / safeTotal) * 100 : 0;
     const strokeDash = (pct / 100) * circumference;
     const prev = acc[acc.length - 1];
     const offset = prev ? prev.offset + prev.strokeDash : 0;
     acc.push({
       ...d,
+      value: val,
       pct: Math.round(pct),
       strokeDash,
       offset,
@@ -738,24 +759,22 @@ export function PieChart({
 
   return (
     <View className={isMobile ? "items-center gap-4 py-1" : "flex-row flex-wrap items-center justify-around gap-4 py-1"}>
-      {/* Visual Lingkaran */}
+      {/* Visual Lingkaran (Web & Native via react-native-svg) */}
       <View style={{ width: size, height: size }} className="relative items-center justify-center">
-        {Platform.OS === "web" ? (
-          <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-            {/* Lingkaran Latar Belakang */}
-            <circle
-              cx={size / 2}
-              cy={size / 2}
-              r={radius}
-              fill="transparent"
-              stroke={colors.border}
-              strokeWidth={strokeWidth}
-              opacity={0.3}
-            />
-
-            {/* Irisan Donut */}
-            {slices.map((sl, idx) => (
-              <circle
+        <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+          <Circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="transparent"
+            stroke={colors.border}
+            strokeWidth={strokeWidth}
+            opacity={0.3}
+          />
+          {slices
+            .filter((sl) => sl.strokeDash > 0.5)
+            .map((sl, idx) => (
+              <Circle
                 key={idx}
                 cx={size / 2}
                 cy={size / 2}
@@ -763,18 +782,14 @@ export function PieChart({
                 fill="transparent"
                 stroke={sl.color}
                 strokeWidth={strokeWidth}
-                strokeDasharray={`${sl.strokeDash} ${circumference - sl.strokeDash}`}
+                strokeDasharray={`${sl.strokeDash} ${Math.max(0, circumference - sl.strokeDash)}`}
                 strokeDashoffset={-sl.offset}
-                transform={`rotate(-90 ${size / 2} ${size / 2})`}
+                rotation={-90}
+                origin={`${size / 2}, ${size / 2}`}
                 strokeLinecap="round"
               />
             ))}
-          </svg>
-        ) : (
-          <View
-            style={{ width: size, height: size, borderRadius: size / 2, borderWidth: strokeWidth, borderColor: colors.primary }}
-          />
-        )}
+        </Svg>
 
         {/* Teks di Tengah Donut */}
         {donut ? (

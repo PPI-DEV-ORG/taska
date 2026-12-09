@@ -184,7 +184,7 @@ export function TodayAgendaCard({ refreshKey }: { refreshKey?: number }) {
             ))}
 
             {todayItems.length > 4 ? (
-              <View className="pt-1 flex-row items-center justify-between">
+              <View className="pt-1 flex-row flex-wrap items-center justify-between gap-2">
                 <Pressable
                   onPress={() => setExpanded(!expanded)}
                   className="py-1 px-2"

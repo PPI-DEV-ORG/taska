@@ -8,7 +8,7 @@ import {
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readdir, stat, statfs, unlink } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import * as bcrypt from "bcryptjs";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { FileProviderService } from "./provider.service.js";
@@ -18,6 +18,7 @@ import {
   getSubfolderFromPath,
   getUploadRoots,
   normalizeRelativeUploadPath,
+  resolveSafeUploadPath,
   SUBFOLDER_METADATA,
 } from "./file-utils.js";
 import { can } from "../rbac/permissions.js";
@@ -530,9 +531,14 @@ export class FileManagementService {
     const providerId = currentLoc?.providerId ?? (await this.providerService.getDefaultProvider()).id;
     const adapter = await this.providerService.getAdapter(providerId);
 
-    // Format target key baru sesuai struktur folder modul lokal
+    // Format target key baru sesuai struktur folder modul lokal (pertahankan ekstensi saat dipotong)
     const subfolder = getSubfolderFromPath(file.path) || "dokumen";
-    const safeName = originalName.replace(/[^\w.\- ()]/g, "_").slice(0, 100);
+    const cleanedName = originalName.replace(/[^\w.\- ()]/g, "_");
+    const lastDot = cleanedName.lastIndexOf(".");
+    const safeName =
+      lastDot > 0 && lastDot < cleanedName.length - 1
+        ? `${cleanedName.slice(0, lastDot).slice(0, 100 - (cleanedName.length - lastDot))}${cleanedName.slice(lastDot)}`
+        : cleanedName.slice(0, 100);
     const targetKey = `${subfolder}/${id}_v${nextVerNum}__${safeName}`;
 
     // Upload berkas baru ke adapter
@@ -593,7 +599,7 @@ export class FileManagementService {
           originalName: safeName,
           displayName: safeName,
           size: buffer.length,
-          mimeType,
+          mimeType: safeMimeType,
           extension: ext ?? null,
           checksumSha256: checksum,
           updatedAt: new Date(),
@@ -656,8 +662,8 @@ export class FileManagementService {
     for (const loc of localLocs) {
       const roots = getUploadRoots();
       for (const root of roots) {
-        const fullPath = resolve(root, normalizeRelativeUploadPath(loc.storageKey));
-        if (existsSync(fullPath)) {
+        const fullPath = resolveSafeUploadPath(root, loc.storageKey);
+        if (fullPath && existsSync(fullPath)) {
           try {
             await unlink(fullPath);
             cleaned = true;
@@ -729,8 +735,8 @@ export class FileManagementService {
     for (const relKey of triedLocalKeys) {
       if (!relKey) continue;
       for (const root of roots) {
-        const fullPath = resolve(root, relKey);
-        if (existsSync(fullPath)) {
+        const fullPath = resolveSafeUploadPath(root, relKey);
+        if (fullPath && existsSync(fullPath)) {
           try {
             await unlink(fullPath);
             deletedAny = true;
@@ -977,8 +983,8 @@ export class FileManagementService {
       },
     });
 
-    if (!share || share.revokedAt) {
-      throw new NotFoundException("Tautan berbagi tidak ditemukan atau telah dicabut.");
+    if (!share || share.revokedAt || !share.file || share.file.deletedAt != null || share.file.status === "DELETED") {
+      throw new NotFoundException("Tautan berbagi tidak ditemukan, dicabut, atau berkas telah dihapus.");
     }
 
     if (share.expiresAt.getTime() <= Date.now()) {

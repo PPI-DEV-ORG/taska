@@ -93,14 +93,17 @@ export function ExecutiveDashboard({
   ];
 
   // 2. Data Tren 6 Bulan (WaveChart & LineChart)
+  const validInvoices = (data.invoices ?? []).filter(
+    (inv: any) => !inv.isProforma && inv.status !== "Batal" && inv.status !== "Dibatalkan",
+  );
   const last6Months = getLastMonths(6);
   const cashFlowWaveData = last6Months.map(({ year, month, label }) => {
     let paid = 0;
-    (data.invoices ?? []).forEach((inv: any) => {
+    validInvoices.forEach((inv: any) => {
       const dStr = inv.tanggal || inv.jatuhTempo;
       if (!dStr) return;
       const id = new Date(dStr);
-      if (!isNaN(id.getTime()) && id.getFullYear() === year && id.getMonth() === month) {
+      if (!isNaN(id.getTime()) && id.getFullYear() === year && id.getMonth() + 1 === month) {
         paid += Number(inv.terbayar) || 0;
       }
     });
@@ -115,11 +118,11 @@ export function ExecutiveDashboard({
   const salesPerformanceData = last6Months.map(({ year, month, label }) => {
     let billed = 0;
     let paid = 0;
-    (data.invoices ?? []).forEach((inv: any) => {
+    validInvoices.forEach((inv: any) => {
       const dStr = inv.tanggal || inv.jatuhTempo;
       if (!dStr) return;
       const id = new Date(dStr);
-      if (!isNaN(id.getTime()) && id.getFullYear() === year && id.getMonth() === month) {
+      if (!isNaN(id.getTime()) && id.getFullYear() === year && id.getMonth() + 1 === month) {
         billed += Number(inv.total) || 0;
         paid += Number(inv.terbayar) || 0;
       }
@@ -140,11 +143,11 @@ export function ExecutiveDashboard({
   const revenueBars = last4Months.map(({ year, month, label }) => {
     let billed = 0;
     let paid = 0;
-    (data.invoices ?? []).forEach((inv: any) => {
+    validInvoices.forEach((inv: any) => {
       const dStr = inv.tanggal || inv.jatuhTempo;
       if (!dStr) return;
       const id = new Date(dStr);
-      if (!isNaN(id.getTime()) && id.getFullYear() === year && id.getMonth() === month) {
+      if (!isNaN(id.getTime()) && id.getFullYear() === year && id.getMonth() + 1 === month) {
         billed += Number(inv.total) || 0;
         paid += Number(inv.terbayar) || 0;
       }

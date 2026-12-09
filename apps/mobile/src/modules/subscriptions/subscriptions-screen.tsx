@@ -288,9 +288,20 @@ export function SubscriptionsScreen({
     setShowForm(true);
   }
 
-  function openRenewal(sub: SubSubscription) {
-    setSelected(sub);
-    setShowRenewal(true);
+  async function openRenewal(sub: SubSubscription) {
+    if (Array.isArray(sub.renewalHistory)) {
+      setSelected(sub);
+      setShowRenewal(true);
+      return;
+    }
+    try {
+      const full = await api.get<SubSubscription>(`/subscriptions/${sub.id}`);
+      setSelected(full);
+      setShowRenewal(true);
+    } catch {
+      setSelected(sub);
+      setShowRenewal(true);
+    }
   }
 
   function openUpgrade(sub: SubSubscription) {

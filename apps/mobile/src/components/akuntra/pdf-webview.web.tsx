@@ -66,9 +66,16 @@ function loadPdfJs(): Promise<PdfJsLib> {
 }
 
 export function PdfWebView({ url, title, onError }: PdfWebViewProps) {
+  const [prevUrl, setPrevUrl] = React.useState(url);
   const [blobUrl, setBlobUrl] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [pageCount, setPageCount] = React.useState<number>(0);
+  if (prevUrl !== url) {
+    setPrevUrl(url);
+    setLoading(true);
+    setBlobUrl(null);
+    setPageCount(0);
+  }
   const canvasHostRef = React.useRef<HTMLDivElement | null>(null);
   const onErrorRef = React.useRef(onError);
   const mobile = React.useMemo(() => isMobileBrowser(), []);

@@ -4,6 +4,7 @@ import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/akuntra/basics";
+import { ConfirmDialog } from "@/components/akuntra/dialogs";
 import { colors } from "@/tokens";
 import { openFilePreview } from "@/components/akuntra/file-preview-modal";
 import { api, apiBase, authFileUrl } from "@/services/api";
@@ -229,56 +230,70 @@ export function FileManagementScreen() {
     }
   }, [currentFolder, flatListView, search, page, activeTab, loadFiles]);
 
-  const handleBulkDeleteOrphans = async () => {
+  const [confirmState, setConfirmState] = React.useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
+
+  const handleBulkDeleteOrphans = () => {
     if (selectedOrphanIds.length === 0) return;
-    if (!confirm(`Hapus ${selectedOrphanIds.length} berkas lepas terpilih secara permanen?`)) return;
-
-    setDeletingOrphans(true);
-    try {
-      await api.post("/file-management/files/bulk-delete-orphans", { fileIds: selectedOrphanIds });
-      toast(`Berhasil menghapus ${selectedOrphanIds.length} berkas lepas.`, "success");
-      setSelectedOrphanIds([]);
-      loadFiles(currentFolder, true);
-      loadData();
-    } catch (e) {
-      toast((e as Error).message, "danger");
-    } finally {
-      setDeletingOrphans(false);
-    }
+    setConfirmState({
+      title: "Hapus Berkas Lepas?",
+      description: `Hapus ${selectedOrphanIds.length} berkas lepas terpilih secara permanen?`,
+      confirmLabel: "Hapus",
+      onConfirm: async () => {
+        setDeletingOrphans(true);
+        try {
+          await api.post("/file-management/files/bulk-delete-orphans", { fileIds: selectedOrphanIds });
+          toast(`Berhasil menghapus ${selectedOrphanIds.length} berkas lepas.`, "success");
+          setSelectedOrphanIds([]);
+          loadFiles(currentFolder, true);
+          loadData();
+        } catch (e) {
+          toast((e as Error).message, "danger");
+        } finally {
+          setDeletingOrphans(false);
+        }
+      },
+    });
   };
 
-  const handleCleanupLocal = async (jobId: number) => {
-    if (
-      !confirm(
+  const handleCleanupLocal = (jobId: number) => {
+    setConfirmState({
+      title: "Bersihkan Berkas Lokal?",
+      description:
         "Sistem akan memverifikasi ulang bahwa seluruh berkas benar-benar ada di penyimpanan target sebelum menghapus berkas lokal. Lanjutkan pembersihan?",
-      )
-    ) {
-      return;
-    }
-    try {
-      const res = await api.post<any>(`/file-management/migrations/${jobId}/cleanup`, {});
-      toast(res.message || "Pembersihan berkas lokal selesai.", "success");
-      loadData();
-    } catch (e) {
-      toast((e as Error).message, "danger");
-    }
+      confirmLabel: "Bersihkan",
+      onConfirm: async () => {
+        try {
+          const res = await api.post<any>(`/file-management/migrations/${jobId}/cleanup`, {});
+          toast(res.message || "Pembersihan berkas lokal selesai.", "success");
+          loadData();
+        } catch (e) {
+          toast((e as Error).message, "danger");
+        }
+      },
+    });
   };
 
-  const handleRollback = async (jobId: number) => {
-    if (
-      !confirm(
+  const handleRollback = (jobId: number) => {
+    setConfirmState({
+      title: "Rollback Migrasi?",
+      description:
         "Kembalikan lokasi primer berkas ke penyimpanan sumber semula dan hapus berkas di target?",
-      )
-    ) {
-      return;
-    }
-    try {
-      const res = await api.post<any>(`/file-management/migrations/${jobId}/rollback`, {});
-      toast(res.message || "Rollback berhasil.", "success");
-      loadData();
-    } catch (e) {
-      toast((e as Error).message, "danger");
-    }
+      confirmLabel: "Rollback",
+      onConfirm: async () => {
+        try {
+          const res = await api.post<any>(`/file-management/migrations/${jobId}/rollback`, {});
+          toast(res.message || "Rollback berhasil.", "success");
+          loadData();
+        } catch (e) {
+          toast((e as Error).message, "danger");
+        }
+      },
+    });
   };
 
   const handleSetDefaultProvider = async (id: number) => {
@@ -291,15 +306,21 @@ export function FileManagementScreen() {
     }
   };
 
-  const handleDeleteProvider = async (id: number) => {
-    if (!confirm("Hapus konfigurasi penyimpanan ini?")) return;
-    try {
-      await api.delete(`/file-management/providers/${id}`);
-      toast("Penyimpanan berhasil dihapus.", "success");
-      loadData();
-    } catch (e) {
-      toast((e as Error).message, "danger");
-    }
+  const handleDeleteProvider = (id: number) => {
+    setConfirmState({
+      title: "Hapus Penyimpanan?",
+      description: "Hapus konfigurasi penyimpanan ini secara permanen?",
+      confirmLabel: "Hapus",
+      onConfirm: async () => {
+        try {
+          await api.delete(`/file-management/providers/${id}`);
+          toast("Penyimpanan berhasil dihapus.", "success");
+          loadData();
+        } catch (e) {
+          toast((e as Error).message, "danger");
+        }
+      },
+    });
   };
 
   const TABS = [
@@ -1210,12 +1231,21 @@ export function FileManagementScreen() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onPress={async () => {
-                            if (confirm("Hapus aturan jadwal ini?")) {
-                              await api.delete(`/file-management/schedules/${sc.id}`);
-                              toast("Jadwal dihapus", "success");
-                              loadData();
-                            }
+                          onPress={() => {
+                            setConfirmState({
+                              title: "Hapus Jadwal?",
+                              description: "Hapus aturan jadwal migrasi ini secara permanen?",
+                              confirmLabel: "Hapus",
+                              onConfirm: async () => {
+                                try {
+                                  await api.delete(`/file-management/schedules/${sc.id}`);
+                                  toast("Jadwal dihapus", "success");
+                                  loadData();
+                                } catch (e) {
+                                  toast((e as Error).message, "danger");
+                                }
+                              },
+                            });
                           }}
                         >
                           <Trash2 size={13} color="#EF4444" />
@@ -1357,6 +1387,20 @@ export function FileManagementScreen() {
         onClose={() => setDetailModalOpen(false)}
         onFileUpdated={() => {
           void handleFullRefresh();
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        onOpenChange={(open) => { if (!open) setConfirmState(null); }}
+        title={confirmState?.title ?? "Konfirmasi"}
+        description={confirmState?.description ?? ""}
+        confirmLabel={confirmState?.confirmLabel ?? "Lanjutkan"}
+        destructive
+        onConfirm={async () => {
+          const fn = confirmState?.onConfirm;
+          setConfirmState(null);
+          if (fn) await fn();
         }}
       />
     </ScrollView>

@@ -8,6 +8,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   Min,
   MinLength,
   ValidateIf,
@@ -160,6 +161,7 @@ export class CostAllocationDto {
   @Type(() => Number)
   @IsNumber()
   @Min(0)
+  @Max(100)
   percentage!: number;
 }
 
@@ -407,7 +409,7 @@ export class RenewSubscriptionDto {
   paymentDueDate?: string;
 
   @IsOptional()
-  @IsString()
+  @IsIn(["CASH", "AP"])
   fundingType?: string; // "CASH" | "AP"
 
   @IsOptional()
@@ -488,9 +490,9 @@ export class PrepaidGenerateDto {
 }
 
 export class PostPrepaidDto {
-  @Type(() => Number) @IsInt() periodYear!: number;
-  @Type(() => Number) @IsInt() periodMonth!: number;
-  @IsOptional() @IsArray() @IsInt({ each: true }) scheduleIds?: number[];
+  @Type(() => Number) @IsInt() @Min(2000) @Max(2100) periodYear!: number;
+  @Type(() => Number) @IsInt() @Min(1) @Max(12) periodMonth!: number;
+  @IsOptional() @IsArray() @Type(() => Number) @IsInt({ each: true }) scheduleIds?: number[];
 }
 
 export class CancellationRequestDto {

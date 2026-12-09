@@ -829,7 +829,10 @@ export function FilePreviewHost() {
                     nestedScrollEnabled
                   >
                     <Image
-                      source={{ uri: current.url }}
+                      source={{
+                        uri: current.url,
+                        headers: getAccess() ? { Authorization: `Bearer ${getAccess()}` } : undefined,
+                      }}
                       contentFit="contain"
                       style={{
                         width: Math.max(winWidth - 24, 280) * imageZoom,

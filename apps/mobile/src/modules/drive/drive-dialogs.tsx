@@ -4,6 +4,7 @@ import * as ImagePicker from "expo-image-picker";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { WebCameraModal, captureNativePhoto } from "@/components/akuntra/camera-capture-modal";
 import { pickNativeDocuments } from "@/lib/native-file-picker";
+import { copyOrShareText } from "@/lib/copy-text";
 import { Text } from "@/components/ui/text";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -527,28 +528,64 @@ export function MultiUploadDialog({
   const [dragOver, setDragOver] = React.useState(false);
   const [cameraOpen, setCameraOpen] = React.useState(false);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const createdBlobUrlsRef = React.useRef<Set<string>>(new Set());
+
+  const revokeAllBlobUrls = React.useCallback(() => {
+    createdBlobUrlsRef.current.forEach((u) => {
+      try {
+        URL.revokeObjectURL(u);
+      } catch {}
+    });
+    createdBlobUrlsRef.current.clear();
+  }, []);
 
   React.useEffect(() => {
     return () => {
-      queue.forEach((q) => {
-        if (q.previewUri?.startsWith("blob:")) {
-          try {
-            URL.revokeObjectURL(q.previewUri);
-          } catch {}
-        }
-      });
+      revokeAllBlobUrls();
     };
-  }, [queue]);
+  }, [revokeAllBlobUrls]);
 
   React.useEffect(() => {
-    if (!visible) return;
+    if (!visible) {
+      revokeAllBlobUrls();
+      return;
+    }
     const t = setTimeout(() => {
       setQueue([]);
       setDescription("");
       setDragOver(false);
     }, 0);
     return () => clearTimeout(t);
-  }, [visible]);
+  }, [visible, revokeAllBlobUrls]);
+
+  const MAX_FILE_BYTES = 50 * 1024 * 1024;
+  const appendQueueItems = (incoming: QueuedFile[]) => {
+    const valid: QueuedFile[] = [];
+    const oversized: string[] = [];
+    for (const item of incoming) {
+      if (item.size > MAX_FILE_BYTES) {
+        oversized.push(item.name);
+        if (item.previewUri?.startsWith("blob:")) {
+          try { URL.revokeObjectURL(item.previewUri); } catch {}
+          createdBlobUrlsRef.current.delete(item.previewUri);
+        }
+      } else {
+        valid.push(item);
+      }
+    }
+    if (oversized.length > 0) {
+      toast(`Melebihi batas 50 MB: ${oversized.slice(0, 2).join(", ")}${oversized.length > 2 ? ` (+${oversized.length - 2})` : ""}`, "danger");
+    }
+    if (valid.length === 0) return;
+    setQueue((prev) => {
+      const merged = [...prev, ...valid];
+      if (merged.length > 20) {
+        toast("Maksimal 20 berkas per unggahan. Kelebihan berkas diabaikan.", "warning");
+        return merged.slice(0, 20);
+      }
+      return merged;
+    });
+  };
 
   const addWebFiles = (list: FileList | File[]) => {
     const arr = Array.from(list);
@@ -558,6 +595,7 @@ export function MultiUploadDialog({
       if (isImg && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
         try {
           previewUri = URL.createObjectURL(f);
+          createdBlobUrlsRef.current.add(previewUri);
         } catch {}
       }
       return {
@@ -569,7 +607,7 @@ export function MultiUploadDialog({
         previewUri,
       };
     });
-    setQueue((prev) => [...prev, ...next].slice(0, 20));
+    appendQueueItems(next);
   };
 
   const handleCaptureNative = async () => {
@@ -601,7 +639,7 @@ export function MultiUploadDialog({
         mimeType: f.mimeType,
         nativeUri: f.uri,
       }));
-      setQueue((prev) => [...prev, ...next].slice(0, 20));
+      appendQueueItems(next);
     } catch (e) {
       toast((e as Error).message || "Gagal memilih berkas dari perangkat.", "danger");
     }
@@ -622,7 +660,7 @@ export function MultiUploadDialog({
         mimeType: a.mimeType || "application/octet-stream",
         nativeUri: a.uri,
       }));
-      setQueue((prev) => [...prev, ...next].slice(0, 20));
+      appendQueueItems(next);
     } catch (e) {
       toast((e as Error).message || "Gagal memilih berkas.", "danger");
     }
@@ -658,7 +696,10 @@ export function MultiUploadDialog({
       const failCount = data?.failedCount ?? 0;
 
       if (failCount > 0) {
-        toast(`${okCount} berkas berhasil diunggah, ${failCount} gagal.`, "warning");
+        const firstErr = Array.isArray(data?.failed) && data.failed[0]
+          ? ` (${data.failed[0].name}: ${data.failed[0].reason || "gagal"})`
+          : "";
+        toast(`${okCount} berkas berhasil diunggah, ${failCount} gagal${firstErr}.`, "warning");
       } else {
         toast(`${okCount} berkas berhasil diunggah ke ${folderName}.`, "success");
       }
@@ -1231,24 +1272,10 @@ export function DriveShareDialog({
 
   const handleCopy = async () => {
     if (!generatedUrl) return;
-    try {
-      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(generatedUrl);
-        toast("Tautan disalin ke clipboard.", "success");
-        return;
-      }
-      if (typeof document !== "undefined") {
-        const ta = document.createElement("textarea");
-        ta.value = generatedUrl;
-        ta.style.position = "fixed";
-        ta.style.opacity = "0";
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand("copy");
-        document.body.removeChild(ta);
-        toast("Tautan disalin ke clipboard.", "success");
-      }
-    } catch {
+    const res = await copyOrShareText(generatedUrl, file?.name);
+    if (res === "copied") {
+      toast("Tautan disalin ke clipboard.", "success");
+    } else if (res === "failed") {
       toast("Gagal menyalin tautan.", "danger");
     }
   };

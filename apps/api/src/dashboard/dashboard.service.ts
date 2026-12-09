@@ -201,8 +201,15 @@ export class DashboardService {
       };
     }
 
-    // BOS / ADMIN / ringkas
+    // BOS / ADMIN / SUPER_ADMIN saja yang berhak melihat agregat seluruh perusahaan
     const approvals = await this.approvals.pendingFor(user);
+    if (!["SUPER_ADMIN", "ADMIN", "BOS"].includes(role)) {
+      return {
+        role,
+        tiles: [{ key: "approvals", label: "Antrean persetujuan", value: approvals.total }],
+        approvals: approvals.items,
+      } satisfies { role: string; tiles: Tile[]; approvals?: unknown };
+    }
     const [projects, leads, invoices, expenses, requests, deliveries] = await Promise.all([
       this.prisma.main.project.count({ where: { status: { in: ["BERJALAN", "DITUNDA", "TERLAMBAT"] as never } } }),
       this.prisma.main.lead.count({ where: { stage: { notIn: ["WON", "LOST"] } } }),

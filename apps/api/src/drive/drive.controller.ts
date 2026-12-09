@@ -20,7 +20,7 @@ import type { Response } from "express";
 import { CurrentUser, type RequestUser } from "../common/decorators/current-user.decorator.js";
 import { Public } from "../common/decorators/public.decorator.js";
 import { RequirePackage } from "../entitlements/require-package.decorator.js";
-import { isSafeInlineMime } from "../common/utils/upload.js";
+import { contentDispositionHeader, isSafeInlineMime } from "../common/utils/upload.js";
 import {
   DriveService,
   type CreateFolderDto,
@@ -212,7 +212,7 @@ button{width:100%;padding:10px;border:none;border-radius:10px;background:#00c094
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader(
       "Content-Disposition",
-      `${safeMode}; filename="${encodeURIComponent(result.fileName)}"`,
+      contentDispositionHeader(safeMode, result.fileName),
     );
     res.setHeader("Cache-Control", "private, no-store");
     res.end(result.buffer);
@@ -233,7 +233,7 @@ button{width:100%;padding:10px;border:none;border-radius:10px;background:#00c094
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader(
       "Content-Disposition",
-      `${safeMode}; filename="${encodeURIComponent(result.fileName)}"`,
+      contentDispositionHeader(safeMode, result.fileName),
     );
     res.setHeader("Cache-Control", "private, max-age=60");
     res.end(result.buffer);
@@ -258,7 +258,7 @@ button{width:100%;padding:10px;border:none;border-radius:10px;background:#00c094
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader(
       "Content-Disposition",
-      `${safeMode}; filename="${encodeURIComponent(result.fileName)}"`,
+      contentDispositionHeader(safeMode, result.fileName),
     );
     res.setHeader("Cache-Control", "private, no-store");
     res.end(result.buffer);

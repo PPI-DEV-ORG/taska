@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   OnModuleDestroy,
@@ -8,8 +9,11 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service.js";
 import { PostingService } from "../accounting/posting.service.js";
+import { MappingService } from "../accounting/mapping.service.js";
 import { AuditService } from "../audit/audit.service.js";
 import { NotificationsService } from "../notifications/notifications.service.js";
+import { can } from "../rbac/permissions.js";
+import { toWibDateIso } from "../common/utils/wib.js";
 import type { RequestUser } from "../common/decorators/current-user.decorator.js";
 import {
   CancellationDecisionDto,
@@ -33,6 +37,7 @@ import {
 import {
   addCycle,
   addDays,
+  addMonths,
   allocationTotal,
   buildPrepaidRows,
   computeMrcArc,
@@ -41,6 +46,7 @@ import {
   nextCode,
   normalizePercentages,
   reminderOffsetForDate,
+  resolveBillingMonths,
   round2,
   startOfDay,
 } from "./subscriptions.rules.js";
@@ -105,9 +111,44 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly postingService: PostingService,
+    private readonly mappingService: MappingService,
     private readonly audit: AuditService,
     private readonly notifications: NotificationsService,
   ) {}
+
+  private todayWib(): Date {
+    return new Date(`${toWibDateIso()}T00:00:00.000Z`);
+  }
+
+  private canViewAllSubscriptions(user?: RequestUser): boolean {
+    if (!user) return true;
+    const role = String(user.role || "").toUpperCase();
+    if (["SUPER_ADMIN", "ADMIN", "BOS", "FINANCE"].includes(role)) return true;
+    return can(role, "subscriptions", "P") || can(role, "accounting", "L");
+  }
+
+  private canPostAccounting(user?: RequestUser): boolean {
+    if (!user) return true;
+    const role = String(user.role || "").toUpperCase();
+    return can(role, "accounting", "C") || can(role, "accounting", "V");
+  }
+
+  private assertSubscriptionAccess(sub: { picUserId?: number | null }, user?: RequestUser) {
+    if (!user || this.canViewAllSubscriptions(user)) return;
+    if (Number(sub.picUserId) !== Number(user.id)) {
+      throw new ForbiddenException("Anda hanya dapat mengakses langganan yang PIC-nya adalah Anda sendiri.");
+    }
+  }
+
+  private assertAccountingAccess(user?: RequestUser) {
+    if (user && !this.canPostAccounting(user)) {
+      throw new ForbiddenException("Anda tidak memiliki hak akses akuntansi untuk memposting jurnal.");
+    }
+  }
+
+  private async resolveAccount(key: string, fallback: string): Promise<string> {
+    return this.mappingService.get(key, fallback);
+  }
 
   onModuleInit() {
     // Pastikan akun-akun COA default langganan tersedia
@@ -173,7 +214,7 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
 
   async runDailyMaintenance() {
     try {
-      await this.runReminders({ asOfDate: new Date().toISOString() });
+      await this.runReminders({ asOfDate: toWibDateIso() });
       await this.processAutoRenewals();
       await this.updateRenewalDueStatuses();
     } catch {
@@ -182,7 +223,7 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async processAutoRenewals() {
-    const today = startOfDay(new Date());
+    const today = this.todayWib();
     const candidates = await this.db().subSubscription.findMany({
       where: {
         autoRenewal: true,
@@ -203,7 +244,10 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
       if (hasPendingOrFuture) continue;
 
       const newStart = startOfDay(sub.nextRenewalDate);
-      const newEnd = addCycle(newStart, sub.billingCycle, sub.expirationDate);
+      const newEnd =
+        sub.billingCycle === "CUSTOM"
+          ? addDays(addMonths(newStart, resolveBillingMonths("CUSTOM", sub.startDate, sub.expirationDate)), -1)
+          : addCycle(newStart, sub.billingCycle, sub.expirationDate);
       const renewalCode = await this.generateCode("REN");
 
       await this.db().$transaction(async (tx: any) => {
@@ -290,8 +334,14 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
   async createCategory(dto: SubscriptionCategoryDto) {
     let code = optionalString(dto.code);
     if (!code) {
-      const count = await this.db().subCategory.count();
-      code = `CAT-${String(count + 1).padStart(3, "0")}`;
+      const latest = await this.db().subCategory.findFirst({
+        where: { code: { startsWith: "CAT-" } },
+        orderBy: { code: "desc" },
+        select: { code: true },
+      });
+      const lastSeq = latest?.code ? Number.parseInt(latest.code.slice(4), 10) : 0;
+      const nextSeq = Number.isFinite(lastSeq) && lastSeq > 0 ? lastSeq + 1 : 1;
+      code = `CAT-${String(nextSeq).padStart(3, "0")}`;
     }
     try {
       return await this.db().subCategory.create({
@@ -360,8 +410,14 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
   async createProvider(dto: SubscriptionProviderDto) {
     let code = optionalString(dto.code);
     if (!code) {
-      const count = await this.db().subProvider.count();
-      code = `PRV-${String(count + 1).padStart(3, "0")}`;
+      const latest = await this.db().subProvider.findFirst({
+        where: { code: { startsWith: "PRV-" } },
+        orderBy: { code: "desc" },
+        select: { code: true },
+      });
+      const lastSeq = latest?.code ? Number.parseInt(latest.code.slice(4), 10) : 0;
+      const nextSeq = Number.isFinite(lastSeq) && lastSeq > 0 ? lastSeq + 1 : 1;
+      code = `PRV-${String(nextSeq).padStart(3, "0")}`;
     }
     try {
       return await this.db().subProvider.create({
@@ -424,7 +480,7 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
   // ───────────────────────────── Helpers ─────────────────────────────
 
   private async generateCode(prefix: "SUB" | "REN" | "CAN"): Promise<string> {
-    const year = new Date().getFullYear();
+    const year = Number(toWibDateIso().slice(0, 4));
     if (prefix === "SUB") {
       const last = await this.db().subSubscription.findFirst({
         where: { subscriptionCode: { startsWith: `SUB-${year}-` } },
@@ -620,15 +676,18 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
 
   // ───────────────────────────── Dashboard & registry ─────────────────────────────
 
-  async getDashboard() {
+  async getDashboard(user?: RequestUser) {
+    const scopeWhere =
+      user && !this.canViewAllSubscriptions(user) ? { picUserId: user.id } : undefined;
     const subscriptions = await this.db().subSubscription.findMany({
+      where: scopeWhere,
       include: {
         category: { select: { id: true, name: true, code: true } },
         provider: { select: { id: true, name: true, code: true } },
       },
       orderBy: { id: "desc" },
     });
-    const today = startOfDay(new Date());
+    const today = this.todayWib();
     const in30 = addDays(today, 30);
     let totalMrc = 0;
     let totalArc = 0;
@@ -723,7 +782,7 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  async list(query: SubscriptionQuery) {
+  async list(query: SubscriptionQuery, user?: RequestUser) {
     const page = Math.max(1, asNumber(query.page, 1));
     const limit = Math.min(200, Math.max(1, asNumber(query.limit, 20)));
     const skip = (page - 1) * limit;
@@ -740,13 +799,20 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
         { category: { name: { contains: q } } },
       ];
     }
-    if (query.categoryId) where.categoryId = Number(query.categoryId);
-    if (query.providerId) where.providerId = Number(query.providerId);
+    const catId = query.categoryId ? Number(query.categoryId) : NaN;
+    if (Number.isInteger(catId) && catId > 0) where.categoryId = catId;
+    const provId = query.providerId ? Number(query.providerId) : NaN;
+    if (Number.isInteger(provId) && provId > 0) where.providerId = provId;
     if (query.status) where.status = query.status;
     if (query.paymentStatus) where.paymentStatus = query.paymentStatus;
     if (query.billingCycle) where.billingCycle = query.billingCycle;
     if (query.department) where.department = query.department;
-    if (query.picUserId) where.picUserId = Number(query.picUserId);
+    const picId = query.picUserId ? Number(query.picUserId) : NaN;
+    if (user && !this.canViewAllSubscriptions(user)) {
+      where.picUserId = user.id;
+    } else if (Number.isInteger(picId) && picId > 0) {
+      where.picUserId = picId;
+    }
     if (query.currency) where.currency = query.currency;
     if (query.from || query.to) {
       where.nextRenewalDate = {
@@ -757,7 +823,7 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
     if (query.dueInDays) {
       const days = Number(query.dueInDays);
       if (Number.isFinite(days)) {
-        const today = startOfDay(new Date());
+        const today = this.todayWib();
         where.nextRenewalDate = {
           gte: today,
           lte: addDays(today, Math.max(0, days)),
@@ -798,7 +864,7 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  async get(id: number) {
+  async get(id: number, user?: RequestUser) {
     const row = await this.db().subSubscription.findUnique({
       where: { id },
       include: {
@@ -817,6 +883,7 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
       },
     });
     if (!row) throw new NotFoundException(`Langganan #${id} tidak ditemukan.`);
+    this.assertSubscriptionAccess(row, user);
     const [enriched] = await this.enrich([row]);
     const users = await this.userMap([
       ...(row.renewalHistory ?? []).map((h: any) => h.approvedByUserId),
@@ -1007,7 +1074,7 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
           fundingAccount,
           isPrepaid,
           isPaid: fundingAccount !== DEFAULT_AP_ACCOUNT,
-          postJournal: true,
+          postJournal: this.canPostAccounting(user),
           invoiceFileUrl: optionalString(dto.paymentInvoiceFileUrl),
           paymentProofUrl: optionalString(dto.paymentProofUrl),
           notes: `Pembayaran awal langganan ${created.subscriptionCode} · ${created.serviceName}`,
@@ -1020,6 +1087,12 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
           });
         }
       } catch (err) {
+        if (err instanceof ConflictException) {
+          // Periode CLOSED — batalkan record pembayaran awal dan kembalikan error 409 ke klien
+          await this.db().subPaymentRecord.delete({ where: { id: payment.id } }).catch(() => null);
+          await this.db().subSubscription.update({ where: { id: created.id }, data: { paymentStatus: "UNPAID" } }).catch(() => null);
+          throw err;
+        }
         console.error("Gagal membuat InvoiceIn & jurnal saat create subscription PAID:", err);
       }
     }
@@ -1036,7 +1109,7 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async update(id: number, dto: UpdateSubscriptionDto, user?: RequestUser) {
-    const existing = await this.get(id);
+    const existing = await this.get(id, user);
     const categoryId = dto.categoryId !== undefined ? Number(dto.categoryId) : existing.categoryId;
     const category = await this.db().subCategory.findUnique({ where: { id: categoryId } });
     if (!category) throw new BadRequestException("Kategori langganan tidak ditemukan.");
@@ -1145,7 +1218,9 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
             ? { businessPurpose: dto.businessPurpose }
             : {}),
           ...(dto.status !== undefined ? { status: dto.status } : {}),
-          ...(dto.paymentStatus !== undefined ? { paymentStatus: dto.paymentStatus } : {}),
+          ...(dto.paymentStatus !== undefined && dto.paymentStatus !== "PAID"
+            ? { paymentStatus: dto.paymentStatus }
+            : {}),
           ...(dto.expenseAccountCode !== undefined
             ? { expenseAccountCode: optionalString(dto.expenseAccountCode) }
             : {}),
@@ -1169,13 +1244,26 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async remove(id: number, user?: RequestUser) {
-    const existing = await this.get(id);
-    const isTimeExpired = Boolean(
-      existing.expirationDate && startOfDay(existing.expirationDate) < startOfDay(new Date()),
-    );
-    if (existing.status === "ACTIVE" && !isTimeExpired && existing.paymentRecords?.length) {
+    const existing = await this.get(id, user);
+    const hasPostedJournal =
+      (existing.paymentRecords ?? []).some((p: any) => p.financeJournalId != null) ||
+      (existing.prepaidSchedules ?? []).some((s: any) => s.isPosted) ||
+      (existing.billingSchedules ?? []).some((b: any) => b.status === "POSTED");
+    if (hasPostedJournal) {
       throw new ConflictException(
-        "Langganan aktif yang sudah memiliki pembayaran tidak dapat dihapus. Gunakan pembatalan.",
+        "Langganan yang sudah memiliki jurnal akuntansi terposting tidak dapat dihapus permanen. Gunakan pembatalan.",
+      );
+    }
+    const isTimeExpired = Boolean(
+      existing.expirationDate && startOfDay(existing.expirationDate) < this.todayWib(),
+    );
+    const isTerminalStatus =
+      existing.status === "CANCELLED" ||
+      existing.status === "CANCELLATION_PENDING" ||
+      existing.status === "EXPIRED";
+    if (!isTerminalStatus && !isTimeExpired && existing.paymentRecords?.length) {
+      throw new ConflictException(
+        "Langganan berjalan yang sudah memiliki catatan pembayaran tidak dapat dihapus. Gunakan pembatalan.",
       );
     }
     await this.db().subSubscription.delete({ where: { id } });
@@ -1193,7 +1281,7 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
   // ───────────────────────────── Renewal & perubahan paket ─────────────────────────────
 
   async renew(id: number, dto: RenewSubscriptionDto, user?: RequestUser) {
-    const existing = await this.get(id);
+    const existing = await this.get(id, user);
     if (existing.status === "CANCELLED") {
       throw new BadRequestException("Langganan yang sudah dibatalkan tidak dapat diperpanjang.");
     }
@@ -1698,7 +1786,10 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async recordPayment(id: number, dto: SubscriptionPaymentDto, user?: RequestUser) {
-    const existing = await this.get(id);
+    const existing = await this.get(id, user);
+    if (dto.postJournal) {
+      this.assertAccountingAccess(user);
+    }
     const amount = round2(asNumber(dto.amount));
     const tax = round2(asNumber(dto.tax));
     if (amount <= 0) throw new BadRequestException("Nominal pembayaran harus lebih dari 0.");
@@ -1811,7 +1902,7 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
     const payments = await this.db().subPaymentRecord.findMany({
       where: {
         subscriptionId: id,
-        paymentStatus: { notIn: ["CANCELLED", "REFUNDED"] },
+        paymentStatus: "PAID",
         ...(periodFilters.length ? { OR: periodFilters } : {}),
       },
     });
@@ -1841,6 +1932,7 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async generatePrepaidSchedule(id: number, dto: PrepaidGenerateDto, user?: RequestUser) {
+    await this.get(id, user);
     const result = await this.generatePrepaidScheduleInternal(id, {
       totalAmount: dto.totalAmount,
       startDate: dto.startDate ? dateOnly(dto.startDate) : undefined,
@@ -1857,6 +1949,7 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async postPrepaid(dto: PostPrepaidDto, user?: RequestUser) {
+    this.assertAccountingAccess(user);
     const where: any = {
       periodYear: Number(dto.periodYear),
       periodMonth: Number(dto.periodMonth),
@@ -1882,50 +1975,57 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
     const errors: Array<{ scheduleId: number; message: string }> = [];
     for (const schedule of schedules) {
       const sub = schedule.subscription;
+      const defaultExp = await this.resolveAccount("SUBSCRIPTION_EXPENSE", DEFAULT_EXPENSE_ACCOUNT);
+      const defaultPrepaid = await this.resolveAccount("SUBSCRIPTION_PREPAID", DEFAULT_PREPAID_ACCOUNT);
       const expenseAccount =
         sub.expenseAccountCode ||
         sub.category?.expenseAccountCode ||
-        DEFAULT_EXPENSE_ACCOUNT;
+        defaultExp;
       const prepaidAccount =
         sub.prepaidAccountCode ||
         sub.category?.prepaidAccountCode ||
-        DEFAULT_PREPAID_ACCOUNT;
+        defaultPrepaid;
       const amount = round2(asNumber(schedule.amount));
       if (amount <= 0) continue;
       try {
-        const journal = await this.postingService.post({
-          date: schedule.allocationDate,
-          source: "SUBSCRIPTION_AMORTIZATION",
-          sourceType: "SubPrepaidSchedule",
-          sourceId: schedule.id,
-          event: `AMORT-${schedule.periodYear}-${schedule.periodMonth}`,
-          refNo: sub.subscriptionCode,
-          memo: `Amortisasi biaya dibayar di muka ${sub.subscriptionCode} · ${sub.serviceName} (${schedule.periodYear}/${String(schedule.periodMonth).padStart(2, "0")})`,
-          createdById: user?.id ?? null,
-          lines: [
+        await this.db().$transaction(async (tx: any) => {
+          const journal = await this.postingService.post(
             {
-              accountCode: expenseAccount,
-              debit: amount,
-              credit: 0,
-              memo: `Beban langganan ${sub.serviceName}`,
+              date: schedule.allocationDate,
+              source: "SUBSCRIPTION_AMORTIZATION",
+              sourceType: "SubPrepaidSchedule",
+              sourceId: schedule.id,
+              event: `AMORT-${schedule.periodYear}-${schedule.periodMonth}`,
+              refNo: sub.subscriptionCode,
+              memo: `Amortisasi biaya dibayar di muka ${sub.subscriptionCode} · ${sub.serviceName} (${schedule.periodYear}/${String(schedule.periodMonth).padStart(2, "0")})`,
+              createdById: user?.id ?? null,
+              lines: [
+                {
+                  accountCode: expenseAccount,
+                  debit: amount,
+                  credit: 0,
+                  memo: `Beban langganan ${sub.serviceName}`,
+                },
+                {
+                  accountCode: prepaidAccount,
+                  debit: 0,
+                  credit: amount,
+                  memo: `Amortisasi prepaid ${sub.subscriptionCode}`,
+                },
+              ],
             },
-            {
-              accountCode: prepaidAccount,
-              debit: 0,
-              credit: amount,
-              memo: `Amortisasi prepaid ${sub.subscriptionCode}`,
+            tx,
+          );
+          await tx.subPrepaidSchedule.update({
+            where: { id: schedule.id },
+            data: {
+              isPosted: true,
+              journalNumber: journal?.number ?? null,
+              journalEntryId: journal?.id ?? null,
+              postedAt: new Date(),
+              postedById: user?.id ?? null,
             },
-          ],
-        });
-        await this.db().subPrepaidSchedule.update({
-          where: { id: schedule.id },
-          data: {
-            isPosted: true,
-            journalNumber: journal?.number ?? null,
-            journalEntryId: journal?.id ?? null,
-            postedAt: new Date(),
-            postedById: user?.id ?? null,
-          },
+          });
         });
         postedCount += 1;
         totalAmount = round2(totalAmount + amount);
@@ -1954,7 +2054,7 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
 
   // ───────────────────────────── Recurring expense draft ─────────────────────────────
 
-  async listBillingDrafts(query: SubscriptionQuery) {
+  async listBillingDrafts(query: SubscriptionQuery, user?: RequestUser) {
     const where: any = {};
     if (query.q) {
       where.subscription = {
@@ -1963,6 +2063,9 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
           { serviceName: { contains: query.q } },
         ],
       };
+    }
+    if (user && !this.canViewAllSubscriptions(user)) {
+      where.subscription = { ...(where.subscription ?? {}), picUserId: user.id };
     }
     if (query.status) where.status = query.status;
     const [rows, total] = await Promise.all([
@@ -1981,7 +2084,7 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async generateBillingDraft(id: number, user?: RequestUser) {
-    const sub = await this.get(id);
+    const sub = await this.get(id, user);
     const dueDate =
       dateOnly(sub.nextRenewalDate) ??
       dateOnly(sub.expirationDate) ??
@@ -2019,48 +2122,61 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
       include: { subscription: { include: { category: true } } },
     });
     if (!draft) throw new NotFoundException(`Draft penagihan #${draftId} tidak ditemukan.`);
+    this.assertSubscriptionAccess(draft.subscription, user);
+    if (options.postJournal) {
+      this.assertAccountingAccess(user);
+    }
     if (draft.status === "POSTED") return draft;
     const sub = draft.subscription;
-    let journal: any = null;
-    if (options.postJournal) {
-      const isPrepaid = String(sub.billingCycle).toUpperCase() !== "MONTHLY";
-      const debitAccount = isPrepaid
-        ? sub.prepaidAccountCode || sub.category?.prepaidAccountCode || DEFAULT_PREPAID_ACCOUNT
-        : sub.expenseAccountCode || sub.category?.expenseAccountCode || DEFAULT_EXPENSE_ACCOUNT;
-      const amount = round2(asNumber(draft.amount));
-      journal = await this.postingService.post({
-        date: draft.dueDate,
-        source: "SUBSCRIPTION_BILLING",
-        sourceType: "SubBillingSchedule",
-        sourceId: draft.id,
-        event: `BILLING-${formatPeriodLabel(draft.dueDate)}`,
-        refNo: sub.subscriptionCode,
-        memo: `Tagihan langganan ${sub.subscriptionCode} · ${sub.serviceName} (${draft.periodLabel ?? formatPeriodLabel(draft.dueDate)})`,
-        createdById: user?.id ?? null,
-        lines: [
+    const apAccount = await this.resolveAccount("AP", DEFAULT_AP_ACCOUNT);
+    const defaultExp = await this.resolveAccount("SUBSCRIPTION_EXPENSE", DEFAULT_EXPENSE_ACCOUNT);
+    const defaultPrepaid = await this.resolveAccount("SUBSCRIPTION_PREPAID", DEFAULT_PREPAID_ACCOUNT);
+    const { updated, journal } = await this.db().$transaction(async (tx: any) => {
+      let postedJournal: any = null;
+      if (options.postJournal) {
+        const isPrepaid = String(sub.billingCycle).toUpperCase() !== "MONTHLY";
+        const debitAccount = isPrepaid
+          ? sub.prepaidAccountCode || sub.category?.prepaidAccountCode || defaultPrepaid
+          : sub.expenseAccountCode || sub.category?.expenseAccountCode || defaultExp;
+        const amount = round2(asNumber(draft.amount));
+        postedJournal = await this.postingService.post(
           {
-            accountCode: debitAccount,
-            debit: amount,
-            credit: 0,
-            memo: `${isPrepaid ? "Biaya dibayar di muka" : "Beban"} ${sub.serviceName}`,
+            date: draft.dueDate,
+            source: "SUBSCRIPTION_BILLING",
+            sourceType: "SubBillingSchedule",
+            sourceId: draft.id,
+            event: `BILLING-${formatPeriodLabel(draft.dueDate)}`,
+            refNo: sub.subscriptionCode,
+            memo: `Tagihan langganan ${sub.subscriptionCode} · ${sub.serviceName} (${draft.periodLabel ?? formatPeriodLabel(draft.dueDate)})`,
+            createdById: user?.id ?? null,
+            lines: [
+              {
+                accountCode: debitAccount,
+                debit: amount,
+                credit: 0,
+                memo: `${isPrepaid ? "Biaya dibayar di muka" : "Beban"} ${sub.serviceName}`,
+              },
+              {
+                accountCode: apAccount,
+                debit: 0,
+                credit: amount,
+                memo: `Hutang provider ${sub.providerName ?? sub.subscriptionCode}`,
+              },
+            ],
           },
-          {
-            accountCode: DEFAULT_AP_ACCOUNT,
-            debit: 0,
-            credit: amount,
-            memo: `Hutang provider ${sub.providerName ?? sub.subscriptionCode}`,
-          },
-        ],
+          tx,
+        );
+      }
+      const row = await tx.subBillingSchedule.update({
+        where: { id: draft.id },
+        data: {
+          status: postedJournal ? "POSTED" : "CONFIRMED",
+          journalEntryId: postedJournal?.id ?? draft.journalEntryId ?? null,
+          confirmedAt: new Date(),
+          confirmedById: user?.id ?? null,
+        },
       });
-    }
-    const updated = await this.db().subBillingSchedule.update({
-      where: { id: draft.id },
-      data: {
-        status: journal ? "POSTED" : "CONFIRMED",
-        journalEntryId: journal?.id ?? draft.journalEntryId ?? null,
-        confirmedAt: new Date(),
-        confirmedById: user?.id ?? null,
-      },
+      return { updated: row, journal: postedJournal };
     });
     await this.audit.log({
       actor: user,
@@ -2075,7 +2191,7 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
   // ───────────────────────────── Pembatalan & utilisasi ─────────────────────────────
 
   async requestCancellation(id: number, dto: CancellationRequestDto, user?: RequestUser) {
-    const existing = await this.get(id);
+    const existing = await this.get(id, user);
     if (existing.status === "CANCELLED") {
       throw new BadRequestException("Langganan sudah dibatalkan.");
     }
@@ -2319,10 +2435,19 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
 
   // ───────────────────────────── Laporan ─────────────────────────────
 
-  private reportWhere(query: SubscriptionReportQuery, includeDateFilter = true) {
+  private reportWhere(
+    query: SubscriptionReportQuery,
+    includeDateFilter = true,
+    user?: RequestUser,
+  ) {
     const where: any = {};
-    if (query.categoryId) where.categoryId = Number(query.categoryId);
-    if (query.providerId) where.providerId = Number(query.providerId);
+    if (user && !this.canViewAllSubscriptions(user)) {
+      where.picUserId = user.id;
+    }
+    const catId = query.categoryId ? Number(query.categoryId) : NaN;
+    if (Number.isInteger(catId) && catId > 0) where.categoryId = catId;
+    const provId = query.providerId ? Number(query.providerId) : NaN;
+    if (Number.isInteger(provId) && provId > 0) where.providerId = provId;
     if (query.department) where.department = query.department;
     if (query.status) where.status = query.status;
     if (query.currency) where.currency = query.currency;
@@ -2335,9 +2460,9 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
     return where;
   }
 
-  private async reportSubscriptions(query: SubscriptionReportQuery) {
+  private async reportSubscriptions(query: SubscriptionReportQuery, user?: RequestUser) {
     return this.db().subSubscription.findMany({
-      where: this.reportWhere(query),
+      where: this.reportWhere(query, true, user),
       include: {
         category: true,
         provider: true,
@@ -2348,10 +2473,10 @@ export class SubscriptionsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  async report(type: string, query: SubscriptionReportQuery) {
+  async report(type: string, query: SubscriptionReportQuery, user?: RequestUser) {
     const reportType = String(type || "register").toLowerCase();
     const generatedAt = new Date().toISOString();
-    const subs = await this.reportSubscriptions(query);
+    const subs = await this.reportSubscriptions(query, user);
     let columns: Array<{ key: string; label: string; type?: string }> = [];
     let rows: any[] = [];
     let summary: Record<string, any> = {};

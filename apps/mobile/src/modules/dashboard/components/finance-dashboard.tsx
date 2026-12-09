@@ -41,10 +41,13 @@ export function FinanceDashboard({ user, data, approvals, isMobile }: FinanceDas
   const role = user.role;
 
   const pendingApprovals = approvals.filter((a: any) => a.status === "Menunggu");
-  const dueInvoices = data.invoices.filter((i: any) => i.status === "Terlambat").length;
-  const totalPiutang = data.invoices
+  const validInvoices = (data.invoices ?? []).filter(
+    (i: any) => !i.isProforma && i.status !== "Batal" && i.status !== "Dibatalkan",
+  );
+  const dueInvoices = validInvoices.filter((i: any) => i.status === "Terlambat").length;
+  const totalPiutang = validInvoices
     .filter((i: any) => i.status !== "Lunas")
-    .reduce((acc: number, i: any) => acc + (i.total - i.terbayar), 0);
+    .reduce((acc: number, i: any) => acc + Math.max(0, (Number(i.total) || 0) - (Number(i.terbayar) || 0)), 0);
   const pendingReimb = data.expenses.filter((e: any) => e.status === "Disetujui").length;
 
   const nowTime = new Date().getTime();
@@ -52,7 +55,7 @@ export function FinanceDashboard({ user, data, approvals, isMobile }: FinanceDas
   let aging31_60 = 0;
   let aging60Plus = 0;
 
-  (data.invoices ?? []).forEach((inv: any) => {
+  validInvoices.forEach((inv: any) => {
     if (inv.status === "Lunas") return;
     const sisa = Math.max(0, (Number(inv.total) || 0) - (Number(inv.terbayar) || 0));
     if (sisa <= 0) return;
@@ -137,11 +140,11 @@ export function FinanceDashboard({ user, data, approvals, isMobile }: FinanceDas
   const last6Months = getLastMonths(6);
   const cashFlowWave = last6Months.map(({ year, month, label }) => {
     let paid = 0;
-    (data.invoices ?? []).forEach((inv: any) => {
+    validInvoices.forEach((inv: any) => {
       const dStr = inv.tanggal || inv.jatuhTempo;
       if (!dStr) return;
       const id = new Date(dStr);
-      if (!isNaN(id.getTime()) && id.getFullYear() === year && id.getMonth() === month) {
+      if (!isNaN(id.getTime()) && id.getFullYear() === year && id.getMonth() + 1 === month) {
         paid += Number(inv.terbayar) || 0;
       }
     });
@@ -155,11 +158,11 @@ export function FinanceDashboard({ user, data, approvals, isMobile }: FinanceDas
   const salesPerformanceData = last6Months.map(({ year, month, label }) => {
     let billed = 0;
     let paid = 0;
-    (data.invoices ?? []).forEach((inv: any) => {
+    validInvoices.forEach((inv: any) => {
       const dStr = inv.tanggal || inv.jatuhTempo;
       if (!dStr) return;
       const id = new Date(dStr);
-      if (!isNaN(id.getTime()) && id.getFullYear() === year && id.getMonth() === month) {
+      if (!isNaN(id.getTime()) && id.getFullYear() === year && id.getMonth() + 1 === month) {
         billed += Number(inv.total) || 0;
         paid += Number(inv.terbayar) || 0;
       }

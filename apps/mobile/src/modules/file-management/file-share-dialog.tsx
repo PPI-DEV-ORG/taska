@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { colors } from "@/tokens";
 import { openExternalUrl } from "@/lib/native-download";
+import { copyOrShareText } from "@/lib/copy-text";
 import { api, apiOrigin } from "@/services/api";
 import { useApp } from "@/store/app-store";
 import {
@@ -85,40 +86,10 @@ export function FileShareDialog({
 
   const copyToClipboard = async (text: string) => {
     if (!text) return;
-    let copied = false;
-
-    // 1. Coba Modern Clipboard API (HTTPS / Localhost)
-    if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-      try {
-        await navigator.clipboard.writeText(text);
-        copied = true;
-      } catch {
-        copied = false;
-      }
-    }
-
-    // 2. Fallback untuk HTTP IP LAN / Insecure Context / WebView
-    if (!copied && typeof document !== "undefined") {
-      try {
-        const textArea = document.createElement("textarea");
-        textArea.value = text;
-        textArea.style.position = "fixed";
-        textArea.style.top = "-9999px";
-        textArea.style.left = "-9999px";
-        textArea.style.opacity = "0";
-        document.body.appendChild(textArea);
-        textArea.focus();
-        textArea.select();
-        copied = document.execCommand("copy");
-        document.body.removeChild(textArea);
-      } catch {
-        copied = false;
-      }
-    }
-
-    if (copied) {
+    const res = await copyOrShareText(text, "Tautan Berbagi");
+    if (res === "copied") {
       toast("Tautan berhasil disalin ke clipboard!", "success");
-    } else {
+    } else if (res === "failed") {
       toast("Silakan salin tautan langsung dari kolom teks.", "info");
     }
   };

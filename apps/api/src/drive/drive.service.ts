@@ -67,10 +67,17 @@ export class DriveService {
   ) {}
 
   private sanitizeSegment(name: string): string {
-    return name
+    const cleaned = name
       .replace(/[^a-zA-Z0-9._-]+/g, "_")
-      .replace(/^_+|_+$/g, "")
-      .slice(0, 100) || "file";
+      .replace(/^_+|_+$/g, "");
+    if (!cleaned) return "file";
+    const lastDot = cleaned.lastIndexOf(".");
+    if (lastDot > 0 && lastDot < cleaned.length - 1) {
+      const ext = cleaned.slice(lastDot).slice(0, 16);
+      const base = cleaned.slice(0, lastDot).slice(0, Math.max(1, 100 - ext.length));
+      return `${base}${ext}`;
+    }
+    return cleaned.slice(0, 100) || "file";
   }
 
   private getSigningSecret(): string {
@@ -199,7 +206,9 @@ export class DriveService {
         .update(`${this.getSigningSecret()}:${password.trim()}`)
         .digest("hex")
         .slice(0, 16);
-      if (actualHash !== payload.h) {
+      const a = Buffer.from(actualHash, "utf8");
+      const b = Buffer.from(String(payload.h), "utf8");
+      if (a.length !== b.length || !timingSafeEqual(a, b)) {
         throw new ForbiddenException("Kata sandi tautan salah.");
       }
     }
