@@ -7,6 +7,7 @@ import { Text } from "@/components/ui/text";
 import { EmptyState, PageHeader } from "@/components/akuntra/basics";
 import { useApp } from "@/store/app-store";
 import { DataTable, FilterBar } from "@/components/akuntra/data-table";
+import { SearchableSelect } from "@/components/akuntra/dialogs";
 import { CAN_APPROVE, Row, type Col } from "@/constants/modules";
 import { rupiah, compareDesc } from "@/lib/format";
 
@@ -25,6 +26,7 @@ export default function ApprovalsScreen() {
   const [q, setQ] = React.useState("");
   const [type, setType] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState<string>("Semua");
+  const [userFilter, setUserFilter] = React.useState("");
 
   useFocusEffect(
     React.useCallback(() => {
@@ -79,32 +81,46 @@ export default function ApprovalsScreen() {
   const types = Array.from(new Set(roleApprovals.map((a) => a.jenis)));
   const s = q.trim().toLowerCase();
 
-  const list = roleApprovals
-    .map((a) => {
-      let pengaju = a.pengaju;
-      if (!pengaju || pengaju === "-") {
-        const entity = (data[a.module] ?? []).find((r: Row) => String(r.id) === String(a.refId));
-        if (entity) {
-          pengaju =
-            entity.pelapor ||
-            entity.pembuat ||
-            entity.creator ||
-            entity.requester ||
-            entity.sales ||
-            entity.pj ||
-            entity.pm ||
-            "";
+  const resolvedApprovals = React.useMemo(
+    () =>
+      roleApprovals.map((a) => {
+        let pengaju = a.pengaju;
+        if (!pengaju || pengaju === "-") {
+          const entity = (data[a.module] ?? []).find((r: Row) => String(r.id) === String(a.refId));
+          if (entity) {
+            pengaju =
+              entity.pelapor ||
+              entity.pembuat ||
+              entity.creator ||
+              entity.requester ||
+              entity.sales ||
+              entity.pj ||
+              entity.pm ||
+              "";
+          }
         }
-      }
-      return {
-        ...a,
-        pengaju: pengaju || "-",
-        displayNilai: a.module === "opname" ? `${a.nilai} SKU selisih` : rupiah(a.nilai),
-        waktuTunggu: a.jam >= 24 ? `${Math.round(a.jam / 24)} hari` : `${a.jam} jam`,
-      };
-    })
+        return {
+          ...a,
+          pengaju: pengaju || "-",
+          displayNilai: a.module === "opname" ? `${a.nilai} SKU selisih` : rupiah(a.nilai),
+          waktuTunggu: a.jam >= 24 ? `${Math.round(a.jam / 24)} hari` : `${a.jam} jam`,
+        };
+      }),
+    [roleApprovals, data],
+  );
+
+  const requesters = React.useMemo(
+    () =>
+      Array.from(new Set(resolvedApprovals.map((a) => a.pengaju).filter((n) => n && n !== "-"))).sort((a, b) =>
+        a.localeCompare(b, "id"),
+      ),
+    [resolvedApprovals],
+  );
+
+  const list = resolvedApprovals
     .filter((a) => (statusFilter === "Semua" ? true : a.status === statusFilter))
     .filter((a) => !type || a.jenis === type)
+    .filter((a) => !userFilter || a.pengaju === userFilter)
     .filter((a) => !s || `${a.judul} ${a.pengaju} ${a.jenis} ${a.status}`.toLowerCase().includes(s))
     .sort(compareDesc);
 
@@ -139,6 +155,18 @@ export default function ApprovalsScreen() {
         statuses={types}
         status={type}
         onStatus={setType}
+        right={
+          requesters.length > 1 ? (
+            <View className="w-full sm:w-52">
+              <SearchableSelect
+                value={userFilter || "Semua pengaju"}
+                options={["Semua pengaju", ...requesters]}
+                onChange={(v) => setUserFilter(v === "Semua pengaju" ? "" : v)}
+                placeholder="Filter pengaju..."
+              />
+            </View>
+          ) : undefined
+        }
       />
       {list.length === 0 ? (
         <EmptyState icon={CircleCheck} title="Tidak ada data" text="Tidak ada dokumen persetujuan yang cocok dengan filter." />

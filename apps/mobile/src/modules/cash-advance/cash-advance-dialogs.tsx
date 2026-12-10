@@ -341,7 +341,8 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
   const accounts = useCashAccounts();
   const [row, setRow] = React.useState<CashAdvance | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const [panel, setPanel] = React.useState<null | "reject" | "disburse" | "item" | "settle" | "unsettle">(null);
+  const [panel, setPanel] = React.useState<null | "reject" | "disburse" | "settle" | "unsettle">(null);
+  const [showItemForm, setShowItemForm] = React.useState(false);
   const [disMore, setDisMore] = React.useState(false);
 
   React.useEffect(() => {
@@ -362,8 +363,11 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
   async function run(fn: () => Promise<CashAdvance>, ok: string) {
     setBusy(true);
     try {
-      setRow(await fn());
-      setPanel(null);
+      const nextRow = await fn();
+      setRow(nextRow);
+      // Pertahankan mode verifikasi terbuka bagi Finance jika dokumen tetap berstatus DILAPORKAN
+      setPanel(nextRow.status === "DILAPORKAN" && isFinance ? "settle" : null);
+      setShowItemForm(false);
       setConfirmSettle(false);
       setEditingItemId(null);
       toast(ok);
@@ -585,12 +589,12 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
                     variant="outline"
                     onPress={() => {
                       setEditingItemId(null);
-                      setPanel(panel === "item" && !editingItemId ? null : "item");
+                      setShowItemForm((v) => (editingItemId ? true : !v));
                     }}
                     className="flex-row items-center gap-1"
                   >
                     <Plus size={13} color={colors.text} />
-                    <Text className="text-xs">Tambah biaya</Text>
+                    <Text className="text-xs">{showItemForm && !editingItemId ? "Tutup form" : "Tambah biaya"}</Text>
                   </Button>
                 ) : null}
               </View>
@@ -644,7 +648,7 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
                             setItCategory(it.category?.name ?? "");
                             setItFiles(it.receiptFileIds);
                             setItKey((k) => k + 1);
-                            setPanel("item");
+                            setShowItemForm(true);
                           }}
                           hitSlop={6}
                           accessibilityLabel="Perbaiki biaya"
@@ -688,7 +692,7 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
           ) : null}
 
           {/* Form tambah biaya */}
-          {panel === "item" ? (
+          {showItemForm ? (
             <View className="rounded-xl border border-border p-3 gap-2.5">
               <View className="flex-row gap-2">
                 <View className="flex-1">
@@ -764,7 +768,7 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
                     setItAmount("");
                     setItFiles([]);
                     setItKey((k) => k + 1);
-                    setPanel(null);
+                    setShowItemForm(false);
                   }}
                 >
                   <Text className="text-muted-foreground">Batal ubah</Text>
@@ -869,6 +873,11 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
               <FormField label="Catatan laporan (opsional)">
                 <Input value={reportNote} onChangeText={setReportNote} placeholder="Contoh: survey selesai, sisa uang Rp 50.000" />
               </FormField>
+              {row.items.length === 0 ? (
+                <Text className="text-xs text-warning">
+                  Belum ada rincian biaya yang dicatat. Tambahkan biaya dulu jika uang sudah dipakai, atau lanjut kirim laporan bila uang utuh tidak terpakai.
+                </Text>
+              ) : null}
               {pendingRevision.length > 0 ? (
                 <Text className="text-xs text-warning">Perbaiki {pendingRevision.length} nota bertanda Revisi dulu sebelum mengirim ulang.</Text>
               ) : null}
@@ -976,7 +985,7 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
                       setConfirmSettle(true);
                     }}
                   >
-                    <Text className="text-white font-semibold">Lanjut: periksa ringkasan</Text>
+                    <Text className="text-white font-semibold">Verifikasi &amp; periksa ringkasan</Text>
                   </Button>
                 ) : (
                   /* Langkah konfirmasi: Finance membaca ringkasan sebelum jurnal dibuat */

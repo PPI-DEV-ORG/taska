@@ -97,6 +97,8 @@ export default function CashAdvancesScreen() {
 
   const w = mine.wallet;
   const pending = (w?.pendingSpend ?? 0) + (w?.pendingReport ?? 0);
+  // Dokumen petty cash tugas milik saya yang sedang berjalan (DICAIRKAN) agar "Catat Pemakaian" langsung terhubung ke dokumennya
+  const myActiveAdvances = rows.filter((r) => r.employeeId === Number(user?.id) && r.status === "DICAIRKAN");
   // Antrean Finance: laporan karyawan yang menunggu verifikasi (survey / pengiriman / proyek / lainnya)
   const toVerify = isFinance ? rows.filter((r) => r.status === "DILAPORKAN") : [];
 
@@ -161,7 +163,7 @@ export default function CashAdvancesScreen() {
             </Text>
           </View>
           <View className="flex-row flex-wrap gap-2">
-            <Button size="sm" onPress={() => setSpendOpen(true)} disabled={(w?.available ?? 0) <= 0}>
+            <Button size="sm" onPress={() => setSpendOpen(true)} disabled={(w?.available ?? 0) <= 0 && myActiveAdvances.length === 0}>
               <Receipt size={14} color="#fff" />
               <Text className="text-xs font-semibold text-white">Catat Pemakaian</Text>
             </Button>
@@ -303,7 +305,13 @@ export default function CashAdvancesScreen() {
         ) : null}
       </ScrollView>
 
-      <SpendPettyCashDialog open={spendOpen} onOpenChange={setSpendOpen} available={w?.available ?? 0} onSaved={() => void load()} />
+      <SpendPettyCashDialog
+        open={spendOpen}
+        onOpenChange={setSpendOpen}
+        available={w?.available ?? 0}
+        activeAdvances={myActiveAdvances}
+        onSaved={() => void load()}
+      />
       <TopUpPettyCashDialog
         mode={topUp?.mode ?? null}
         employee={topUp?.employee}
