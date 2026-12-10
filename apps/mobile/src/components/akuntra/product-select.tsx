@@ -36,6 +36,7 @@ export interface ProductSelectProps {
   error?: boolean;
   required?: boolean;
   filterNonService?: boolean;
+  onlySerial?: boolean;
   categoryFilter?: string;
   triggerClassName?: string;
   multiple?: boolean;
@@ -50,6 +51,7 @@ export function ProductSelect({
   placeholder,
   error,
   filterNonService = true,
+  onlySerial = false,
   categoryFilter,
   triggerClassName,
   multiple = false,
@@ -72,8 +74,11 @@ export function ProductSelect({
     if (filterNonService) {
       list = list.filter((p: any) => p.type !== "JASA" && p.jenisItem !== "Jasa");
     }
+    if (onlySerial) {
+      list = list.filter((p: any) => p.berSN || p.hasSerial);
+    }
     return list;
-  }, [data.products, filterNonService]);
+  }, [data.products, filterNonService, onlySerial]);
 
   const serials = React.useMemo(() => (data.serials ?? []) as any[], [data.serials]);
   const stockSummary = React.useMemo(() => (data.stockSummary ?? []) as any[], [data.stockSummary]);

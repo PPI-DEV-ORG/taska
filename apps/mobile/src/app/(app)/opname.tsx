@@ -9,6 +9,7 @@ import { PageHeader, Panel, Chip, FormField, EmptyState } from "@/components/aku
 import { StatusBadge } from "@/components/akuntra/status-badge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FormDialog, SearchableSelect } from "@/components/akuntra/dialogs";
+import { useSerialDbCheck } from "@/components/akuntra/serial-checker";
 import { Textarea } from "@/components/ui/textarea";
 import { useApp } from "@/store/app-store";
 import { api } from "@/services/api";
@@ -34,9 +35,34 @@ export default function StockOpnameScreen() {
   const [replaceReason, setReplaceReason] = React.useState("");
   const [replaceBusy, setReplaceBusy] = React.useState(false);
 
+  const trimmedNewSn = newSn.trim();
+  const newSnList = React.useMemo(
+    () => (trimmedNewSn ? [trimmedNewSn] : []),
+    [trimmedNewSn],
+  );
+  const { dbMatches: newSnDbMatches, checkingDb: checkingNewSnDb } = useSerialDbCheck(
+    newSnList,
+    replacementOpen && Boolean(trimmedNewSn),
+  );
+  const newSnSameAsOld = Boolean(
+    trimmedNewSn &&
+      oldSn.trim() &&
+      trimmedNewSn.toLowerCase() === (oldSn.split(" (")[0] ?? oldSn).trim().toLowerCase(),
+  );
+  const firstDbMatch = newSnDbMatches[0];
+  const newSnDuplicateError = newSnSameAsOld
+    ? "SN pengganti tidak boleh sama dengan SN lama."
+    : firstDbMatch
+      ? `SN "${firstDbMatch.sn}" sudah terdaftar di sistem${firstDbMatch.productName ? ` (${firstDbMatch.productName})` : ""}.`
+      : undefined;
+
   async function handleReplacement() {
     if (!oldSn.trim() || !newSn.trim() || !replaceReason.trim()) {
       toast("SN lama, SN baru pengganti, dan alasan wajib diisi", "danger");
+      return;
+    }
+    if (newSnDuplicateError) {
+      toast(newSnDuplicateError, "danger");
       return;
     }
     const cleanOld = (oldSn.split(" (")[0] ?? oldSn).trim();
@@ -511,7 +537,12 @@ export default function StockOpnameScreen() {
                 />
               </View>
             </FormField>
-            <FormField label="Serial Number Baru (Unit Pengganti)" required>
+            <FormField
+              label="Serial Number Baru (Unit Pengganti)"
+              required
+              error={newSnDuplicateError}
+              hint={checkingNewSnDb ? "Mengecek ketersediaan SN di sistem..." : undefined}
+            >
               <Input
                 value={newSn}
                 onChangeText={setNewSn}
@@ -530,7 +561,7 @@ export default function StockOpnameScreen() {
             <Button variant="outline" onPress={() => setReplacementOpen(false)} disabled={replaceBusy}>
               <Text>Batal</Text>
             </Button>
-            <Button onPress={handleReplacement} disabled={replaceBusy}>
+            <Button onPress={handleReplacement} disabled={replaceBusy || Boolean(newSnDuplicateError)}>
               <Text>{replaceBusy ? "Memproses..." : "Simpan Pergantian & Tambah Stok"}</Text>
             </Button>
           </DialogFooter>

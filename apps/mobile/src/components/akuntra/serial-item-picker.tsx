@@ -28,6 +28,12 @@ import {
 } from "@/components/ui/dialog";
 import { FormField } from "@/components/akuntra/basics";
 import { SearchableSelect, ProductSelect } from "@/components/akuntra/dialogs";
+import {
+  analyzeSerialInput,
+  dedupeSerialText,
+  useSerialDbCheck,
+  SerialCheckSummary,
+} from "@/components/akuntra/serial-checker";
 import { StatusBadge } from "@/components/akuntra/status-badge";
 import { useApp } from "@/store/app-store";
 import { api } from "@/services/api";
@@ -526,7 +532,14 @@ export function SerialItemPickerModal({
       .map((t) => t.trim().toUpperCase())
       .filter((t) => t.length > 0);
 
-    const uniqueTokens = Array.from(new Set(tokens));
+    const tokenCounts = new Map<string, number>();
+    for (const t of tokens) {
+      tokenCounts.set(t, (tokenCounts.get(t) ?? 0) + 1);
+    }
+    const inputDuplicates = Array.from(tokenCounts.entries())
+      .filter(([, count]) => count > 1)
+      .map(([sn, count]) => ({ sn, count }));
+    const uniqueTokens = Array.from(tokenCounts.keys());
     const matchedAvailable: number[] = [];
     const alreadySelected: number[] = [];
     const unavailable: string[] = [];
@@ -561,7 +574,10 @@ export function SerialItemPickerModal({
     }
 
     return {
+      rawCount: tokens.length,
       tokens: uniqueTokens,
+      inputDuplicates,
+      inputDuplicateCount: tokens.length - uniqueTokens.length,
       matchedAvailable,
       alreadySelected,
       unavailable,
@@ -1475,11 +1491,23 @@ export function SerialItemPickerModal({
             {multiScanAnalysis && (
               <View className="bg-panel/70 border border-border/80 rounded-lg p-2.5 gap-2">
                 <View className="flex-row items-center gap-1.5 flex-wrap">
-                  <View className="bg-primary/10 px-2 py-0.5 rounded">
-                    <Text className="text-[11px] font-bold text-primary">
-                      {multiScanAnalysis.tokens.length} Total SN
+                  <View className="bg-muted px-2 py-0.5 rounded">
+                    <Text className="text-[11px] font-semibold text-foreground">
+                      Di-scan: {multiScanAnalysis.rawCount}
                     </Text>
                   </View>
+                  <View className="bg-primary/10 px-2 py-0.5 rounded">
+                    <Text className="text-[11px] font-bold text-primary">
+                      {multiScanAnalysis.tokens.length} SN Unik
+                    </Text>
+                  </View>
+                  {multiScanAnalysis.inputDuplicateCount > 0 && (
+                    <View className="bg-amber-500/15 px-2 py-0.5 rounded">
+                      <Text className="text-[11px] font-bold text-amber-600">
+                        {multiScanAnalysis.inputDuplicateCount} Duplikat
+                      </Text>
+                    </View>
+                  )}
                   <View className="bg-emerald-500/10 px-2 py-0.5 rounded">
                     <Text className="text-[11px] font-bold text-emerald-600">
                       {multiScanAnalysis.matchedAvailable.length} Cocok & Siap Select
@@ -1508,6 +1536,22 @@ export function SerialItemPickerModal({
                   )}
                 </View>
 
+                {multiScanAnalysis.inputDuplicates.length > 0 && (
+                  <View className="flex-row items-center justify-between gap-2 flex-wrap">
+                    <Text className="text-[10px] text-amber-600 font-mono flex-1">
+                      Duplikat input: {multiScanAnalysis.inputDuplicates.slice(0, 6).map((d) => `${d.sn} (${d.count}x)`).join(", ")}
+                      {multiScanAnalysis.inputDuplicates.length > 6 ? ` (+${multiScanAnalysis.inputDuplicates.length - 6})` : ""}
+                    </Text>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-6 px-2"
+                      onPress={() => setMultiScanText((prev) => dedupeSerialText(prev))}
+                    >
+                      <Text className="text-[10px]">Hapus Duplikat</Text>
+                    </Button>
+                  </View>
+                )}
                 {multiScanAnalysis.matchedAvailable.length > 0 && (
                   <Text className="text-[11px] text-emerald-600 font-medium">
                     ✓ Klik &quot;Terapkan Selection&quot; untuk langsung memilih semua unit ini.
@@ -1559,7 +1603,14 @@ export function BatchSerialRegisterModal({
   defaultProductId,
   onSuccess,
 }: BatchModalProps) {
-  const { data, reload, toast } = useApp();
+  const { data, reload, refreshModule, toast } = useApp();
+
+  React.useEffect(() => {
+    if (!open) return;
+    if (!data.products || data.products.length === 0) void refreshModule("products");
+    if (!data.warehouses || data.warehouses.length === 0) void refreshModule("warehouses");
+    if (!data.serials || data.serials.length === 0) void refreshModule("serials");
+  }, [open, data.products, data.warehouses, data.serials, refreshModule]);
 
   const serialProducts = React.useMemo(
     () => ((data.products ?? []) as any[]).filter((p) => p.berSN || p.hasSerial),
@@ -1584,16 +1635,20 @@ export function BatchSerialRegisterModal({
     [serialProducts, productId],
   );
 
-  const parsedSnList = React.useMemo(() => {
-    return Array.from(
-      new Set(
-        snText
-          .split(/[\n,;]+/)
-          .map((s) => s.trim())
-          .filter(Boolean),
-      ),
-    );
-  }, [snText]);
+  const snAnalysis = React.useMemo(() => analyzeSerialInput(snText), [snText]);
+  const { dbMatches, checkingDb } = useSerialDbCheck(snAnalysis.uniqueSerials, open);
+  const dbMatchLowerSet = React.useMemo(
+    () => new Set(dbMatches.map((m) => m.sn.toLowerCase())),
+    [dbMatches],
+  );
+  const parsedSnList = React.useMemo(
+    () => snAnalysis.uniqueSerials.filter((sn) => !dbMatchLowerSet.has(sn.toLowerCase())),
+    [snAnalysis.uniqueSerials, dbMatchLowerSet],
+  );
+  const targetQtyNum = React.useMemo(() => {
+    const parsed = parseInt(genCount, 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  }, [genCount]);
 
   const handleAutoGenerate = () => {
     const cnt = Math.min(200, Math.max(1, parseInt(genCount, 10) || 10));
@@ -1630,10 +1685,10 @@ export function BatchSerialRegisterModal({
       });
       await reload();
       toast(
-        `Berhasil menambahkan ${res?.createdCount ?? parsedSnList.length} unit SN untuk ${selectedProduct?.nama || "produk"}.`,
+        `Berhasil menambahkan ${res?.addedCount ?? res?.createdCount ?? parsedSnList.length} unit SN untuk ${selectedProduct?.nama || "produk"}.`,
       );
       setSnText("");
-      onSuccess?.(res?.items ?? []);
+      onSuccess?.(res?.units ?? res?.items ?? []);
       onClose();
     } catch (e: any) {
       toast(e?.message || "Gagal menyimpan daftar SN", "danger");
@@ -1659,19 +1714,19 @@ export function BatchSerialRegisterModal({
           <View className="flex-row gap-2">
             <View className="flex-1">
               <FormField label="Produk Ber-SN" required>
-                <SearchableSelect
+                <ProductSelect
+                  onlySerial
+                  productId={productId}
                   value={selectedProduct ? `${selectedProduct.nama} (${selectedProduct.sku})` : ""}
-                  options={serialProducts.map((p) => `${p.nama} (${p.sku})`)}
-                  onChange={(val) => {
-                    const found = serialProducts.find(
-                      (p) => `${p.nama} (${p.sku})` === val || p.nama === val,
-                    );
+                  onChange={(found) => {
                     if (found) {
                       setProductId(String(found.id));
                       setGenPrefix(`${found.sku || "SN"}-`);
+                    } else {
+                      setProductId("");
                     }
                   }}
-                  placeholder="Pilih produk kamera / perangkat ber-SN..."
+                  placeholder="Pilih produk ber-SN dari tabel master..."
                 />
               </FormField>
             </View>
@@ -1722,17 +1777,29 @@ export function BatchSerialRegisterModal({
           </View>
 
           <FormField
-            label={`Daftar Serial Number (1 baris = 1 unit item SN) • ${parsedSnList.length} Unit siap disimpan`}
+            label="Daftar Serial Number (1 baris = 1 unit item SN)"
             required
           >
-            <Textarea
-              value={snText}
-              onChangeText={setSnText}
-              placeholder={
-                "Ketik atau tempel (paste) daftar SN di sini, pisahkan dengan baris baru (Enter) atau koma:\nUNV-CAM-001\nUNV-CAM-002\nUNV-CAM-003"
-              }
-              numberOfLines={6}
-            />
+            <View className="gap-2">
+              <SerialCheckSummary
+                analysis={snAnalysis}
+                dbMatches={dbMatches}
+                checkingDb={checkingDb}
+                targetQty={targetQtyNum}
+                onRemoveDuplicates={() => setSnText((prev) => dedupeSerialText(prev))}
+                onRemoveExistingDb={() =>
+                  setSnText((prev) => dedupeSerialText(prev, dbMatchLowerSet))
+                }
+              />
+              <Textarea
+                value={snText}
+                onChangeText={setSnText}
+                placeholder={
+                  "Ketik atau tempel (paste) daftar SN di sini, pisahkan dengan baris baru (Enter) atau koma:\nUNV-CAM-001\nUNV-CAM-002\nUNV-CAM-003"
+                }
+                numberOfLines={6}
+              />
+            </View>
           </FormField>
         </View>
 
@@ -1740,7 +1807,7 @@ export function BatchSerialRegisterModal({
           <Button variant="outline" onPress={onClose}>
             <Text>Batal</Text>
           </Button>
-          <Button disabled={saving} onPress={handleSaveBatch}>
+          <Button disabled={saving || parsedSnList.length === 0} onPress={handleSaveBatch}>
             <Check size={15} color={colors.background} />
             <Text>{saving ? "Menyimpan..." : `Simpan ${parsedSnList.length} Unit SN`}</Text>
           </Button>

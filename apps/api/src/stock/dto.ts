@@ -1,5 +1,6 @@
 import { Transform, Type } from "class-transformer";
 import {
+  ArrayMaxSize,
   IsArray,
   IsDateString,
   IsIn,
@@ -136,6 +137,13 @@ export class CreateSerialBatchDto {
 
   @IsOptional() @IsString()
   note?: string;
+}
+
+export class CheckSerialDuplicatesDto {
+  @IsArray({ message: "Daftar serial number harus berupa array" })
+  @ArrayMaxSize(500, { message: "Maksimal 500 serial number per pengecekan" })
+  @IsString({ each: true, message: "Setiap serial number harus berupa teks" })
+  serials!: string[];
 }
 
 export class SerialStatusDto {

@@ -410,6 +410,41 @@ export default function NewDeliveryNoteScreen() {
   } | null>(null);
   const scanInputRef = React.useRef<React.ComponentRef<typeof TextInput>>(null);
 
+  const deliverySnSummary = React.useMemo(() => {
+    let totalUnits = 0;
+    const snCounts = new Map<string, { sn: string; count: number }>();
+    for (const it of items) {
+      totalUnits += Number(it.qty) || 1;
+      const sns: string[] = [];
+      if (Array.isArray(it.serialNumbers) && it.serialNumbers.length > 0) {
+        for (const s of it.serialNumbers) {
+          const clean = String(s || "").trim();
+          if (clean) sns.push(clean);
+        }
+      } else {
+        const match = String(it.item || "").match(/\(SN:\s*([^)]+)\)/i);
+        if (match?.[1]) {
+          for (const part of match[1].split(",")) {
+            const clean = part.trim();
+            if (clean) sns.push(clean);
+          }
+        }
+      }
+      for (const sn of sns) {
+        const key = sn.toLowerCase();
+        const prev = snCounts.get(key);
+        if (prev) prev.count += 1;
+        else snCounts.set(key, { sn, count: 1 });
+      }
+    }
+    const duplicateSns = Array.from(snCounts.values()).filter((e) => e.count > 1);
+    return {
+      totalUnits,
+      scannedSnCount: snCounts.size,
+      duplicateSns,
+    };
+  }, [items]);
+
   const activeProject = React.useMemo(() => {
     if (!selectedProject || selectedProject === "-") return null;
     return (data.projects ?? []).find((p) => {
@@ -768,6 +803,14 @@ export default function NewDeliveryNoteScreen() {
 
     if (editId && isCancelled) {
       toast("Surat jalan yang dibatalkan tidak dapat diubah", "danger");
+      return;
+    }
+
+    if (hasGoods && deliverySnSummary.duplicateSns.length > 0) {
+      toast(
+        `Terdapat SN duplikat di daftar barang: ${deliverySnSummary.duplicateSns.slice(0, 3).map((d) => d.sn).join(", ")}. Hapus duplikat sebelum menyimpan.`,
+        "danger",
+      );
       return;
     }
 
@@ -1177,6 +1220,44 @@ export default function NewDeliveryNoteScreen() {
                   </Text>
                 </View>
               )}
+
+              <View className="flex-row flex-wrap items-center gap-1.5 pt-0.5">
+                <View className="rounded-lg border border-border bg-background px-2 py-0.5">
+                  <Text className="text-[11px] font-medium text-foreground">
+                    Total Unit: {deliverySnSummary.totalUnits}
+                  </Text>
+                </View>
+                <View className="rounded-lg border border-primary/30 bg-primary/10 px-2 py-0.5">
+                  <Text className="text-[11px] font-semibold text-primary">
+                    SN Ter-scan: {deliverySnSummary.scannedSnCount}
+                  </Text>
+                </View>
+                <View
+                  className={`rounded-lg border px-2 py-0.5 ${
+                    deliverySnSummary.duplicateSns.length > 0
+                      ? "border-rose-500/40 bg-rose-500/15"
+                      : "border-border bg-background"
+                  }`}
+                >
+                  <Text
+                    className={`text-[11px] ${
+                      deliverySnSummary.duplicateSns.length > 0
+                        ? "font-semibold text-rose-600 dark:text-rose-400"
+                        : "font-medium text-muted-foreground"
+                    }`}
+                  >
+                    Duplikat SN: {deliverySnSummary.duplicateSns.length}
+                  </Text>
+                </View>
+              </View>
+              {deliverySnSummary.duplicateSns.length > 0 ? (
+                <View className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5">
+                  <Text className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                    SN duplikat terdeteksi:{" "}
+                    {deliverySnSummary.duplicateSns.map((d) => `${d.sn} (${d.count}x)`).join(", ")}
+                  </Text>
+                </View>
+              ) : null}
             </View>
             ) : null}
 

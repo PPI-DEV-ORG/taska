@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Text } from "@/components/ui/text";
 import { Panel, FormField } from "@/components/akuntra/basics";
 import { SearchableSelect } from "@/components/akuntra/dialogs";
+import { useSerialDbCheck } from "@/components/akuntra/serial-checker";
 import { StatusBadge } from "@/components/akuntra/status-badge";
 import {
   Dialog,
@@ -49,13 +50,38 @@ export function DamageReportExtras({
     (row.sn && row.sn !== "-")
   );
   const alreadyReplaced = row.snPengganti && row.snPengganti !== "-";
+  const trimmedNewSn = newSn.trim();
+  const newSnList = React.useMemo(
+    () => (trimmedNewSn ? [trimmedNewSn] : []),
+    [trimmedNewSn],
+  );
+  const { dbMatches: newSnDbMatches, checkingDb: checkingNewSnDb } = useSerialDbCheck(
+    newSnList,
+    replaceOpen && isSerialProduct && Boolean(trimmedNewSn),
+  );
+  const newSnSameAsOld = Boolean(
+    trimmedNewSn &&
+      row.sn &&
+      row.sn !== "-" &&
+      trimmedNewSn.toLowerCase() === String(row.sn).trim().toLowerCase(),
+  );
+  const firstDbMatch = newSnDbMatches[0];
+  const newSnDuplicateError = newSnSameAsOld
+    ? "SN pengganti tidak boleh sama dengan SN lama."
+    : firstDbMatch
+      ? `SN "${firstDbMatch.sn}" sudah terdaftar di sistem${firstDbMatch.productName ? ` (${firstDbMatch.productName})` : ""}.`
+      : undefined;
 
   async function handleReceiveReplacement() {
-    if (isSerialProduct && !newSn.trim()) {
+    if (isSerialProduct && !trimmedNewSn) {
       toast(
         "Masukkan nomor Serial Number (SN) baru untuk unit pengganti",
         "danger",
       );
+      return;
+    }
+    if (isSerialProduct && newSnDuplicateError) {
+      toast(newSnDuplicateError, "danger");
       return;
     }
     const wh =
@@ -193,6 +219,8 @@ export function DamageReportExtras({
               <FormField
                 label="Serial Number (SN) Unit Pengganti Baru"
                 required
+                error={newSnDuplicateError}
+                hint={checkingNewSnDb ? "Mengecek ketersediaan SN di sistem..." : undefined}
               >
                 <Input
                   value={newSn}
@@ -241,7 +269,10 @@ export function DamageReportExtras({
             >
               <Text>Batal</Text>
             </Button>
-            <Button onPress={handleReceiveReplacement} disabled={busy}>
+            <Button
+              onPress={handleReceiveReplacement}
+              disabled={busy || (isSerialProduct && Boolean(newSnDuplicateError))}
+            >
               <Text>{busy ? "Memproses..." : "Simpan & Tambah ke Stok"}</Text>
             </Button>
           </DialogFooter>

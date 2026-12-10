@@ -6,6 +6,7 @@ import { Text } from "@/components/ui/text";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { FormField } from "@/components/akuntra/basics";
 import { SearchableSelect } from "@/components/akuntra/dialogs";
+import { useSerialDbCheck } from "@/components/akuntra/serial-checker";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/services/api";
 
@@ -30,9 +31,34 @@ function StockReplacementDialogContent({
   const [newSn, setNewSn] = React.useState("");
   const [replaceReason, setReplaceReason] = React.useState("");
 
+  const trimmedNewSn = newSn.trim();
+  const newSnList = React.useMemo(
+    () => (trimmedNewSn ? [trimmedNewSn] : []),
+    [trimmedNewSn],
+  );
+  const { dbMatches: newSnDbMatches, checkingDb: checkingNewSnDb } = useSerialDbCheck(
+    newSnList,
+    open && Boolean(trimmedNewSn),
+  );
+  const newSnSameAsOld = Boolean(
+    trimmedNewSn &&
+      oldSn.trim() &&
+      trimmedNewSn.toLowerCase() === (oldSn.split(" (")[0] ?? oldSn).trim().toLowerCase(),
+  );
+  const firstDbMatch = newSnDbMatches[0];
+  const newSnDuplicateError = newSnSameAsOld
+    ? "SN pengganti tidak boleh sama dengan SN lama."
+    : firstDbMatch
+      ? `SN "${firstDbMatch.sn}" sudah terdaftar di sistem${firstDbMatch.productName ? ` (${firstDbMatch.productName})` : ""}.`
+      : undefined;
+
   async function handleReplacement() {
     if (!oldSn || !newSn || !replaceReason.trim()) {
       toast("Semua field unit pengganti wajib diisi", "danger");
+      return;
+    }
+    if (newSnDuplicateError) {
+      toast(newSnDuplicateError, "danger");
       return;
     }
     const unit = serials.find((s) => String(s.sn) === oldSn.trim());
@@ -85,7 +111,12 @@ function StockReplacementDialogContent({
             />
           </View>
         </FormField>
-        <FormField label="Serial Number Baru (Unit Pengganti)" required>
+        <FormField
+          label="Serial Number Baru (Unit Pengganti)"
+          required
+          error={newSnDuplicateError}
+          hint={checkingNewSnDb ? "Mengecek ketersediaan SN di sistem..." : undefined}
+        >
           <Input
             value={newSn}
             onChangeText={setNewSn}
@@ -104,7 +135,7 @@ function StockReplacementDialogContent({
         <Button variant="outline" onPress={() => onOpenChange(false)}>
           <Text>Batal</Text>
         </Button>
-        <Button onPress={handleReplacement}>
+        <Button onPress={handleReplacement} disabled={Boolean(newSnDuplicateError)}>
           <Text>Simpan Unit Pengganti</Text>
         </Button>
       </DialogFooter>
