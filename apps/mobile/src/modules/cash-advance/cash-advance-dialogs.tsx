@@ -387,6 +387,30 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
   const [disDate, setDisDate] = React.useState(today());
   const [disFileId, setDisFileId] = React.useState<number | null>(null);
   const [disEmployee, setDisEmployee] = React.useState<{ id: string; name: string } | null>(null);
+  const [holderWallet, setHolderWallet] = React.useState<{ empId: number; balance: number; available: number } | null>(null);
+  const targetWalletEmpId = disEmployee ? Number(disEmployee.id) : row?.employeeId ?? null;
+  const shouldFetchHolderWallet = isFinance && !!row && ["DIAJUKAN", "DISETUJUI"].includes(row.status) && !!targetWalletEmpId;
+
+  React.useEffect(() => {
+    if (!shouldFetchHolderWallet || !targetWalletEmpId) return;
+    let alive = true;
+    api<{ mine: { balance: number; available: number } | null }>("GET", `/cash-advances/wallet?employeeId=${targetWalletEmpId}`)
+      .then((res) => {
+        if (alive) {
+          setHolderWallet(
+            res?.mine ? { empId: targetWalletEmpId, balance: res.mine.balance, available: res.mine.available } : null,
+          );
+        }
+      })
+      .catch(() => {
+        if (alive) setHolderWallet(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [shouldFetchHolderWallet, targetWalletEmpId]);
+  const activeHolderWallet =
+    shouldFetchHolderWallet && holderWallet && holderWallet.empId === targetWalletEmpId ? holderWallet : null;
   const [itDate, setItDate] = React.useState(today());
   const [itDesc, setItDesc] = React.useState("");
   const [itAmount, setItAmount] = React.useState("");
@@ -798,6 +822,16 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
           {canDisburse && panel === "disburse" ? (
             <View className="rounded-xl border border-primary/40 p-3 gap-3">
               <Text className="text-sm font-semibold text-foreground">Setujui & cairkan</Text>
+              {activeHolderWallet && (activeHolderWallet.available > 0 || activeHolderWallet.balance > 0) ? (
+                <View className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 gap-1">
+                  <Text className="text-xs font-semibold text-foreground">
+                    {disEmployee?.name ?? row.employee.name} masih memegang saldo petty cash {rupiah(activeHolderWallet.balance)}
+                  </Text>
+                  <Text className="text-[11px] text-muted-foreground">
+                    Siap pakai {rupiah(activeHolderWallet.available)}. Pertimbangkan mengurangi nominal transfer atau minta memakai saldo yang ada.
+                  </Text>
+                </View>
+              ) : null}
               <FormField label="1. Nominal diberikan (Rp)" hint={`Diajukan ${rupiah(row.amount)}. Ubah bila disetujui lebih kecil.`}>
                 <Input
                   value={disAmount}
