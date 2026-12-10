@@ -689,7 +689,7 @@ export const MODULES: Record<string, ModuleDef> = {
     createFields: [
       { key: "nominal", label: "Nominal pengeluaran (Rp)", type: "number", required: true },
       { key: "kategori", label: "Kategori pengeluaran", type: "select", required: true, options: [] },
-      { key: "sumberDana", label: "Sumber pendanaan", type: "select", options: ["Dana Perusahaan", "Talangan Pribadi (Reimbursement)"] },
+      { key: "sumberDana", label: "Sumber pendanaan", type: "select", options: ["Dana Perusahaan", "Talangan Pribadi (Reimbursement)", "Saldo Petty Cash", "Kas Proyek / Petty Cash"] },
       { key: "project", label: "Proyek terkait (opsional)", type: "select", options: ["-"] },
       { key: "survey", label: "Survey terkait (opsional)", type: "select", options: ["-"] },
       { key: "pocReport", label: "Kegiatan POC / Demo terkait (opsional)", type: "select", options: ["-"] },
