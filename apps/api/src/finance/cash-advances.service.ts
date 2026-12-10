@@ -769,7 +769,20 @@ export class CashAdvancesService {
       0,
       (wallet?.balance ?? 0) - disbursed - ((wallet?.pendingReport ?? 0) - reported) - (wallet?.pendingSpend ?? 0),
     );
-    const split = splitSettlement({ spent, disbursed, leftoverAction, shortageFrom, walletBalanceBefore: walletBefore });
+    const leftover = Math.max(0, disbursed - spent);
+    if (leftoverAction === "RETURN" && dto.returnAmount != null && dto.returnAmount > leftover) {
+      throw new BadRequestException(
+        `Nominal dikembalikan tidak boleh melebihi sisa petty cash Rp${leftover.toLocaleString("id-ID")}`,
+      );
+    }
+    const split = splitSettlement({
+      spent,
+      disbursed,
+      leftoverAction,
+      returnAmount: dto.returnAmount,
+      shortageFrom,
+      walletBalanceBefore: walletBefore,
+    });
 
     if (split.returned > 0 && !dto.returnAccountCode) throw new BadRequestException("Pilih akun kas/bank tujuan pengembalian sisa petty cash");
     if (split.reimbursed > 0 && !dto.reimburseAccountCode) throw new BadRequestException("Pilih akun kas/bank untuk membayar kekurangan biaya ke karyawan");
