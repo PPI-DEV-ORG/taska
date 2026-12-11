@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Alert, Linking, ScrollView, TouchableOpacity, View } from "react-native";
+import { Linking, ScrollView, TouchableOpacity, View } from "react-native";
 import { NativeTextInput as TextInput } from "@/components/ui/native-text-input";
 import {
   ArrowUpCircle,
@@ -27,7 +27,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { SearchableSelect } from "@/components/akuntra/dialogs";
+import { ConfirmDialog, SearchableSelect } from "@/components/akuntra/dialogs";
 import { FileUploader, type FileUploaderHandle } from "@/components/akuntra/file-uploader";
 import { colors } from "@/tokens";
 import { api, apiBase, appendAccessToken } from "@/services/api";
@@ -146,6 +146,8 @@ function DetailContent({
   const [busyAction, setBusyAction] = React.useState("");
 
   const canApprove = hasUserPermission(user, "subscriptions", "V");
+  const canPostJournal =
+    hasUserPermission(user, "accounting", "C") || hasUserPermission(user, "accounting", "V");
 
   const load = React.useCallback(async () => {
     setLoading(true);
@@ -208,6 +210,10 @@ function DetailContent({
           `${row.periodYear}-${String(row.periodMonth).padStart(2, "0")}` === prepaidPeriod,
       )
       .map((row) => row.id);
+    if (scheduleIds.length === 0) {
+      toast(`Tidak ada jadwal amortisasi yang belum diposting untuk periode ${prepaidPeriod}`, "danger");
+      return;
+    }
     await runAction(
       "prepaid-post",
       () =>
@@ -280,28 +286,33 @@ function DetailContent({
     }
   }
 
-  async function removeDocument(documentId: number) {
+  const [confirmDocId, setConfirmDocId] = React.useState<number | null>(null);
+  const [confirmCancel, setConfirmCancel] = React.useState<{
+    requestId: number;
+    code: string;
+    status: "APPROVED" | "REJECTED" | "EXECUTED";
+  } | null>(null);
+
+  function removeDocument(documentId: number) {
     if (!sub) return;
-    Alert.alert("Hapus Dokumen", "Dokumen akan dihapus dari langganan ini.", [
-      { text: "Batal", style: "cancel" },
-      {
-        text: "Hapus",
-        style: "destructive",
-        onPress: async () => {
-          try {
-            await api.delete(`/subscriptions/${sub.id}/documents/${documentId}`);
-            toast("Dokumen dihapus");
-            await load();
-            onRefresh();
-          } catch (e: any) {
-            toast(e?.message ?? "Gagal menghapus dokumen", "danger");
-          }
-        },
-      },
-    ]);
+    setConfirmDocId(documentId);
   }
 
-  async function decideCancellation(requestId: number, status: "APPROVED" | "REJECTED" | "EXECUTED") {
+  async function executeRemoveDocument() {
+    if (!sub || confirmDocId == null) return;
+    const docId = confirmDocId;
+    setConfirmDocId(null);
+    try {
+      await api.delete(`/subscriptions/${sub.id}/documents/${docId}`);
+      toast("Dokumen dihapus");
+      await load();
+      onRefresh();
+    } catch (e: any) {
+      toast(e?.message ?? "Gagal menghapus dokumen", "danger");
+    }
+  }
+
+  function decideCancellation(requestId: number, status: "APPROVED" | "REJECTED" | "EXECUTED") {
     if (!sub) return;
     const request = sub.cancellationRequests?.find((r) => r.id === requestId);
     if (!request) return;
@@ -319,31 +330,23 @@ function DetailContent({
         return;
       }
     }
-    const label =
-      status === "APPROVED" ? "Setujui" : status === "REJECTED" ? "Tolak" : "Eksekusi";
-    Alert.alert(
-      `${label} Pembatalan`,
-      `Yakin ingin ${label.toLowerCase()} permintaan pembatalan ${request.cancellationCode}?`,
-      [
-        { text: "Batal", style: "cancel" },
-        {
-          text: label,
-          style: status === "REJECTED" ? "destructive" : "default",
-          onPress: async () => {
-            try {
-              await api.post(`/subscriptions/${sub.id}/cancellation/${requestId}/decision`, {
-                status,
-              });
-              toast(`Pembatalan ${status.toLowerCase()}`);
-              await load();
-              onRefresh();
-            } catch (e: any) {
-              toast(e?.message ?? "Gagal memproses pembatalan", "danger");
-            }
-          },
-        },
-      ],
-    );
+    setConfirmCancel({ requestId, code: request.cancellationCode, status });
+  }
+
+  async function executeDecideCancellation() {
+    if (!sub || !confirmCancel) return;
+    const { requestId, status } = confirmCancel;
+    setConfirmCancel(null);
+    try {
+      await api.post(`/subscriptions/${sub.id}/cancellation/${requestId}/decision`, {
+        status,
+      });
+      toast(`Pembatalan ${status.toLowerCase()}`);
+      await load();
+      onRefresh();
+    } catch (e: any) {
+      toast(e?.message ?? "Gagal memproses pembatalan", "danger");
+    }
   }
 
   if (loading || !sub) {
@@ -366,7 +369,7 @@ function DetailContent({
   const periodStart = sub.startDate ? String(sub.startDate).slice(0, 10) : null;
   const currentPeriod = periodStart ? periodStart.slice(0, 7) : null;
   const paidTotal = payments
-    .filter((p) => !["CANCELLED", "REFUNDED"].includes(p.paymentStatus))
+    .filter((p) => p.paymentStatus === "PAID")
     .filter(
       (p) =>
         !periodStart ||
@@ -379,7 +382,7 @@ function DetailContent({
   const unpostedSchedules = (sub.prepaidSchedules ?? []).filter((row) => !row.isPosted);
   const periodOptions = Array.from(
     new Set(
-      (sub.prepaidSchedules ?? []).map(
+      unpostedSchedules.map(
         (row) => `${row.periodYear}-${String(row.periodMonth).padStart(2, "0")}`,
       ),
     ),
@@ -676,22 +679,26 @@ function DetailContent({
                     <Button variant="outline" size="sm" onPress={generatePrepaid} disabled={busyAction === "prepaid-generate"}>
                       <Text className="text-[11px]">{busyAction === "prepaid-generate" ? "Membuat..." : "Generate Jadwal"}</Text>
                     </Button>
-                    <View className="w-36">
-                      <SearchableSelect
-                        value={prepaidPeriod}
-                        options={periodOptions}
-                        onChange={setPrepaidPeriod}
-                        placeholder="Pilih periode"
-                        className="h-8 rounded-lg border-border/80 bg-card"
-                      />
-                    </View>
-                    <Button
-                      size="sm"
-                      onPress={postPrepaid}
-                      disabled={!prepaidPeriod || busyAction === "prepaid-post"}
-                    >
-                      <Text className="text-[11px]">{busyAction === "prepaid-post" ? "Posting..." : "Posting Jurnal"}</Text>
-                    </Button>
+                    {canPostJournal ? (
+                      <>
+                        <View className="w-36">
+                          <SearchableSelect
+                            value={prepaidPeriod}
+                            options={periodOptions}
+                            onChange={setPrepaidPeriod}
+                            placeholder="Pilih periode"
+                            className="h-8 rounded-lg border-border/80 bg-card"
+                          />
+                        </View>
+                        <Button
+                          size="sm"
+                          onPress={postPrepaid}
+                          disabled={!prepaidPeriod || busyAction === "prepaid-post"}
+                        >
+                          <Text className="text-[11px]">{busyAction === "prepaid-post" ? "Posting..." : "Posting Jurnal"}</Text>
+                        </Button>
+                      </>
+                    ) : null}
                   </View>
                 </View>
                 <DetailTable
@@ -979,6 +986,40 @@ function DetailContent({
           ) : null}
         </ScrollView>
       </DialogContent>
+      <ConfirmDialog
+        open={confirmDocId !== null}
+        title="Hapus Dokumen?"
+        description="Dokumen akan dihapus permanen dari langganan ini."
+        confirmLabel="Hapus"
+        destructive
+        onOpenChange={(open) => { if (!open) setConfirmDocId(null); }}
+        onConfirm={executeRemoveDocument}
+      />
+      <ConfirmDialog
+        open={Boolean(confirmCancel)}
+        title={
+          confirmCancel?.status === "APPROVED"
+            ? "Setujui Pembatalan?"
+            : confirmCancel?.status === "REJECTED"
+              ? "Tolak Pembatalan?"
+              : "Eksekusi Pembatalan?"
+        }
+        description={
+          confirmCancel
+            ? `Yakin ingin memproses permintaan pembatalan ${confirmCancel.code}?`
+            : ""
+        }
+        confirmLabel={
+          confirmCancel?.status === "APPROVED"
+            ? "Setujui"
+            : confirmCancel?.status === "REJECTED"
+              ? "Tolak"
+              : "Eksekusi"
+        }
+        destructive={confirmCancel?.status === "REJECTED"}
+        onOpenChange={(open) => { if (!open) setConfirmCancel(null); }}
+        onConfirm={executeDecideCancellation}
+      />
     </Dialog>
   );
 }

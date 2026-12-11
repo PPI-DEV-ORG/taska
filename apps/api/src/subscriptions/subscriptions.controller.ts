@@ -42,8 +42,8 @@ export class SubscriptionsController {
   // ───────────────────────────── Dashboard ─────────────────────────────
   @Get("dashboard")
   @Require("subscriptions", "L")
-  getDashboard() {
-    return this.service.getDashboard();
+  getDashboard(@CurrentUser() user: RequestUser) {
+    return this.service.getDashboard(user);
   }
 
   // ───────────────────────────── Master kategori & provider ─────────────────────────────
@@ -122,8 +122,8 @@ export class SubscriptionsController {
   // ───────────────────────────── Recurring expense draft ─────────────────────────────
   @Get("billing-drafts")
   @Require("subscriptions", "L")
-  listBillingDrafts(@Query() query: SubscriptionQuery) {
-    return this.service.listBillingDrafts(query);
+  listBillingDrafts(@Query() query: SubscriptionQuery, @CurrentUser() user: RequestUser) {
+    return this.service.listBillingDrafts(query, user);
   }
 
   @Post("billing-drafts/:draftId/confirm")
@@ -155,21 +155,22 @@ export class SubscriptionsController {
   report(
     @Param("type") type: string,
     @Query() query: SubscriptionReportQuery,
+    @CurrentUser() user: RequestUser,
   ) {
-    return this.service.report(type, query);
+    return this.service.report(type, query, user);
   }
 
   // ───────────────────────────── Registry ─────────────────────────────
   @Get()
   @Require("subscriptions", "L")
-  list(@Query() query: SubscriptionQuery) {
-    return this.service.list(query);
+  list(@Query() query: SubscriptionQuery, @CurrentUser() user: RequestUser) {
+    return this.service.list(query, user);
   }
 
   @Get(":id")
   @Require("subscriptions", "L")
-  get(@Param("id", ParseIntPipe) id: number) {
-    return this.service.get(id);
+  get(@Param("id", ParseIntPipe) id: number, @CurrentUser() user: RequestUser) {
+    return this.service.get(id, user);
   }
 
   @Post()

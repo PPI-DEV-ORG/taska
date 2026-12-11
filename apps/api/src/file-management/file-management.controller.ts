@@ -24,7 +24,7 @@ import { FileMigrationService, type StartDriveMigrationDto, type StartMigrationD
 import { FileSchedulerService, type CreateScheduleDto } from "./scheduler.service.js";
 import { CurrentUser, type RequestUser } from "../common/decorators/current-user.decorator.js";
 import { Require } from "../common/decorators/require-permission.decorator.js";
-import { isSafeInlineMime } from "../common/utils/upload.js";
+import { contentDispositionHeader, isSafeInlineMime } from "../common/utils/upload.js";
 import { Public } from "../common/decorators/public.decorator.js";
 
 type Uploaded = { buffer: Buffer; originalname?: string; mimetype?: string };
@@ -341,7 +341,7 @@ export class FileShareController {
     res.setHeader("Content-Type", result.mimeType);
     res.setHeader("Content-Length", result.size);
     res.setHeader("X-Content-Type-Options", "nosniff");
-    res.setHeader("Content-Disposition", `${disposition}; filename="${encodeURIComponent(result.fileName)}"`);
+    res.setHeader("Content-Disposition", contentDispositionHeader(disposition, result.fileName));
     res.end(result.buffer);
   }
 }

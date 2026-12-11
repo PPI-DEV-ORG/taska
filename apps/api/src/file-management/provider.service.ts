@@ -559,6 +559,14 @@ export class FileProviderService implements OnModuleInit {
         `Provider '${row.name}' tidak dapat dihapus karena masih menyimpan ${row._count.locations} lokasi file. Migrasikan seluruh file terlebih dahulu.`,
       );
     }
+    const driveFileCount = await this.prisma.main.driveFile.count({
+      where: { providerId: id, deletedAt: null },
+    });
+    if (driveFileCount > 0) {
+      throw new BadRequestException(
+        `Provider '${row.name}' tidak dapat dihapus karena masih menyimpan ${driveFileCount} berkas Dokumen Umum. Migrasikan berkas terlebih dahulu.`,
+      );
+    }
     if (row.isDefault) {
       throw new BadRequestException("Provider default tidak dapat dihapus. Pindahkan default ke provider lain terlebih dahulu.");
     }

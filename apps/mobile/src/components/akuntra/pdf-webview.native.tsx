@@ -153,9 +153,16 @@ const PDF_JS_HTML = `<!DOCTYPE html>
 
 export function PdfWebView({ url, onError }: PdfWebViewProps) {
   const webViewRef = React.useRef<React.ComponentRef<typeof WebView>>(null);
+  const [prevUrl, setPrevUrl] = React.useState(url);
   const [loading, setLoading] = React.useState(true);
   const [base64Data, setBase64Data] = React.useState<string | null>(null);
   const [webViewReady, setWebViewReady] = React.useState(false);
+  if (prevUrl !== url) {
+    setPrevUrl(url);
+    setLoading(true);
+    setBase64Data(null);
+    setWebViewReady(false);
+  }
   const injectedRef = React.useRef(false);
   const onErrorRef = React.useRef(onError);
   React.useEffect(() => {
@@ -167,10 +174,10 @@ export function PdfWebView({ url, onError }: PdfWebViewProps) {
   // Pada Android, unduh PDF ke cache privat aplikasi (tidak masuk folder Download HP)
   // lalu kirim ke WebView lokal secara bertahap agar tidak terkena batas ukuran Binder.
   React.useEffect(() => {
+    injectedRef.current = false;
     if (!isAndroid || !url) return;
     let cancelled = false;
     let tempUri: string | null = null;
-    injectedRef.current = false;
 
     (async () => {
       try {
@@ -188,6 +195,10 @@ export function PdfWebView({ url, onError }: PdfWebViewProps) {
             throw new Error(`Gagal memuat PDF (HTTP ${res.status})`);
           }
           readUri = res.uri;
+        }
+        const info = await FileSystem.getInfoAsync(readUri);
+        if (info.exists && typeof info.size === "number" && info.size > 10 * 1024 * 1024) {
+          throw new Error("Ukuran PDF melebihi 10 MB untuk pratinjau langsung. Gunakan tombol Unduh atau Buka di aplikasi PDF.");
         }
         const b64 = await FileSystem.readAsStringAsync(readUri, {
           encoding: FileSystem.EncodingType.Base64,

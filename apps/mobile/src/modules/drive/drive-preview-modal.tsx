@@ -7,6 +7,9 @@ import { colors } from "@/tokens";
 import { api, apiBase, getAccess } from "@/services/api";
 import { useApp } from "@/store/app-store";
 import { formatBytes } from "@/modules/file-management/file-ui";
+import { PdfWebView } from "@/components/akuntra/pdf-webview";
+import { openFilePreview } from "@/components/akuntra/file-preview-modal";
+import { copyOrShareText } from "@/lib/copy-text";
 import {
   Download,
   ExternalLink,
@@ -67,6 +70,7 @@ export function DrivePreviewModal({
   const [blobUrl, setBlobUrl] = React.useState<string | null>(null);
   const [activeSheet, setActiveSheet] = React.useState(0);
   const [error, setError] = React.useState<string | null>(null);
+  const [renderError, setRenderError] = React.useState<string | null>(null);
   const [downloading, setDownloading] = React.useState(false);
 
   React.useEffect(() => {
@@ -77,6 +81,7 @@ export function DrivePreviewModal({
       if (!visible || !file) return;
       setLoading(true);
       setError(null);
+      setRenderError(null);
       setPreview(null);
       setBlobUrl(null);
       setActiveSheet(0);
@@ -151,12 +156,10 @@ export function DrivePreviewModal({
   };
 
   const handleCopyText = async (content: string) => {
-    try {
-      if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(content);
-        toast("Isi teks disalin ke clipboard.", "success");
-      }
-    } catch {
+    const res = await copyOrShareText(content, file?.name);
+    if (res === "copied") {
+      toast("Isi teks disalin ke clipboard.", "success");
+    } else if (res === "failed") {
       toast("Gagal menyalin teks.", "danger");
     }
   };
@@ -251,10 +254,19 @@ export function DrivePreviewModal({
             </View>
           ) : !preview ? null : preview.kind === "image" ? (
             <View className="rounded-2xl border border-border overflow-hidden bg-muted/20 items-center justify-center p-2">
-              {Platform.OS === "web" && blobUrl ? (
+              {renderError ? (
+                <View className="py-10 px-4 items-center gap-2">
+                  <Text className="text-xs text-muted-foreground text-center">{renderError}</Text>
+                  <Button size="sm" variant="outline" onPress={() => void handleDownload()} className="gap-1.5 mt-1">
+                    <Download size={13} color={colors.primary} />
+                    <Text className="text-xs font-semibold">Unduh Berkas</Text>
+                  </Button>
+                </View>
+              ) : Platform.OS === "web" && blobUrl ? (
                 <img
                   src={blobUrl}
                   alt={file.name}
+                  onError={() => setRenderError("Gagal menampilkan gambar.")}
                   style={{ maxWidth: "100%", maxHeight: "56vh", objectFit: "contain", borderRadius: 10 }}
                 />
               ) : (
@@ -262,6 +274,7 @@ export function DrivePreviewModal({
                   source={{ uri: nativeContentUri, headers: authHeader }}
                   style={{ width: "100%", height: 340 }}
                   resizeMode="contain"
+                  onError={() => setRenderError("Gagal menampilkan gambar.")}
                 />
               )}
               <View className="mt-2 flex-row justify-end w-full">
@@ -275,27 +288,51 @@ export function DrivePreviewModal({
             <View className="rounded-2xl border border-border overflow-hidden bg-card">
               <View className="flex-row items-center justify-between px-3 py-2 bg-muted/30 border-b border-border/60">
                 <Text className="text-xs font-bold text-foreground">Pratinjau PDF</Text>
-                <Button size="sm" variant="ghost" onPress={() => void handleOpenExternal()} className="h-7 gap-1 px-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onPress={() => {
+                    if (Platform.OS === "web") {
+                      void handleOpenExternal();
+                    } else {
+                      openFilePreview({
+                        url: nativeContentUri,
+                        fileName: file.name,
+                        mimeType: file.mimeType || "application/pdf",
+                        title: file.name,
+                      });
+                    }
+                  }}
+                  className="h-7 gap-1 px-2"
+                >
                   <ExternalLink size={12} color={colors.primary} />
-                  <Text className="text-[11px] font-semibold text-primary">Buka di Tab Baru</Text>
+                  <Text className="text-[11px] font-semibold text-primary">
+                    {Platform.OS === "web" ? "Buka di Tab Baru" : "Layar Penuh"}
+                  </Text>
                 </Button>
               </View>
-              {Platform.OS === "web" && blobUrl ? (
-                <iframe
-                  src={blobUrl}
-                  title={file.name}
-                  style={{ width: "100%", height: "58vh", border: "none" }}
-                />
+              {renderError ? (
+                <View className="py-10 px-4 items-center gap-2.5">
+                  <Text className="text-xs text-muted-foreground text-center">{renderError}</Text>
+                  <View className="flex-row gap-2">
+                    <Button size="sm" onPress={() => void handleOpenExternal()} className="gap-1.5">
+                      <ExternalLink size={13} color="#fff" />
+                      <Text className="text-xs font-semibold text-white">Buka PDF</Text>
+                    </Button>
+                    <Button size="sm" variant="outline" onPress={() => void handleDownload()} className="gap-1.5">
+                      <Download size={13} color={colors.primary} />
+                      <Text className="text-xs font-semibold">Unduh</Text>
+                    </Button>
+                  </View>
+                </View>
               ) : (
-                <View className="p-8 items-center justify-center gap-3">
-                  <FileText size={36} color="#EF4444" />
-                  <Text className="text-xs text-muted-foreground text-center">
-                    Dokumen PDF siap dibuka di viewer perangkat.
-                  </Text>
-                  <Button size="sm" onPress={() => void handleOpenExternal()} className="gap-1.5">
-                    <ExternalLink size={13} color="#FFF" />
-                    <Text className="text-xs text-white font-semibold">Buka PDF</Text>
-                  </Button>
+                <View style={{ width: "100%", height: Platform.OS === "web" ? 460 : 420 }}>
+                  <PdfWebView
+                    key={nativeContentUri}
+                    url={nativeContentUri}
+                    title={file.name}
+                    onError={(msg) => setRenderError(msg || "Gagal memuat pratinjau PDF.")}
+                  />
                 </View>
               )}
             </View>

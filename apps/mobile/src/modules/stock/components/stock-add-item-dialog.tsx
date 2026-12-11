@@ -7,6 +7,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { FormField } from "@/components/akuntra/basics";
 import { SearchableSelect } from "@/components/akuntra/dialogs";
+import {
+  analyzeSerialInput,
+  dedupeSerialText,
+  useSerialDbCheck,
+  SerialCheckSummary,
+} from "@/components/akuntra/serial-checker";
 import { formatDecimalId, parseDecimalId, rupiah } from "@/lib/format";
 import { colors } from "@/tokens";
 import { useApp } from "@/store/app-store";
@@ -51,15 +57,34 @@ export function StockAddItemDialog({
   const initialStockQty = Math.max(0, Math.floor(Number(String(initialQty).replace(/\D/g, "")) || 0));
   const initialCost = parseDecimalId(newItemPrice);
   const initialTotalValue = initialStockQty * initialCost;
-  const parsedInitialSerials = React.useMemo(
-    () => initialSerials.split(/[\n,;]+/).map((sn) => sn.trim()).filter(Boolean),
+  const initialSnAnalysis = React.useMemo(
+    () => analyzeSerialInput(initialSerials),
     [initialSerials],
   );
+  const { dbMatches: initialDbMatches, checkingDb: checkingInitialDb } = useSerialDbCheck(
+    initialSnAnalysis.uniqueSerials,
+    open && initialStockEnabled && isSn,
+  );
+  const initialDbLowerSet = React.useMemo(
+    () => new Set(initialDbMatches.map((m) => m.sn.toLowerCase())),
+    [initialDbMatches],
+  );
+  const validInitialSerials = React.useMemo(
+    () =>
+      initialSnAnalysis.uniqueSerials.filter(
+        (sn) => !initialDbLowerSet.has(sn.toLowerCase()),
+      ),
+    [initialSnAnalysis.uniqueSerials, initialDbLowerSet],
+  );
+  const hasInitialSerialIssue =
+    initialStockEnabled &&
+    isSn &&
+    (initialSnAnalysis.inputDuplicateCount > 0 || initialDbMatches.length > 0);
   const serialCountMismatch =
     initialStockEnabled &&
     isSn &&
     initialStockQty > 0 &&
-    parsedInitialSerials.length !== initialStockQty;
+    validInitialSerials.length !== initialStockQty;
 
   async function handleSaveNewItem() {
     if (!newItemName.trim() || !newItemSku.trim()) {
@@ -81,15 +106,22 @@ export function StockAddItemDialog({
         return;
       }
       if (isSn) {
-        if (parsedInitialSerials.length !== initialStock) {
+        if (initialSnAnalysis.inputDuplicateCount > 0) {
+          toast("Terdapat Serial Number duplikat pada input. Hapus duplikat terlebih dahulu.", "danger");
+          return;
+        }
+        if (initialDbMatches.length > 0) {
           toast(
-            `Jumlah SN (${parsedInitialSerials.length}) harus sama dengan qty stok awal (${initialStock})`,
+            `${initialDbMatches.length} Serial Number sudah terdaftar di sistem (${initialDbMatches.slice(0, 3).map((m) => m.sn).join(", ")})`,
             "danger",
           );
           return;
         }
-        if (new Set(parsedInitialSerials).size !== parsedInitialSerials.length) {
-          toast("Serial number tidak boleh duplikat", "danger");
+        if (validInitialSerials.length !== initialStock) {
+          toast(
+            `Jumlah SN unik (${validInitialSerials.length}) harus sama dengan qty stok awal (${initialStock})`,
+            "danger",
+          );
           return;
         }
       }
@@ -116,7 +148,7 @@ export function StockAddItemDialog({
           ? {
               initialStock,
               warehouseId: Number(warehouseRow?.id),
-              ...(isSn ? { serialNumbers: parsedInitialSerials } : {}),
+              ...(isSn ? { serialNumbers: validInitialSerials } : {}),
             }
           : {}),
       });
@@ -142,12 +174,12 @@ export function StockAddItemDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="w-[96vw] max-w-lg max-h-[90vh] p-4 sm:p-6">
+      <DialogContent className="w-[96vw] sm:max-w-2xl md:max-w-3xl max-h-[92vh] p-4 sm:p-6">
         <DialogHeader className="pr-8">
           <DialogTitle>Tambah Barang / Jasa</DialogTitle>
         </DialogHeader>
         <ScrollView
-          className="max-h-[62vh] pr-1"
+          className="max-h-[72vh] pr-1"
           contentContainerClassName="gap-3 py-2"
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
@@ -298,21 +330,34 @@ export function StockAddItemDialog({
 
                   {isSn ? (
                     <FormField
-                      label={`Serial Number (${parsedInitialSerials.length}/${initialStockQty})`}
+                      label={`Serial Number (${validInitialSerials.length}/${initialStockQty})`}
                       required
-                      hint="Pisahkan dengan koma atau baris baru. Jumlah SN harus sama dengan qty saldo awal."
-                      error={
-                        serialCountMismatch
-                          ? `Jumlah SN belum sesuai: ${parsedInitialSerials.length} dari ${initialStockQty} unit.`
-                          : undefined
-                      }
+                      hint="Pisahkan dengan koma atau baris baru. Jumlah SN unik harus sama dengan qty saldo awal."
                     >
-                      <Textarea
-                        value={initialSerials}
-                        onChangeText={setInitialSerials}
-                        placeholder={"SN001\nSN002"}
-                        numberOfLines={4}
-                      />
+                      <View className="gap-2">
+                        <SerialCheckSummary
+                          analysis={initialSnAnalysis}
+                          dbMatches={initialDbMatches}
+                          checkingDb={checkingInitialDb}
+                          targetQty={initialStockQty > 0 ? initialStockQty : null}
+                          requireExactTarget
+                          onRemoveDuplicates={() =>
+                            setInitialSerials((prev) => dedupeSerialText(prev))
+                          }
+                          onRemoveExistingDb={() =>
+                            setInitialSerials((prev) =>
+                              dedupeSerialText(prev, initialDbLowerSet),
+                            )
+                          }
+                          compact
+                        />
+                        <Textarea
+                          value={initialSerials}
+                          onChangeText={setInitialSerials}
+                          placeholder={"SN001\nSN002"}
+                          numberOfLines={4}
+                        />
+                      </View>
                     </FormField>
                   ) : null}
 
@@ -357,7 +402,7 @@ export function StockAddItemDialog({
           <Button variant="outline" onPress={() => onOpenChange(false)}>
             <Text>Batal</Text>
           </Button>
-          <Button onPress={handleSaveNewItem} disabled={serialCountMismatch}>
+          <Button onPress={handleSaveNewItem} disabled={serialCountMismatch || hasInitialSerialIssue}>
             <Text>Simpan ke Katalog</Text>
           </Button>
         </DialogFooter>

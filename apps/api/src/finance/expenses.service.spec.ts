@@ -50,6 +50,7 @@ function makeHarness(initialExpense: Record<string, any>) {
   const postingService = {
     post: vi.fn(async (_req?: any, _tx?: any) => ({ id: 1 })),
     repost: vi.fn(async (_req?: any, _tx?: any) => ({ id: 2 })),
+    reverse: vi.fn(async () => ({ id: 3 })),
     reverseAllForSource: vi.fn(async () => 0),
   };
 
@@ -173,6 +174,83 @@ describe("ExpensesService — Jurnal Kas Kecil & Ubah Sumber Kas", () => {
       expect.arrayContaining([
         expect.objectContaining({ accountCode: "1000.02", credit: 150_000 }),
       ]),
+    );
+  });
+
+  it("memundurkan status pengeluaran DIBAYAR ke DILAPORKAN membalik semua jurnal & mereset pembayaran", async () => {
+    const { service, postingService, tx } = makeHarness({
+      id: 45,
+      date: new Date("2026-12-10T00:00:00+07:00"),
+      paidAt: new Date("2026-12-10T09:00:00+07:00"),
+      paidById: 1,
+      paidAmount: 107_000,
+      reporterId: 5,
+      categoryId: 10,
+      amount: 107_000,
+      description: "Makan Siang Kantor",
+      fundingSource: "PETTY_CASH",
+      status: "DIBAYAR",
+      projectId: null,
+      surveyId: null,
+      pocReportId: null,
+      cashAdvanceId: null,
+      receiptFileId: null,
+      paidFileId: null,
+    });
+
+    await service.setStatus(45, { status: "DILAPORKAN" }, financeUser);
+
+    expect(postingService.reverseAllForSource).toHaveBeenCalledWith(
+      "Expense",
+      45,
+      expect.stringContaining("dikembalikan"),
+      financeUser.id,
+      tx,
+    );
+    expect(postingService.post).not.toHaveBeenCalled();
+    expect(tx.expense.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "DILAPORKAN", paidAt: null, paidById: null, paidAmount: null }),
+      }),
+    );
+  });
+
+  it("memundurkan pengeluaran biasa DIBAYAR ke DISETUJUI membalik jurnal paid saja", async () => {
+    const { service, postingService, tx } = makeHarness({
+      id: 46,
+      date: new Date("2026-12-10T00:00:00+07:00"),
+      paidAt: new Date("2026-12-10T09:00:00+07:00"),
+      paidById: 1,
+      paidAmount: 150_000,
+      reporterId: 5,
+      categoryId: 10,
+      amount: 150_000,
+      description: "Bensin",
+      fundingSource: "TALANGAN_PRIBADI",
+      status: "DIBAYAR",
+      projectId: null,
+      surveyId: null,
+      pocReportId: null,
+      cashAdvanceId: null,
+      receiptFileId: null,
+      paidFileId: null,
+    });
+
+    await service.setStatus(46, { status: "DISETUJUI" }, financeUser);
+
+    expect(postingService.reverse).toHaveBeenCalledWith(
+      "Expense",
+      46,
+      "paid",
+      expect.any(String),
+      financeUser.id,
+      tx,
+    );
+    expect(postingService.reverseAllForSource).not.toHaveBeenCalled();
+    expect(tx.expense.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "DISETUJUI", paidAt: null, reimbursementStatus: "APPROVED" }),
+      }),
     );
   });
 });

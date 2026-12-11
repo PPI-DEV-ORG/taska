@@ -341,7 +341,8 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
   const accounts = useCashAccounts();
   const [row, setRow] = React.useState<CashAdvance | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const [panel, setPanel] = React.useState<null | "reject" | "disburse" | "item" | "settle" | "unsettle">(null);
+  const [panel, setPanel] = React.useState<null | "reject" | "disburse" | "settle" | "unsettle">(null);
+  const [showItemForm, setShowItemForm] = React.useState(false);
   const [disMore, setDisMore] = React.useState(false);
 
   React.useEffect(() => {
@@ -362,8 +363,11 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
   async function run(fn: () => Promise<CashAdvance>, ok: string) {
     setBusy(true);
     try {
-      setRow(await fn());
-      setPanel(null);
+      const nextRow = await fn();
+      setRow(nextRow);
+      // Pertahankan mode verifikasi terbuka bagi Finance jika dokumen tetap berstatus DILAPORKAN
+      setPanel(nextRow.status === "DILAPORKAN" && isFinance ? "settle" : null);
+      setShowItemForm(false);
       setConfirmSettle(false);
       setEditingItemId(null);
       toast(ok);
@@ -383,6 +387,30 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
   const [disDate, setDisDate] = React.useState(today());
   const [disFileId, setDisFileId] = React.useState<number | null>(null);
   const [disEmployee, setDisEmployee] = React.useState<{ id: string; name: string } | null>(null);
+  const [holderWallet, setHolderWallet] = React.useState<{ empId: number; balance: number; available: number } | null>(null);
+  const targetWalletEmpId = disEmployee ? Number(disEmployee.id) : row?.employeeId ?? null;
+  const shouldFetchHolderWallet = isFinance && !!row && ["DIAJUKAN", "DISETUJUI"].includes(row.status) && !!targetWalletEmpId;
+
+  React.useEffect(() => {
+    if (!shouldFetchHolderWallet || !targetWalletEmpId) return;
+    let alive = true;
+    api<{ mine: { balance: number; available: number } | null }>("GET", `/cash-advances/wallet?employeeId=${targetWalletEmpId}`)
+      .then((res) => {
+        if (alive) {
+          setHolderWallet(
+            res?.mine ? { empId: targetWalletEmpId, balance: res.mine.balance, available: res.mine.available } : null,
+          );
+        }
+      })
+      .catch(() => {
+        if (alive) setHolderWallet(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [shouldFetchHolderWallet, targetWalletEmpId]);
+  const activeHolderWallet =
+    shouldFetchHolderWallet && holderWallet && holderWallet.empId === targetWalletEmpId ? holderWallet : null;
   const [itDate, setItDate] = React.useState(today());
   const [itDesc, setItDesc] = React.useState("");
   const [itAmount, setItAmount] = React.useState("");
@@ -393,6 +421,7 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
   const [leftover, setLeftover] = React.useState<"RETURN" | "KEEP">("KEEP");
   const [shortageFrom, setShortageFrom] = React.useState<"CASH" | "WALLET">("CASH");
   const [retAccount, setRetAccount] = React.useState("");
+  const [retAmount, setRetAmount] = React.useState("");
   const [retFileId, setRetFileId] = React.useState<number | null>(null);
   const [reimAccount, setReimAccount] = React.useState("");
   // Pemeriksaan per nota saat verifikasi: nota tanpa keputusan = sah penuh.
@@ -430,6 +459,9 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
   // Sisa / kekurangan dihitung dari biaya yang DISAHKAN: nota ditolak tetap dipegang karyawan sebagai sisa.
   const leftoverAmt = Math.max(0, disbursed - approvedTotal);
   const shortageAmt = Math.max(0, approvedTotal - disbursed);
+  const effectiveRetAmt = retAmount.trim() === "" ? leftoverAmt : parseRp(retAmount);
+  const partialKeptAmt = Math.max(0, leftoverAmt - effectiveRetAmt);
+  const retAmountOver = leftover === "RETURN" && effectiveRetAmt > leftoverAmt;
 
   // Alur ringkas: Diajukan → Dicairkan (Finance setujui & cairkan sekaligus) → Dilaporkan → Selesai
   const FLOW: { key: string; label: string }[] = [
@@ -585,12 +617,12 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
                     variant="outline"
                     onPress={() => {
                       setEditingItemId(null);
-                      setPanel(panel === "item" && !editingItemId ? null : "item");
+                      setShowItemForm((v) => (editingItemId ? true : !v));
                     }}
                     className="flex-row items-center gap-1"
                   >
                     <Plus size={13} color={colors.text} />
-                    <Text className="text-xs">Tambah biaya</Text>
+                    <Text className="text-xs">{showItemForm && !editingItemId ? "Tutup form" : "Tambah biaya"}</Text>
                   </Button>
                 ) : null}
               </View>
@@ -644,7 +676,7 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
                             setItCategory(it.category?.name ?? "");
                             setItFiles(it.receiptFileIds);
                             setItKey((k) => k + 1);
-                            setPanel("item");
+                            setShowItemForm(true);
                           }}
                           hitSlop={6}
                           accessibilityLabel="Perbaiki biaya"
@@ -688,7 +720,7 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
           ) : null}
 
           {/* Form tambah biaya */}
-          {panel === "item" ? (
+          {showItemForm ? (
             <View className="rounded-xl border border-border p-3 gap-2.5">
               <View className="flex-row gap-2">
                 <View className="flex-1">
@@ -764,7 +796,7 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
                     setItAmount("");
                     setItFiles([]);
                     setItKey((k) => k + 1);
-                    setPanel(null);
+                    setShowItemForm(false);
                   }}
                 >
                   <Text className="text-muted-foreground">Batal ubah</Text>
@@ -794,6 +826,16 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
           {canDisburse && panel === "disburse" ? (
             <View className="rounded-xl border border-primary/40 p-3 gap-3">
               <Text className="text-sm font-semibold text-foreground">Setujui & cairkan</Text>
+              {activeHolderWallet && (activeHolderWallet.available > 0 || activeHolderWallet.balance > 0) ? (
+                <View className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 gap-1">
+                  <Text className="text-xs font-semibold text-foreground">
+                    {disEmployee?.name ?? row.employee.name} masih memegang saldo petty cash {rupiah(activeHolderWallet.balance)}
+                  </Text>
+                  <Text className="text-[11px] text-muted-foreground">
+                    Siap pakai {rupiah(activeHolderWallet.available)}. Pertimbangkan mengurangi nominal transfer atau minta memakai saldo yang ada.
+                  </Text>
+                </View>
+              ) : null}
               <FormField label="1. Nominal diberikan (Rp)" hint={`Diajukan ${rupiah(row.amount)}. Ubah bila disetujui lebih kecil.`}>
                 <Input
                   value={disAmount}
@@ -869,6 +911,11 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
               <FormField label="Catatan laporan (opsional)">
                 <Input value={reportNote} onChangeText={setReportNote} placeholder="Contoh: survey selesai, sisa uang Rp 50.000" />
               </FormField>
+              {row.items.length === 0 ? (
+                <Text className="text-xs text-warning">
+                  Belum ada rincian biaya yang dicatat. Tambahkan biaya dulu jika uang sudah dipakai, atau lanjut kirim laporan bila uang utuh tidak terpakai.
+                </Text>
+              ) : null}
               {pendingRevision.length > 0 ? (
                 <Text className="text-xs text-warning">Perbaiki {pendingRevision.length} nota bertanda Revisi dulu sebelum mengirim ulang.</Text>
               ) : null}
@@ -932,12 +979,39 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
                     </FormField>
                     {leftover === "RETURN" ? (
                       <>
-                        <FormField label="Dikembalikan ke akun" required>
-                          <AccountSelect value={retAccount} onChange={setRetAccount} accounts={accounts} />
+                        <FormField
+                          label="Nominal dikembalikan (Rp)"
+                          hint={`Kosongkan untuk mengembalikan penuh ${rupiah(leftoverAmt)}. Bisa diisi sebagian (sisanya tetap di saldo petty cash).`}
+                        >
+                          <Input
+                            value={retAmount}
+                            onChangeText={(v) => {
+                              setRetAmount(formatThousands(v));
+                              setConfirmSettle(false);
+                            }}
+                            keyboardType="numeric"
+                            placeholder={formatThousands(leftoverAmt)}
+                          />
                         </FormField>
-                        <FormField label="Bukti pengembalian (opsional)">
-                          <FileUploader label="Pilih foto / PDF" kind="semua" category="uang-jalan" autoFlush onUploaded={(fid) => setRetFileId(fid)} />
-                        </FormField>
+                        {retAmountOver ? (
+                          <Text className="text-xs text-destructive">
+                            Melebihi sisa uang ({rupiah(leftoverAmt)}).
+                          </Text>
+                        ) : effectiveRetAmt > 0 && partialKeptAmt > 0 ? (
+                          <Text className="text-xs text-muted-foreground">
+                            Kembali ke kas {rupiah(effectiveRetAmt)} · sisa {rupiah(partialKeptAmt)} tetap di saldo petty cash.
+                          </Text>
+                        ) : null}
+                        {effectiveRetAmt > 0 ? (
+                          <>
+                            <FormField label="Dikembalikan ke akun" required>
+                              <AccountSelect value={retAccount} onChange={setRetAccount} accounts={accounts} />
+                            </FormField>
+                            <FormField label="Bukti pengembalian (opsional)">
+                              <FileUploader label="Pilih foto / PDF" kind="semua" category="uang-jalan" autoFlush onUploaded={(fid) => setRetFileId(fid)} />
+                            </FormField>
+                          </>
+                        ) : null}
                       </>
                     ) : null}
                   </>
@@ -971,12 +1045,17 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
                     onPress={() => {
                       const missing = row.items.find((it) => reviews[it.id]?.mode === "DITOLAK" && !(reviews[it.id]?.reason ?? "").trim());
                       if (missing) return toast(`Isi alasan penolakan untuk nota "${missing.description}"`, "danger");
-                      if (leftoverAmt > 0 && leftover === "RETURN" && !retAccount) return toast("Pilih akun tujuan pengembalian sisa", "danger");
+                      if (leftoverAmt > 0 && leftover === "RETURN" && retAmountOver) {
+                        return toast(`Nominal dikembalikan tidak boleh melebihi ${rupiah(leftoverAmt)}`, "danger");
+                      }
+                      if (leftoverAmt > 0 && leftover === "RETURN" && effectiveRetAmt > 0 && !retAccount) {
+                        return toast("Pilih akun tujuan pengembalian sisa", "danger");
+                      }
                       if (shortageAmt > 0 && shortageFrom === "CASH" && !reimAccount) return toast("Pilih akun untuk membayar kekurangan", "danger");
                       setConfirmSettle(true);
                     }}
                   >
-                    <Text className="text-white font-semibold">Lanjut: periksa ringkasan</Text>
+                    <Text className="text-white font-semibold">Verifikasi &amp; periksa ringkasan</Text>
                   </Button>
                 ) : (
                   /* Langkah konfirmasi: Finance membaca ringkasan sebelum jurnal dibuat */
@@ -997,7 +1076,16 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
                     <Row2 label="Nota sah" value={`${row.items.length - rejectedCount} nota · ${rupiah(approvedTotal)}`} />
                     {rejectedCount > 0 ? <Row2 label="Nota ditolak" value={`${rejectedCount} nota · ${rupiah(employeeBurden)}`} /> : null}
                     {leftoverAmt > 0 ? (
-                      <Row2 label="Sisa uang" value={`${rupiah(leftoverAmt)} · ${leftover === "RETURN" ? `kembali ke ${retAccount}` : "tetap di saldo petty cash"}`} />
+                      <Row2
+                        label="Sisa uang"
+                        value={
+                          leftover === "RETURN"
+                            ? effectiveRetAmt > 0
+                              ? `${rupiah(effectiveRetAmt)} kembali ke ${retAccount}${partialKeptAmt > 0 ? ` · ${rupiah(partialKeptAmt)} tetap di saldo` : ""}`
+                              : `${rupiah(leftoverAmt)} · tetap di saldo petty cash`
+                            : `${rupiah(leftoverAmt)} · tetap di saldo petty cash`
+                        }
+                      />
                     ) : null}
                     {shortageAmt > 0 ? (
                       <Row2 label="Kekurangan" value={`${rupiah(shortageAmt)} · ${shortageFrom === "CASH" ? `dibayar dari ${reimAccount}` : "potong saldo petty cash"}`} />
@@ -1018,8 +1106,9 @@ function DetailInner({ id, onChanged, onClose }: { id: number; onChanged?: () =>
                             () =>
                               api<CashAdvance>("POST", `/cash-advances/${row.id}/settle`, {
                                 leftoverAction: leftover,
-                                returnAccountCode: retAccount || undefined,
-                                returnFileId: retFileId ?? undefined,
+                                returnAmount: leftover === "RETURN" && leftoverAmt > 0 ? effectiveRetAmt : undefined,
+                                returnAccountCode: effectiveRetAmt > 0 ? retAccount || undefined : undefined,
+                                returnFileId: effectiveRetAmt > 0 ? retFileId ?? undefined : undefined,
                                 shortageFrom,
                                 reimburseAccountCode: reimAccount || undefined,
                                 items: decisions,

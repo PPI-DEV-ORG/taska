@@ -8,6 +8,7 @@ import { PmDashboard } from "@/modules/dashboard/components/pm-dashboard";
 import { TeknisiDashboard } from "@/modules/dashboard/components/teknisi-dashboard";
 import { ProcurementDashboard } from "@/modules/dashboard/components/procurement-dashboard";
 import { FinanceDashboard } from "@/modules/dashboard/components/finance-dashboard";
+import { HrDashboard } from "@/modules/dashboard/components/hr-dashboard";
 import { GudangDashboard } from "@/modules/dashboard/components/gudang-dashboard";
 import { SeDashboard } from "@/modules/dashboard/components/se-dashboard";
 import { CustomRoleDashboard } from "@/modules/dashboard/components/custom-role-dashboard";
@@ -47,12 +48,20 @@ export default function DashboardScreen() {
         isMobile={isMobile}
       />
     );
-  } else if (role === "finance" || role === "hr") {
+  } else if (role === "finance") {
     content = (
       <FinanceDashboard
         user={user}
         data={data}
         approvals={approvals}
+        isMobile={isMobile}
+      />
+    );
+  } else if (role === "hr") {
+    content = (
+      <HrDashboard
+        user={user}
+        data={data}
         isMobile={isMobile}
       />
     );

@@ -50,8 +50,11 @@ function hasDescendantScrollView(node: React.ReactNode): boolean {
   React.Children.forEach(node, (child) => {
     if (found || !React.isValidElement(child)) return;
     if (isScrollViewElement(child)) {
-      found = true;
-      return;
+      const p = child.props as { horizontal?: boolean } | null;
+      if (!p?.horizontal) {
+        found = true;
+        return;
+      }
     }
     const childProps = child.props as { children?: React.ReactNode } | null;
     if (childProps?.children && hasDescendantScrollView(childProps.children)) {
@@ -74,7 +77,12 @@ function normalizeDrawerChildrenForNative(node: React.ReactNode): React.ReactNod
       if (p?.horizontal) return child;
       const flatStyle = (StyleSheet.flatten(p?.style) ?? {}) as Record<string, any>;
       const { maxHeight: _dropMaxHeight, ...restStyle } = flatStyle;
+      const nextClassName =
+        typeof p?.className === "string"
+          ? p.className.replace(/\bmax-h-\S+/g, "").trim()
+          : p?.className;
       return React.cloneElement(child as React.ReactElement<React.ComponentProps<typeof ScrollView>>, {
+        className: nextClassName,
         nestedScrollEnabled: true,
         scrollEnabled: true,
         overScrollMode: "always",

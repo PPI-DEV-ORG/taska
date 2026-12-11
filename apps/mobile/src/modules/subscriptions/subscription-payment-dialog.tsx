@@ -16,6 +16,7 @@ import { FormField } from "@/components/akuntra/basics";
 import { formatThousands, rupiah } from "@/lib/format";
 import { api } from "@/services/api";
 import { useApp } from "@/store/app-store";
+import { hasUserPermission } from "@/constants/modules";
 import type { SubSubscription } from "./types";
 import { todayIso } from "./subscription-utils";
 
@@ -34,7 +35,9 @@ export function SubscriptionPaymentDialog(props: Props) {
 }
 
 function PaymentContent({ subscription, onClose, onSuccess }: Props & { subscription: SubSubscription }) {
-  const { toast } = useApp();
+  const { toast, user } = useApp();
+  const canPostJournal =
+    hasUserPermission(user, "accounting", "C") || hasUserPermission(user, "accounting", "V");
   const { cashAccounts, expenseAccounts, prepaidAccounts } = useSubscriptionAccounts();
 
   const paymentOptions = React.useMemo(() => {
@@ -54,15 +57,15 @@ function PaymentContent({ subscription, onClose, onSuccess }: Props & { subscrip
       (currentPeriod != null && p.billingPeriod === currentPeriod),
   );
   const paidAmount = payments
-    .filter((p) => !["CANCELLED", "REFUNDED"].includes(p.paymentStatus))
+    .filter((p) => p.paymentStatus === "PAID")
     .reduce((sum, p) => sum + Number(p.amount), 0);
   const paidTax = payments
-    .filter((p) => !["CANCELLED", "REFUNDED"].includes(p.paymentStatus))
+    .filter((p) => p.paymentStatus === "PAID")
     .reduce((sum, p) => sum + Number(p.tax), 0);
   const dueAmount = Math.max(0, Number(subscription.cost) - paidAmount);
   const dueTax = Math.max(0, Number(subscription.tax) - paidTax);
-  const [amount, setAmount] = React.useState(String(Math.round(dueAmount || Number(subscription.cost) || 0)));
-  const [tax, setTax] = React.useState(String(Math.round(dueTax || Number(subscription.tax) || 0)));
+  const [amount, setAmount] = React.useState(String(Math.round(dueAmount)));
+  const [tax, setTax] = React.useState(String(Math.round(dueTax)));
   const [invoiceNumber, setInvoiceNumber] = React.useState("");
   const [invoiceDate, setInvoiceDate] = React.useState(todayIso());
   const [dueDate, setDueDate] = React.useState(
@@ -77,7 +80,7 @@ function PaymentContent({ subscription, onClose, onSuccess }: Props & { subscrip
   const [notes, setNotes] = React.useState("");
   const [invoiceFileUrl, setInvoiceFileUrl] = React.useState("");
   const [proofUrl, setProofUrl] = React.useState("");
-  const [postJournal, setPostJournal] = React.useState(true);
+  const [postJournal, setPostJournal] = React.useState(canPostJournal);
   const [fundingType, setFundingType] = React.useState("CASH");
   const [fundingAccount, setFundingAccount] = React.useState("1000.02");
   const [expenseAccount, setExpenseAccount] = React.useState(
@@ -278,28 +281,30 @@ function PaymentContent({ subscription, onClose, onSuccess }: Props & { subscrip
               </View>
             </View>
 
-            <TouchableOpacity
-              onPress={() => setPostJournal((value) => !value)}
-              className="flex-row items-center gap-2 rounded-lg border border-border bg-card px-3 py-2.5"
-            >
-              <View
-                className={`h-5 w-5 items-center justify-center rounded border ${
-                  postJournal ? "border-primary bg-primary" : "border-border bg-background"
-                }`}
+            {canPostJournal ? (
+              <TouchableOpacity
+                onPress={() => setPostJournal((value) => !value)}
+                className="flex-row items-center gap-2 rounded-lg border border-border bg-card px-3 py-2.5"
               >
-                {postJournal ? <Text className="text-[11px] font-bold text-white">✓</Text> : null}
-              </View>
-              <View className="flex-1">
-                <Text className="text-xs font-semibold">
-                  Buat Invoice Masuk (Invoice In) & Posting Jurnal COA dari Invoice
-                </Text>
-                <Text className="text-[11px] text-muted-foreground">
-                  {isPrepaid
-                    ? `Invoice Masuk: Dr Prepaid ${prepaidAccount} · Dr PPN Masukan 1600 · Cr ${fundingAccount}`
-                    : `Invoice Masuk: Dr Beban ${expenseAccount} · Dr PPN Masukan 1600 · Cr ${fundingAccount}`}
-                </Text>
-              </View>
-            </TouchableOpacity>
+                <View
+                  className={`h-5 w-5 items-center justify-center rounded border ${
+                    postJournal ? "border-primary bg-primary" : "border-border bg-background"
+                  }`}
+                >
+                  {postJournal ? <Text className="text-[11px] font-bold text-white">✓</Text> : null}
+                </View>
+                <View className="flex-1">
+                  <Text className="text-xs font-semibold">
+                    Buat Invoice Masuk (Invoice In) & Posting Jurnal COA dari Invoice
+                  </Text>
+                  <Text className="text-[11px] text-muted-foreground">
+                    {isPrepaid
+                      ? `Invoice Masuk: Dr Prepaid ${prepaidAccount} · Dr PPN Masukan 1600 · Cr ${fundingAccount}`
+                      : `Invoice Masuk: Dr Beban ${expenseAccount} · Dr PPN Masukan 1600 · Cr ${fundingAccount}`}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            ) : null}
 
             <View className="gap-3">
               <FormField label="Upload File Invoice Supplier (Opsional)">

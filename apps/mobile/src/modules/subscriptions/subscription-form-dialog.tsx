@@ -25,11 +25,11 @@ import { SubscriptionProviderSelect } from "./subscription-provider-select";
 import {
   BILLING_CYCLE_OPTIONS,
   CYCLE_LABEL,
+  PAYMENT_LABEL,
   PAYMENT_STATUS_OPTIONS,
+  STATUS_LABEL,
   SUBSCRIPTION_STATUS_OPTIONS,
-  addMonthsIso,
   cycleEndDate,
-  isoDate,
   mrcFor,
   todayIso,
 } from "./subscription-utils";
@@ -190,9 +190,11 @@ function FormContent({
     ];
   }, [cashAccounts]);
   const canCreate = hasUserPermission(user, "subscriptions", "C");
-  const [form, setForm] = React.useState<FormState>(() =>
-    subscription ? formFromRow(subscription) : defaultForm(),
-  );
+  const [form, setForm] = React.useState<FormState>(() => {
+    if (subscription) return formFromRow(subscription);
+    const base = defaultForm();
+    return user?.id ? { ...base, picUserId: String(user.id) } : base;
+  });
   const [taxMode, setTaxMode] = React.useState<"11" | "12" | "0" | "custom">(() => {
     if (!subscription) return "11";
     const c = Number(subscription.cost) || 0;
@@ -256,13 +258,20 @@ function FormContent({
   );
 
   function handleCategory(category: SubCategory | null) {
-    setForm((prev) => ({
-      ...prev,
-      categoryId: category?.id ?? null,
-      billingCycle: category?.defaultBillingCycle ?? prev.billingCycle,
-      expenseAccountCode: category?.expenseAccountCode ?? prev.expenseAccountCode,
-      prepaidAccountCode: category?.prepaidAccountCode ?? prev.prepaidAccountCode,
-    }));
+    setForm((prev) => {
+      const nextCycle = category?.defaultBillingCycle ?? prev.billingCycle;
+      const cycleChanged = nextCycle !== prev.billingCycle;
+      const autoEnd = cycleChanged ? cycleEndDate(prev.startDate, nextCycle) : prev.expirationDate;
+      return {
+        ...prev,
+        categoryId: category?.id ?? null,
+        billingCycle: nextCycle,
+        expirationDate: autoEnd,
+        nextRenewalDate: cycleChanged ? autoEnd : prev.nextRenewalDate,
+        expenseAccountCode: category?.expenseAccountCode ?? prev.expenseAccountCode,
+        prepaidAccountCode: category?.prepaidAccountCode ?? prev.prepaidAccountCode,
+      };
+    });
     setErrors((prev) => ({ ...prev, categoryId: "" }));
   }
 
@@ -349,7 +358,7 @@ function FormContent({
       exchangeRateDate: form.exchangeRateDate || undefined,
       idrEquivalent: form.idrEquivalent ? Number(form.idrEquivalent.replace(/\D/g, "")) : undefined,
       department: form.department.trim(),
-      picUserId: form.picUserId ? Number(form.picUserId) : undefined,
+      picUserId: Number(form.picUserId),
       businessPurpose: form.businessPurpose.trim(),
       status: form.status,
       paymentStatus: form.paymentStatus,
@@ -369,9 +378,10 @@ function FormContent({
     const nextErrors: Record<string, string> = {};
     if (!form.serviceName.trim()) nextErrors.serviceName = "Nama layanan wajib diisi.";
     if (!form.categoryId) nextErrors.categoryId = "Kategori wajib dipilih.";
-    if (!form.providerId) nextErrors.providerId = "Provider wajib dipilih.";
+    if (!form.providerId && !subscription?.providerName?.trim()) nextErrors.providerId = "Provider wajib dipilih.";
     if (!form.startDate) nextErrors.startDate = "Tanggal mulai wajib diisi.";
     if (!form.department.trim()) nextErrors.department = "Departemen wajib diisi.";
+    if (!form.picUserId) nextErrors.picUserId = "PIC langganan wajib dipilih.";
     if (!form.businessPurpose.trim()) nextErrors.businessPurpose = "Tujuan bisnis wajib diisi.";
     if (costNumber <= 0) nextErrors.cost = "Biaya harus lebih dari 0.";
     if (Math.abs(allocationSum - 100) > 0.01) {
@@ -391,10 +401,10 @@ function FormContent({
       const payload = buildPayload();
       if (subscription?.id) {
         await api.patch(`/subscriptions/${subscription.id}`, payload);
-        toast("Langganan berhasil diperbarui");
+        toast("Langganan berhasil diperbarui", "success");
       } else {
         await api.post("/subscriptions", payload);
-        toast("Langganan berhasil dibuat");
+        toast("Langganan berhasil dibuat", "success");
       }
       onSuccess();
       onClose();
@@ -699,15 +709,22 @@ function FormContent({
                     <TextInput
                       value={form.department}
                       onChangeText={(value) => {
-                        set("department", value);
                         setForm((prev) => ({
                           ...prev,
                           department: value,
                           allocations:
-                            prev.allocations.length === 1 && !prev.allocations[0]?.department
+                            prev.allocations.length === 1 &&
+                            (!prev.allocations[0]?.department ||
+                              prev.allocations[0]?.department === prev.department)
                               ? [{ ...prev.allocations[0]!, department: value }]
                               : prev.allocations,
                         }));
+                        setErrors((prev) => {
+                          if (!prev.department) return prev;
+                          const next = { ...prev };
+                          delete next.department;
+                          return next;
+                        });
                       }}
                       placeholder="Finance, IT, Marketing..."
                       className="rounded-lg border border-border bg-background px-3 py-2.5 text-sm text-foreground"
@@ -715,11 +732,13 @@ function FormContent({
                   </FormField>
                 </View>
                 <View className="min-w-[220px] flex-1">
-                  <FormField label="PIC Langganan">
+                  <FormField label="PIC Langganan" required error={errors.picUserId}>
                     <UserSelect
                       userId={form.picUserId || null}
                       value={form.picUserId || ""}
                       onChange={(user: any) => set("picUserId", user?.id ? String(user.id) : "")}
+                      error={Boolean(errors.picUserId)}
+                      allowClear={false}
                       placeholder="Pilih penanggung jawab..."
                     />
                   </FormField>
@@ -812,7 +831,7 @@ function FormContent({
                 <View className="min-w-[180px] flex-1">
                   <FormField label="Status Layanan">
                     <SearchableSelect
-                      value={form.status}
+                      value={STATUS_LABEL[form.status] ?? form.status}
                       options={SUBSCRIPTION_STATUS_OPTIONS.filter((x) => x.value).map((x) => x.label)}
                       onChange={(label) => {
                         const found = SUBSCRIPTION_STATUS_OPTIONS.find((x) => x.label === label);
@@ -822,19 +841,21 @@ function FormContent({
                     />
                   </FormField>
                 </View>
-                <View className="min-w-[180px] flex-1">
-                  <FormField label="Status Pembayaran">
-                    <SearchableSelect
-                      value={form.paymentStatus}
-                      options={PAYMENT_STATUS_OPTIONS.filter((x) => x.value).map((x) => x.label)}
-                      onChange={(label) => {
-                        const found = PAYMENT_STATUS_OPTIONS.find((x) => x.label === label);
-                        set("paymentStatus", found?.value ?? "UNPAID");
-                      }}
-                      className="h-11 rounded-lg border-border/80 bg-card"
-                    />
-                  </FormField>
-                </View>
+                {!subscription?.id ? (
+                  <View className="min-w-[180px] flex-1">
+                    <FormField label="Status Pembayaran">
+                      <SearchableSelect
+                        value={PAYMENT_LABEL[form.paymentStatus] ?? form.paymentStatus}
+                        options={PAYMENT_STATUS_OPTIONS.filter((x) => x.value).map((x) => x.label)}
+                        onChange={(label) => {
+                          const found = PAYMENT_STATUS_OPTIONS.find((x) => x.label === label);
+                          set("paymentStatus", found?.value ?? "UNPAID");
+                        }}
+                        className="h-11 rounded-lg border-border/80 bg-card"
+                      />
+                    </FormField>
+                  </View>
+                ) : null}
                 <View className="min-w-[180px] flex-1">
                   <FormField label="Akun Beban Operasional">
                     <SearchableSelect

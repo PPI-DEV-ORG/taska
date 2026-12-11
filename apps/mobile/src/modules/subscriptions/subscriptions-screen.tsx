@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, Pressable, ScrollView, View } from "react-nat
 import {
   AlertTriangle,
   ArrowUpCircle,
+  Ban,
   BellRing,
   CalendarClock,
   CheckCircle2,
@@ -21,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { PageHeader, Panel } from "@/components/akuntra/basics";
-import { SearchableSelect } from "@/components/akuntra/dialogs";
+import { ConfirmDialog, SearchableSelect } from "@/components/akuntra/dialogs";
 import { colors } from "@/tokens";
 import { api } from "@/services/api";
 import { useApp } from "@/store/app-store";
@@ -152,6 +153,7 @@ export function SubscriptionsScreen({
   const [showPayment, setShowPayment] = React.useState(false);
   const [showCancellation, setShowCancellation] = React.useState(false);
   const [showUsage, setShowUsage] = React.useState(false);
+  const [deleteTarget, setDeleteTarget] = React.useState<SubSubscription | null>(null);
 
   const canCreate = hasUserPermission(user, "subscriptions", "C");
   const canUpdate = hasUserPermission(user, "subscriptions", "U");
@@ -286,9 +288,20 @@ export function SubscriptionsScreen({
     setShowForm(true);
   }
 
-  function openRenewal(sub: SubSubscription) {
-    setSelected(sub);
-    setShowRenewal(true);
+  async function openRenewal(sub: SubSubscription) {
+    if (Array.isArray(sub.renewalHistory)) {
+      setSelected(sub);
+      setShowRenewal(true);
+      return;
+    }
+    try {
+      const full = await api.get<SubSubscription>(`/subscriptions/${sub.id}`);
+      setSelected(full);
+      setShowRenewal(true);
+    } catch {
+      setSelected(sub);
+      setShowRenewal(true);
+    }
   }
 
   function openUpgrade(sub: SubSubscription) {
@@ -332,8 +345,35 @@ export function SubscriptionsScreen({
     setShowUsage(true);
   }
 
-  function deleteSubscription(sub: SubSubscription) {
-    void openCancellation(sub);
+  function isSubscriptionExpired(sub: SubSubscription): boolean {
+    if (sub.status === "EXPIRED") return true;
+    const expDays = daysUntil(sub.expirationDate);
+    return expDays !== null && expDays < 0;
+  }
+
+  function canPermanentDelete(sub: SubSubscription): boolean {
+    if (
+      sub.status === "CANCELLED" ||
+      sub.status === "CANCELLATION_PENDING" ||
+      sub.status === "DRAFT" ||
+      sub.status === "PENDING_APPROVAL" ||
+      isSubscriptionExpired(sub)
+    ) {
+      return true;
+    }
+    return sub.paymentStatus === "UNPAID";
+  }
+
+  async function confirmPermanentDelete() {
+    if (!deleteTarget) return;
+    try {
+      await api.delete(`/subscriptions/${deleteTarget.id}`);
+      toast(`Langganan ${deleteTarget.subscriptionCode} berhasil dihapus`);
+      setDeleteTarget(null);
+      await refreshAll();
+    } catch (e: any) {
+      toast(e?.message ?? "Gagal menghapus langganan", "danger");
+    }
   }
 
   async function confirmDraft(draft: SubBillingSchedule) {
@@ -592,7 +632,7 @@ export function SubscriptionsScreen({
                   className="w-full"
                   contentContainerStyle={{ minWidth: "100%" }}
                 >
-                  <View className="w-full min-w-[1120px]">
+                  <View className="w-full min-w-[1200px]">
                     <View className="flex-row items-center border-b border-border/80 bg-muted/40 px-4 py-3">
                       <Text className="w-36 px-2 text-xs font-semibold text-muted-foreground">
                         Kode SUB
@@ -615,7 +655,7 @@ export function SubscriptionsScreen({
                       <Text className="w-32 px-2 text-center text-xs font-semibold text-muted-foreground">
                         Status
                       </Text>
-                      <Text className="w-40 px-2 text-center text-xs font-semibold text-muted-foreground">
+                      <Text className="w-60 shrink-0 px-2 text-center text-xs font-semibold text-muted-foreground">
                         Aksi
                       </Text>
                     </View>
@@ -692,7 +732,7 @@ export function SubscriptionsScreen({
                             <PaymentStatusBadge status={sub.paymentStatus} />
                           </View>
 
-                          <View className="w-40 px-2 flex-row items-center justify-center gap-1">
+                          <View className="w-60 shrink-0 px-2 flex-row items-center justify-center gap-1">
                             <Tooltip delayDuration={150}>
                               <TooltipTrigger
                                 className="h-8 w-8 items-center justify-center rounded-lg p-1.5 hover:bg-accent"
@@ -743,16 +783,29 @@ export function SubscriptionsScreen({
                                 </TooltipContent>
                               </Tooltip>
                             ) : null}
-                            {canDelete ? (
+                            {(canUpdate || canDelete) && sub.status !== "CANCELLED" && sub.status !== "CANCELLATION_PENDING" ? (
                               <Tooltip delayDuration={150}>
                                 <TooltipTrigger
                                   className="h-8 w-8 items-center justify-center rounded-lg p-1.5 hover:bg-accent"
-                                  onPress={() => deleteSubscription(sub)}
+                                  onPress={() => openCancellation(sub)}
+                                >
+                                  <Ban size={14} className="text-warning" />
+                                </TooltipTrigger>
+                                <TooltipContent side="top">
+                                  <Text>Ajukan Pembatalan Langganan</Text>
+                                </TooltipContent>
+                              </Tooltip>
+                            ) : null}
+                            {canDelete && canPermanentDelete(sub) ? (
+                              <Tooltip delayDuration={150}>
+                                <TooltipTrigger
+                                  className="h-8 w-8 items-center justify-center rounded-lg p-1.5 hover:bg-accent"
+                                  onPress={() => setDeleteTarget(sub)}
                                 >
                                   <Trash2 size={14} className="text-destructive" />
                                 </TooltipTrigger>
                                 <TooltipContent side="top">
-                                  <Text>Ajukan Pembatalan Langganan</Text>
+                                  <Text>Hapus Permanen Langganan</Text>
                                 </TooltipContent>
                               </Tooltip>
                             ) : null}
@@ -1149,6 +1202,22 @@ export function SubscriptionsScreen({
           onSuccess={refreshAll}
         />
       ) : null}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        title="Hapus Langganan Permanen"
+        description={
+          deleteTarget
+            ? `Langganan ${deleteTarget.subscriptionCode} (${deleteTarget.serviceName}) beserta jadwal dan riwayatnya akan dihapus permanen. Jurnal akuntansi yang sudah terposting tetap tersimpan di buku besar.`
+            : ""
+        }
+        confirmLabel="Ya, Hapus Permanen"
+        destructive
+        onConfirm={confirmPermanentDelete}
+      />
     </ScrollView>
   );
 }

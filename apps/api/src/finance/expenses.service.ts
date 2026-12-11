@@ -434,27 +434,42 @@ export class ExpensesService {
       }).catch(() => {});
     }
 
-    // Pengeluaran yang sudah DIBAYAR tidak bisa dibayar ulang / dimundurkan (kas sudah keluar).
-    if (row.status === "DIBAYAR") {
-      if (dto.status !== "DIBAYAR") {
-        throw new BadRequestException("Pengeluaran sudah dibayar dan tidak bisa diubah statusnya. Buat jurnal koreksi bila perlu.");
-      }
-      // Hanya melengkapi bukti bayar; tidak ada jurnal / kas keluar baru.
+    // Pemakaian petty cash: uangnya sudah dipegang karyawan, jadi "disetujui" = langsung selesai (tanpa pembayaran lagi).
+    const isPettyCash = row.fundingSource === PETTY_CASH_SOURCE;
+    const effStatus = isPettyCash && (dto.status === "DISETUJUI" || dto.status === "DIBAYAR") ? "DIBAYAR" : dto.status;
+
+    // Jika tetap DIBAYAR, cukup lengkapi bukti bayar tanpa membuat jurnal / kas keluar baru.
+    if (row.status === "DIBAYAR" && effStatus === "DIBAYAR") {
       const kept = await this.prisma.main.expense.update({
         where: { id },
         data: { ...(dto.paidFileId ? { paidFileId: dto.paidFileId } : {}) },
         include: { reporter: { select: { id: true, name: true } } },
       });
-      return { ...kept, receiptFile: null, paidFile: null };
+      const [receiptFile, paidFile] = await Promise.all([
+        kept.receiptFileId
+          ? this.prisma.main.file.findUnique({
+              where: { id: kept.receiptFileId },
+              select: { id: true, originalName: true, mimeType: true, size: true },
+            })
+          : null,
+        kept.paidFileId
+          ? this.prisma.main.file.findUnique({
+              where: { id: kept.paidFileId },
+              select: { id: true, originalName: true, mimeType: true, size: true },
+            })
+          : null,
+      ]);
+      return { ...kept, receiptFile, paidFile };
     }
     if (dto.status === "DIBAYAR" && row.status === "DITOLAK") {
       throw new BadRequestException("Pengeluaran yang ditolak tidak bisa dibayar");
     }
-    // Pemakaian petty cash: uangnya sudah dipegang karyawan, jadi "disetujui" = langsung selesai (tanpa pembayaran lagi).
-    const isPettyCash = row.fundingSource === PETTY_CASH_SOURCE;
-    const effStatus = isPettyCash && (dto.status === "DISETUJUI" || dto.status === "DIBAYAR") ? "DIBAYAR" : dto.status;
+
     const isPaid = Boolean(effStatus === "DIBAYAR");
-    const shouldReverse = row.status === "DISETUJUI" && (dto.status === "DITOLAK" || dto.status === "DILAPORKAN");
+    const revertingAll =
+      (row.status === "DISETUJUI" || row.status === "DIBAYAR") &&
+      (effStatus === "DITOLAK" || effStatus === "DILAPORKAN");
+    const revertingPaidOnly = row.status === "DIBAYAR" && effStatus === "DISETUJUI";
 
     // Bungkus pembalikan/posting jurnal & update status dalam satu $transaction agar atomik (409 CLOSED membatalkan keduanya)
     const mappings = await this.mappingService.getAll();
@@ -464,11 +479,20 @@ export class ExpensesService {
       : null;
 
     const updated = await this.prisma.main.$transaction(async (tx) => {
-      if (shouldReverse) {
+      if (revertingAll) {
         await this.postingService.reverseAllForSource(
           "Expense",
           id,
-          `Pengeluaran ${dto.status === "DITOLAK" ? "ditolak" : "dikembalikan"}`,
+          `Pengeluaran ${effStatus === "DITOLAK" ? "ditolak" : "dikembalikan ke dilaporkan"}`,
+          user.id,
+          tx,
+        );
+      } else if (revertingPaidOnly) {
+        await this.postingService.reverse(
+          "Expense",
+          id,
+          "paid",
+          "Pembayaran pengeluaran dibatalkan",
           user.id,
           tx,
         );
@@ -496,7 +520,23 @@ export class ExpensesService {
                 reimbursementStatus: row.fundingSource === "TALANGAN_PRIBADI" ? "DIBAYAR" : undefined,
                 paidAccountCode: isPettyCash ? null : resolvedPaidAccount,
               }
-            : {}),
+            : revertingAll || revertingPaidOnly
+              ? {
+                  paidAt: null,
+                  paidById: null,
+                  paidAmount: null,
+                  ...(row.fundingSource === "TALANGAN_PRIBADI"
+                    ? {
+                        reimbursementStatus:
+                          effStatus === "DITOLAK"
+                            ? "REJECTED"
+                            : effStatus === "DISETUJUI"
+                              ? "APPROVED"
+                              : "SUBMITTED",
+                      }
+                    : {}),
+                }
+              : {}),
           ...(dto.paymentMethod ? { paymentMethod: dto.paymentMethod } : {}),
           ...(dto.fundingSource && !isPettyCash ? { fundingSource: dto.fundingSource } : {}),
           ...(!isPaid && dto.paidAccountCode && !isPettyCash ? { paidAccountCode: dto.paidAccountCode } : {}),

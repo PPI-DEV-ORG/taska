@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { SearchableSelect } from "@/components/akuntra/dialogs";
+import { ConfirmDialog, SearchableSelect } from "@/components/akuntra/dialogs";
 import { colors } from "@/tokens";
 import { api } from "@/services/api";
 import { useApp } from "@/store/app-store";
@@ -128,7 +128,14 @@ function MasterContent({ onClose, categories, providers, onChanged, canCreate, c
     }
   }
 
+  const [deleteTarget, setDeleteTarget] = React.useState<SubCategory | SubProvider | null>(null);
   async function remove(row: SubCategory | SubProvider) {
+    setDeleteTarget(row);
+  }
+  async function confirmRemove() {
+    if (!deleteTarget) return;
+    const row = deleteTarget;
+    setDeleteTarget(null);
     try {
       if (tab === "categories") await api.delete(`/subscriptions/categories/${row.id}`);
       else await api.delete(`/subscriptions/providers/${row.id}`);
@@ -360,6 +367,15 @@ function MasterContent({ onClose, categories, providers, onChanged, canCreate, c
           </ScrollView>
         </View>
       </DialogContent>
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
+        title={tab === "categories" ? "Hapus Kategori?" : "Hapus Provider?"}
+        description={deleteTarget ? `Data "${deleteTarget.name}" akan dihapus permanen.` : ""}
+        confirmLabel="Hapus"
+        destructive
+        onConfirm={confirmRemove}
+      />
     </Dialog>
   );
 }

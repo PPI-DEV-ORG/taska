@@ -37,7 +37,7 @@ export function ProcurementDashboard({ user, data, now, isMobile }: ProcurementD
       const dStr = p.tanggal || p.eta;
       if (!dStr) return acc;
       const pd = new Date(dStr);
-      if (!isNaN(pd.getTime()) && pd.getFullYear() === year && pd.getMonth() === month) {
+      if (!isNaN(pd.getTime()) && pd.getFullYear() === year && pd.getMonth() + 1 === month) {
         return acc + (Number(p.total) || 0);
       }
       return acc;

@@ -159,6 +159,10 @@ export class CashAdvancesService {
         select: {
           id: true, number: true, purpose: true, description: true, status: true, disbursedAt: true, settledAt: true,
           disbursedAmount: true, spentAmount: true, reimbursedAmount: true, returnedAmount: true,
+          items: {
+            select: { id: true, date: true, description: true, amount: true, status: true, category: { select: { name: true } } },
+            orderBy: { date: "desc" },
+          },
         },
         orderBy: { createdAt: "desc" },
         take: 200,
@@ -190,6 +194,19 @@ export class CashAdvancesService {
         const used = n(a.spentAmount) - n(a.reimbursedAmount);
         if (used > 0) out.push({ key: `cas-${a.id}`, date: a.settledAt, kind: "PAKAI", title: `Biaya ${a.number}`, amount: -used, status: "Diverifikasi", ref: a.number });
         if (n(a.returnedAmount) > 0) out.push({ key: `car-${a.id}`, date: a.settledAt, kind: "TARIK", title: `Sisa ${a.number} dikembalikan`, amount: -n(a.returnedAmount), status: "Selesai", ref: a.number });
+      } else if (a.purpose !== "ISI_SALDO" && (a.status === "DICAIRKAN" || a.status === "DILAPORKAN")) {
+        // Tampilkan rincian biaya yang sudah dicatat pada petty cash berjalan agar langsung terlihat di Mutasi saldo
+        for (const it of a.items ?? []) {
+          out.push({
+            key: `cai-${it.id}`,
+            date: it.date,
+            kind: "PAKAI",
+            title: [it.category?.name, it.description].filter(Boolean).join(" — ") || `Pemakaian ${a.number}`,
+            amount: -n(it.amount),
+            status: a.status === "DILAPORKAN" ? "Menunggu verifikasi" : "Dicatat",
+            ref: a.number,
+          });
+        }
       }
     }
     for (const e of expenses) {
@@ -752,7 +769,20 @@ export class CashAdvancesService {
       0,
       (wallet?.balance ?? 0) - disbursed - ((wallet?.pendingReport ?? 0) - reported) - (wallet?.pendingSpend ?? 0),
     );
-    const split = splitSettlement({ spent, disbursed, leftoverAction, shortageFrom, walletBalanceBefore: walletBefore });
+    const leftover = Math.max(0, disbursed - spent);
+    if (leftoverAction === "RETURN" && dto.returnAmount != null && dto.returnAmount > leftover) {
+      throw new BadRequestException(
+        `Nominal dikembalikan tidak boleh melebihi sisa petty cash Rp${leftover.toLocaleString("id-ID")}`,
+      );
+    }
+    const split = splitSettlement({
+      spent,
+      disbursed,
+      leftoverAction,
+      returnAmount: dto.returnAmount,
+      shortageFrom,
+      walletBalanceBefore: walletBefore,
+    });
 
     if (split.returned > 0 && !dto.returnAccountCode) throw new BadRequestException("Pilih akun kas/bank tujuan pengembalian sisa petty cash");
     if (split.reimbursed > 0 && !dto.reimburseAccountCode) throw new BadRequestException("Pilih akun kas/bank untuk membayar kekurangan biaya ke karyawan");
