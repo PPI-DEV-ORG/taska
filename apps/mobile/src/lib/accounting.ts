@@ -240,6 +240,8 @@ export function getKasBankAccounts(): { code: string; name: string; rawName: str
   Object.values(CHART_OF_ACCOUNTS).forEach((acc) => {
     if (
       !deleted.has(acc.code) &&
+      acc.code !== "1101" &&
+      acc.isPostable !== false &&
       acc.category === "Aset Lancar" &&
       (acc.code === "1000.01" || acc.code === "1000.02" || acc.parentCode === "1000" || acc.type === "cash/bank" || acc.isCash)
     ) {
