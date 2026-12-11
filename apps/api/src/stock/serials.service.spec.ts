@@ -60,7 +60,7 @@ function makeMocks(productOverride: Record<string, unknown> = {}) {
   const mappingService = {
     getAll: vi.fn().mockResolvedValue({
       INVENTORY: "1200",
-      INVENTORY_ADJUSTMENT: "7100",
+      EQUITY_INITIAL: "3101",
     }),
   };
   const notifications = {
@@ -116,20 +116,22 @@ describe("SerialsService.createBatch — COA Posting", () => {
       data: { avgCost: 500000 },
     });
 
-    // Setiap StockMovement tercatat dengan unitCost & totalCost
-    expect(tx.stockMovement.create).toHaveBeenCalledTimes(3);
+    // 1 baris StockMovement per batch dengan qty=3, category SALDO_AWAL, unitCost & totalCost terisi
+    expect(tx.stockMovement.create).toHaveBeenCalledTimes(1);
     expect(tx.stockMovement.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           type: "IN",
-          category: "LAINNYA",
+          category: "SALDO_AWAL",
+          qty: 3,
           unitCost: 500000,
-          totalCost: 500000,
+          totalCost: 1500000,
+          serialUnitId: null,
         }),
       }),
     );
 
-    // Jurnal diposting melalui PostingService dengan tx yang sama
+    // Jurnal diposting melalui PostingService dengan tx yang sama (Dr Persediaan 1200 / Cr Ekuitas 3101)
     expect(postingService.post).toHaveBeenCalledTimes(1);
     const [postReq, passedTx] = postingService.post.mock.calls[0]!;
     expect(passedTx).toBe(tx);
@@ -139,7 +141,7 @@ describe("SerialsService.createBatch — COA Posting", () => {
     expect(postReq.event).toBe("serial-batch");
     expect(postReq.lines).toEqual([
       expect.objectContaining({ accountCode: "1200", debit: 1500000, credit: 0 }),
-      expect.objectContaining({ accountCode: "7100", debit: 0, credit: 1500000 }),
+      expect.objectContaining({ accountCode: "3101", debit: 0, credit: 1500000 }),
     ]);
 
     expect(notifications.notifyByPermission).not.toHaveBeenCalled();
@@ -164,9 +166,12 @@ describe("SerialsService.createBatch — COA Posting", () => {
     expect(res.journalId).toBeNull();
     expect(res.needsValuation).toBe(true);
     expect(postingService.post).not.toHaveBeenCalled();
+    expect(tx.stockMovement.create).toHaveBeenCalledTimes(1);
     expect(tx.stockMovement.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
+          category: "SALDO_AWAL",
+          qty: 1,
           unitCost: null,
           totalCost: null,
         }),

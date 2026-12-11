@@ -415,34 +415,43 @@ export class SerialsService {
           });
         }
 
-        let firstMovementId: number | null = null;
-        for (const u of units) {
-          const mv = await tx.stockMovement.create({
-            data: {
-              date: now,
-              type: "IN",
-              category: "LAINNYA",
-              productId: product.id,
-              toWarehouseId: warehouseId,
-              qty: 1,
-              unitCost: unitCost > 0 ? unitCost : null,
-              totalCost: unitCost > 0 ? round(unitCost) : null,
-              serialUnitId: u.id,
-              reason: dto.note || `Tambah unit SN ${u.sn}`,
-              createdById: user.id,
-            },
-          });
-          if (firstMovementId === null) firstMovementId = mv.id;
-        }
+        const previewSns =
+          units.length <= 3
+            ? units.map((u) => u.sn).join(", ")
+            : `${units
+                .slice(0, 3)
+                .map((u) => u.sn)
+                .join(", ")} (+${units.length - 3} lainnya)`;
+        const movementReason =
+          dto.note ||
+          (units.length === 1
+            ? `Tambah unit SN ${units[0]!.sn}`
+            : `Tambah ${units.length} unit SN (${previewSns})`);
 
-        if (unitCost > 0 && this.postingService && firstMovementId !== null) {
+        const movement = await tx.stockMovement.create({
+          data: {
+            date: now,
+            type: "IN",
+            category: "SALDO_AWAL",
+            productId: product.id,
+            toWarehouseId: warehouseId,
+            qty: units.length,
+            unitCost: unitCost > 0 ? unitCost : null,
+            totalCost: unitCost > 0 ? round(unitCost * units.length) : null,
+            serialUnitId: units.length === 1 ? units[0]!.id : null,
+            reason: movementReason,
+            createdById: user.id,
+          },
+        });
+
+        if (unitCost > 0 && this.postingService) {
           const lines = PostingRules.buildInventoryValuationLines(
             {
               productName: product.name,
               qty: units.length,
               unitCost,
               unit: product.unit,
-              contraMode: "ADJUSTMENT",
+              contraMode: "EQUITY_INITIAL",
               note: dto.note || `Tambah ${units.length} unit SN`,
             },
             mappings,
@@ -453,7 +462,7 @@ export class SerialsService {
                 date: now,
                 source: "INVENTORY_VALUATION",
                 sourceType: "StockMovement",
-                sourceId: firstMovementId,
+                sourceId: movement.id,
                 event: "serial-batch",
                 memo: lines[0]!.memo || `Tambah Stok Unit SN: ${product.name} (${units.length} ${product.unit})`,
                 refNo: product.sku,
