@@ -19,7 +19,12 @@
     "check-types": "turbo run check-types",
     "test:e2e": "playwright test",
     "test:e2e:ui": "playwright test --ui",
-    "test:e2e:report": "playwright show-report"
+    "test:e2e:report": "playwright show-report",
+    "test:flows": "playwright test --project=flows",
+    "test:flows:headed": "playwright test --project=flows --headed",
+    "test:api:flows": "pnpm --filter api test:e2e",
+    "test:all": "pnpm test:flows && pnpm test:api:flows",
+    "test:all:headed": "pnpm test:flows:headed && pnpm test:api:flows"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",

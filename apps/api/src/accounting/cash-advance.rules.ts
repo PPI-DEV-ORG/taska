@@ -169,6 +169,7 @@ export function splitSettlement(input: {
   spent: number;
   disbursed: number;
   leftoverAction: "RETURN" | "KEEP";
+  returnAmount?: number | null;
   shortageFrom: "CASH" | "WALLET";
   walletBalanceBefore: number;
 }): { coveredByAdvance: number; reimbursed: number; returned: number; keptInWallet: number } {
@@ -176,11 +177,17 @@ export function splitSettlement(input: {
   const disbursed = Math.max(0, round(input.disbursed));
   if (spent <= disbursed) {
     const leftover = disbursed - spent;
+    const returned =
+      input.leftoverAction === "RETURN"
+        ? input.returnAmount != null
+          ? Math.min(leftover, Math.max(0, round(input.returnAmount)))
+          : leftover
+        : 0;
     return {
       coveredByAdvance: spent,
       reimbursed: 0,
-      returned: input.leftoverAction === "RETURN" ? leftover : 0,
-      keptInWallet: input.leftoverAction === "KEEP" ? leftover : 0,
+      returned,
+      keptInWallet: leftover - returned,
     };
   }
   const shortage = spent - disbursed;

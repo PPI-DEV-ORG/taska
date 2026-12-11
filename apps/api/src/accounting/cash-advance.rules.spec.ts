@@ -76,6 +76,24 @@ describe("uang jalan", () => {
     });
   });
 
+  it("pengembalian sisa parsial: sebagian kembali ke kas, sisanya tetap di saldo petty cash", () => {
+    expect(
+      splitSettlement({
+        spent: 0,
+        disbursed: 2_500_000,
+        leftoverAction: "RETURN",
+        returnAmount: 951_700,
+        shortageFrom: "CASH",
+        walletBalanceBefore: 0,
+      }),
+    ).toEqual({
+      coveredByAdvance: 0,
+      reimbursed: 0,
+      returned: 951_700,
+      keptInWallet: 1_548_300,
+    });
+  });
+
   it("biaya melebihi uang jalan: kekurangan dibayar dari kas", () => {
     const split = splitSettlement({ spent: 650_000, disbursed: 500_000, leftoverAction: "RETURN", shortageFrom: "CASH", walletBalanceBefore: 0 });
     expect(split).toEqual({ coveredByAdvance: 500_000, reimbursed: 150_000, returned: 0, keptInWallet: 0 });

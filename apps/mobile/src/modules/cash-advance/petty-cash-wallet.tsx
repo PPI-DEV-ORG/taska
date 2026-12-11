@@ -46,23 +46,40 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 // ─────────────── Catat pemakaian (semua karyawan) ───────────────
 
+export type ActiveAdvanceOption = {
+  id: number;
+  number: string;
+  purpose: string;
+  description: string;
+  disbursedAmount: number | null;
+  reportedTotal: number;
+};
+
 export function SpendPettyCashDialog({
   open,
   onOpenChange,
   available,
+  activeAdvances,
   defaultProject,
   onSaved,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   available: number;
+  activeAdvances?: ActiveAdvanceOption[];
   defaultProject?: { id: string; name: string } | null;
   onSaved?: () => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {open ? (
-        <SpendInner available={available} defaultProject={defaultProject} onClose={() => onOpenChange(false)} onSaved={onSaved} />
+        <SpendInner
+          available={available}
+          activeAdvances={activeAdvances}
+          defaultProject={defaultProject}
+          onClose={() => onOpenChange(false)}
+          onSaved={onSaved}
+        />
       ) : null}
     </Dialog>
   );
@@ -70,17 +87,20 @@ export function SpendPettyCashDialog({
 
 function SpendInner({
   available,
+  activeAdvances = [],
   defaultProject,
   onClose,
   onSaved,
 }: {
   available: number;
+  activeAdvances?: ActiveAdvanceOption[];
   defaultProject?: { id: string; name: string } | null;
   onClose: () => void;
   onSaved?: () => void;
 }) {
   const { toast, data } = useApp();
   const categories: any[] = (data as any).expenseCategories ?? [];
+  const [targetId, setTargetId] = React.useState<number | null>(() => activeAdvances[0]?.id ?? null);
   const [date, setDate] = React.useState(today());
   const [desc, setDesc] = React.useState("");
   const [amount, setAmount] = React.useState("");
@@ -88,8 +108,17 @@ function SpendInner({
   const [project, setProject] = React.useState<{ id: string; name: string } | null>(defaultProject ?? null);
   const [files, setFiles] = React.useState<number[]>([]);
   const [saving, setSaving] = React.useState(false);
+  const selectedAdvance = activeAdvances.find((a) => a.id === targetId) ?? null;
+  const activeLeftoverSum = activeAdvances.reduce(
+    (s, a) => s + Math.max(0, (a.disbursedAmount ?? 0) - a.reportedTotal),
+    0,
+  );
+  const freeWalletAvailable = Math.max(0, available - activeLeftoverSum);
+  const selectedRemaining = selectedAdvance
+    ? Math.max(0, (selectedAdvance.disbursedAmount ?? 0) - selectedAdvance.reportedTotal)
+    : available;
   const amt = parseRp(amount);
-  const over = amt > available;
+  const over = !selectedAdvance && amt > available;
 
   async function save() {
     if (!desc.trim() || amt <= 0) return toast("Isi keperluan dan nominal", "danger");
@@ -98,17 +127,29 @@ function SpendInner({
     setSaving(true);
     try {
       const cat = categories.find((c: any) => String(c.nama || c.name) === category);
-      await api("POST", "/expenses", {
-        date,
-        description: desc.trim(),
-        amount: amt,
-        categoryId: cat ? Number(cat.id) : undefined,
-        projectId: project ? Number(project.id) : undefined,
-        fundingSource: "PETTY_CASH",
-        receiptFileId: files[0],
-        receiptFileIds: files.join(","),
-      });
-      toast(`Pemakaian ${rupiah(amt)} dicatat. Menunggu verifikasi Finance.`);
+      if (selectedAdvance) {
+        // Catat langsung ke rincian dokumen petty cash aktif agar tidak masuk pengajuan pengeluaran terpisah
+        await api("POST", `/cash-advances/${selectedAdvance.id}/items`, {
+          date,
+          description: desc.trim(),
+          amount: amt,
+          categoryId: cat ? Number(cat.id) : undefined,
+          receiptFileIds: files,
+        });
+        toast(`Pemakaian ${rupiah(amt)} dicatat ke ${selectedAdvance.number}. Siap dilaporkan ke Finance.`);
+      } else {
+        await api("POST", "/expenses", {
+          date,
+          description: desc.trim(),
+          amount: amt,
+          categoryId: cat ? Number(cat.id) : undefined,
+          projectId: project ? Number(project.id) : undefined,
+          fundingSource: "PETTY_CASH",
+          receiptFileId: files[0],
+          receiptFileIds: files.join(","),
+        });
+        toast(`Pemakaian ${rupiah(amt)} dicatat. Menunggu verifikasi Finance.`);
+      }
       onSaved?.();
       onClose();
     } catch (e: any) {
@@ -124,11 +165,58 @@ function SpendInner({
         <DialogTitle>Catat Pemakaian Petty Cash</DialogTitle>
       </DialogHeader>
       <View className="gap-3 py-1">
-        <View className="rounded-lg bg-primary/5 border border-primary/20 px-3 py-2">
-          <Text className="text-xs text-muted-foreground">
-            Saldo tersedia <Text className="text-xs font-bold text-primary">{rupiah(available)}</Text>
-          </Text>
-        </View>
+        {activeAdvances.length > 0 ? (
+          <View className="gap-1.5">
+            <Text className="text-xs font-medium text-foreground">Sumber petty cash</Text>
+            <View className="gap-1.5">
+              {activeAdvances.map((adv) => {
+                const active = targetId === adv.id;
+                const rem = Math.max(0, (adv.disbursedAmount ?? 0) - adv.reportedTotal);
+                return (
+                  <Pressable
+                    key={adv.id}
+                    onPress={() => setTargetId(adv.id)}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: active }}
+                    className={`rounded-lg border px-3 py-2 ${active ? "border-primary bg-primary/5" : "border-border bg-card"}`}
+                  >
+                    <View className="flex-row items-center justify-between gap-2">
+                      <Text className={`text-xs font-semibold ${active ? "text-primary" : "text-foreground"}`} numberOfLines={1}>
+                        {adv.number} · {adv.description}
+                      </Text>
+                      <Text className="text-xs font-bold text-foreground shrink-0">{rupiah(rem)}</Text>
+                    </View>
+                    <Text className="text-[11px] text-muted-foreground">
+                      Otomatis masuk ke laporan {adv.number} (tidak perlu input ulang saat lapor)
+                    </Text>
+                  </Pressable>
+                );
+              })}
+              {freeWalletAvailable > 0 ? (
+                <Pressable
+                  onPress={() => setTargetId(null)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: targetId === null }}
+                  className={`rounded-lg border px-3 py-2 ${targetId === null ? "border-primary bg-primary/5" : "border-border bg-card"}`}
+                >
+                  <View className="flex-row items-center justify-between gap-2">
+                    <Text className={`text-xs font-semibold ${targetId === null ? "text-primary" : "text-foreground"}`}>
+                      Saldo dompet petty cash umum
+                    </Text>
+                    <Text className="text-xs font-bold text-foreground shrink-0">{rupiah(freeWalletAvailable)}</Text>
+                  </View>
+                  <Text className="text-[11px] text-muted-foreground">Dari sisa/isi saldo di luar pengajuan tugas</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+        ) : (
+          <View className="rounded-lg bg-primary/5 border border-primary/20 px-3 py-2">
+            <Text className="text-xs text-muted-foreground">
+              Saldo tersedia <Text className="text-xs font-bold text-primary">{rupiah(available)}</Text>
+            </Text>
+          </View>
+        )}
         <FormField label="Untuk apa?" required>
           <Input value={desc} onChangeText={setDesc} placeholder="Contoh: Bensin & tol ke lokasi customer" />
         </FormField>
@@ -145,18 +233,25 @@ function SpendInner({
           </View>
         </View>
         {over ? <Text className="text-xs text-destructive">Melebihi saldo tersedia ({rupiah(available)}).</Text> : null}
+        {selectedAdvance && amt > selectedRemaining ? (
+          <Text className="text-xs text-warning">
+            Melebihi sisa {selectedAdvance.number} ({rupiah(selectedRemaining)}) sebesar {rupiah(amt - selectedRemaining)} — selisih akan diselesaikan saat verifikasi Finance.
+          </Text>
+        ) : null}
         {categories.length > 0 ? (
           <FormField label="Kategori">
             <SearchableSelect value={category} options={categories.map((c: any) => String(c.nama || c.name))} onChange={setCategory} placeholder="Pilih kategori" />
           </FormField>
         ) : null}
-        <FormField label="Proyek (opsional)" hint="Isi bila biaya ini untuk proyek tertentu — masuk ke laba-rugi proyek">
-          <ProjectSelect
-            value={project?.name}
-            projectId={project?.id}
-            onChange={(p) => setProject(p ? { id: String(p.id), name: String(p.nama || p.name || "-") } : null)}
-          />
-        </FormField>
+        {!selectedAdvance ? (
+          <FormField label="Proyek (opsional)" hint="Isi bila biaya ini untuk proyek tertentu — masuk ke laba-rugi proyek">
+            <ProjectSelect
+              value={project?.name}
+              projectId={project?.id}
+              onChange={(p) => setProject(p ? { id: String(p.id), name: String(p.nama || p.name || "-") } : null)}
+            />
+          </FormField>
+        ) : null}
         <FormField label="Foto nota / struk" required>
           <FileUploader label="Foto nota" kind="semua" category="petty-cash" multiple autoFlush onUploaded={(fid) => setFiles((p) => [...p, fid])} />
         </FormField>

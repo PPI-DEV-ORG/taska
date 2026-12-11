@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Text } from "@/components/ui/text";
 import { EmptyState, PageHeader, Chip } from "@/components/akuntra/basics";
 import { DataTable, FilterBar } from "@/components/akuntra/data-table";
-import { ConfirmDialog, FormDialog, QuickAddCustomerDialog } from "@/components/akuntra/dialogs";
+import { ConfirmDialog, FormDialog, QuickAddCustomerDialog, SearchableSelect } from "@/components/akuntra/dialogs";
 import { useBreakpoint } from "@/hooks/use-breakpoint";
 import { useApp } from "@/store/app-store";
 import { hasUserPermission, findRoleDefForUser, type ModuleDef, type Role, type Row, type User } from "@/constants/modules";
@@ -137,10 +137,12 @@ export function ModuleList({ def, title, headerExtra }: { def: ModuleDef; title?
   const [q, setQ] = React.useState("");
   const [status, setStatus] = React.useState("");
   const [dateFilter, setDateFilter] = React.useState("");
+  const [userFilter, setUserFilter] = React.useState("");
+  const activeUserFilter = def.key === "expenses" ? userFilter : "";
   const [open, setOpen] = React.useState(false);
   const [deleteTarget, setDeleteTarget] = React.useState<Row | null>(null);
   const [selection, setSelection] = React.useState<{ scope: string; ids: string[] }>({ scope: "", ids: [] });
-  const selectionScope = `${def.key}|${status}|${q}|${dateFilter}`;
+  const selectionScope = `${def.key}|${status}|${q}|${dateFilter}|${activeUserFilter}`;
   const selectedRowIds = selection.scope === selectionScope ? selection.ids : [];
   const [bulkConfirmOpen, setBulkConfirmOpen] = React.useState(false);
 
@@ -329,6 +331,10 @@ export function ModuleList({ def, title, headerExtra }: { def: ModuleDef; title?
         return false;
       })
       .filter((r) => {
+        if (!activeUserFilter) return true;
+        return String(r.pelapor ?? "") === activeUserFilter;
+      })
+      .filter((r) => {
         if (!dateFilter) return true;
         const target = dateFilter.slice(0, 10);
         const candidates = [
@@ -361,7 +367,15 @@ export function ModuleList({ def, title, headerExtra }: { def: ModuleDef; title?
         return r;
       })
       .sort(compareDesc);
-  }, [def, data, user, q, status, dateFilter, invoiceTab, damageTab, clientReceipts]);
+  }, [def, data, user, q, status, dateFilter, activeUserFilter, invoiceTab, damageTab, clientReceipts]);
+
+  const expenseReporters = React.useMemo(() => {
+    if (def.key !== "expenses" || !user) return [];
+    const scoped = scopeRows(def, data.expenses ?? [], user);
+    return Array.from(
+      new Set(scoped.map((r) => String(r.pelapor ?? "").trim()).filter((n) => n && n !== "-")),
+    ).sort((a, b) => a.localeCompare(b, "id"));
+  }, [def, data.expenses, user]);
 
   const activeColumns = React.useMemo(() => {
     if (def.key === "invoices") {
@@ -545,18 +559,31 @@ export function ModuleList({ def, title, headerExtra }: { def: ModuleDef; title?
         onStatus={setStatus}
         date={dateFilter}
         onDate={setDateFilter}
+        right={
+          def.key === "expenses" && expenseReporters.length > 1 ? (
+            <View className="w-full sm:w-52">
+              <SearchableSelect
+                value={activeUserFilter || "Semua pelapor"}
+                options={["Semua pelapor", ...expenseReporters]}
+                onChange={(v) => setUserFilter(v === "Semua pelapor" ? "" : v)}
+                placeholder="Filter pelapor..."
+              />
+            </View>
+          ) : undefined
+        }
       />
       {rows.length === 0 ? (
         <EmptyState
           icon={def.icon}
-          title={q || status || dateFilter ? "Tidak ada yang cocok" : `Belum ada ${def.singular.toLowerCase()}`}
-          text={q || status || dateFilter ? "Coba ubah kata kunci, filter tanggal, atau filter status." : def.emptyText}
-          actionLabel={q || status || dateFilter ? "Reset filter" : allowed ? def.createLabel : undefined}
+          title={q || status || dateFilter || activeUserFilter ? "Tidak ada yang cocok" : `Belum ada ${def.singular.toLowerCase()}`}
+          text={q || status || dateFilter || activeUserFilter ? "Coba ubah kata kunci, filter pengguna, tanggal, atau status." : def.emptyText}
+          actionLabel={q || status || dateFilter || activeUserFilter ? "Reset filter" : allowed ? def.createLabel : undefined}
           onAction={() => {
-            if (q || status || dateFilter) {
+            if (q || status || dateFilter || activeUserFilter) {
               setQ("");
               setStatus("");
               setDateFilter("");
+              setUserFilter("");
             } else if (def.newHref) {
               router.push(def.newHref as any);
             } else {

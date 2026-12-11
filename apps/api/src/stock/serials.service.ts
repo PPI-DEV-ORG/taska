@@ -2,7 +2,13 @@ import { BadRequestException, Injectable, NotFoundException } from "@nestjs/comm
 import { PrismaService } from "../prisma/prisma.service.js";
 import { StockService } from "./stock.service.js";
 import type { RequestUser } from "../common/decorators/current-user.decorator.js";
-import type { CreateSerialBatchDto, ReplaceSerialDto, SerialListQuery, SerialStatusDto } from "./dto.js";
+import type {
+  CheckSerialDuplicatesDto,
+  CreateSerialBatchDto,
+  ReplaceSerialDto,
+  SerialListQuery,
+  SerialStatusDto,
+} from "./dto.js";
 
 type SerialStatus = "DI_GUDANG" | "RESERVED" | "DIKIRIM" | "TERPASANG" | "RETUR" | "DIGANTI" | "RUSAK";
 
@@ -394,6 +400,40 @@ export class SerialsService {
       addedCount: createdUnits.length,
       skippedDuplicates: cleanedSerials.length - newSerials.length,
       units: createdUnits,
+    };
+  }
+
+  /** Cek daftar Serial Number mana saja yang sudah terdaftar di database (read-only). */
+  async checkDuplicates(dto: CheckSerialDuplicatesDto) {
+    const cleanedMap = new Map<string, string>();
+    for (const raw of dto.serials ?? []) {
+      const sn = String(raw).trim();
+      if (!sn) continue;
+      const key = sn.toLowerCase();
+      if (!cleanedMap.has(key)) cleanedMap.set(key, sn);
+    }
+    const cleaned = Array.from(cleanedMap.values());
+    if (cleaned.length === 0) {
+      return { existing: [] };
+    }
+    const rows = await this.prisma.main.serialUnit.findMany({
+      where: { sn: { in: cleaned } },
+      select: {
+        sn: true,
+        productId: true,
+        status: true,
+        product: { select: { name: true } },
+        warehouse: { select: { name: true } },
+      },
+    });
+    return {
+      existing: rows.map((r) => ({
+        sn: r.sn,
+        productId: r.productId,
+        productName: r.product?.name ?? null,
+        status: r.status,
+        warehouseName: r.warehouse?.name ?? null,
+      })),
     };
   }
 }

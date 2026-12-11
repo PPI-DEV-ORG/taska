@@ -19,6 +19,13 @@ import {
 } from "@/components/akuntra/dialogs";
 import { cn } from "@/lib/utils";
 import { FileUploader, type FileUploaderHandle } from "@/components/akuntra/file-uploader";
+import {
+  analyzeSerialInput,
+  dedupeSerialText,
+  parseSerialTokens,
+  useSerialDbCheck,
+  SerialCheckSummary,
+} from "@/components/akuntra/serial-checker";
 import { useApp } from "@/store/app-store";
 import { colors } from "@/tokens";
 import type { Row } from "@/constants/modules";
@@ -272,6 +279,33 @@ export default function NewReceivingScreen() {
     ];
   });
 
+  const allReceivingUniqueSerials = React.useMemo(() => {
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const line of items) {
+      for (const sn of parseSerialTokens(line.snInput)) {
+        const key = sn.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          out.push(sn);
+        }
+      }
+    }
+    return out;
+  }, [items]);
+
+  const { dbMatches: receivingDbMatches, checkingDb: checkingReceivingDb } = useSerialDbCheck(
+    allReceivingUniqueSerials,
+    allReceivingUniqueSerials.length > 0,
+  );
+  const receivingDbMatchMap = React.useMemo(() => {
+    const map = new Map<string, (typeof receivingDbMatches)[number]>();
+    for (const m of receivingDbMatches) {
+      map.set(m.sn.toLowerCase(), m);
+    }
+    return map;
+  }, [receivingDbMatches]);
+
   function handleSelectSourceType(type: SourceType) {
     setSourceType(type);
     if (type === "DRAFT") {
@@ -441,7 +475,8 @@ export default function NewReceivingScreen() {
       return;
     }
 
-    // Validate SN for serialized items: pastikan jumlah SN persis sama dengan Qty
+    // Validate SN for serialized items: cek duplikat (input, lintas baris, DB) & kecocokan Qty
+    const seenAcrossLines = new Set<string>();
     for (const line of items) {
       const prod = products.find((p) => Number(p.id) === line.productId);
       const isSn = line.hasSerial !== undefined
@@ -451,23 +486,44 @@ export default function NewReceivingScreen() {
           : false);
 
       if (isSn) {
-        const rawSns = line.serials.length > 0
-          ? line.serials
-          : line.snInput
-              .split(/[\n,;]+/)
-              .map((s) => s.trim().toUpperCase())
-              .filter(Boolean);
-        if (rawSns.length === 0) {
+        const snSource = line.snInput.trim() ? line.snInput : line.serials.join("\n");
+        const analysis = analyzeSerialInput(snSource, seenAcrossLines);
+        if (analysis.rawCount === 0) {
           toast(`Serial Number untuk produk ${prod?.nama || "Barang"} wajib diisi (${line.qty} unit)`, "danger");
           return;
         }
-        if (rawSns.length !== line.qty) {
+        if (analysis.inputDuplicateCount > 0) {
           toast(
-            `Jumlah Serial Number (${rawSns.length} SN) tidak sesuai dengan Qty penerimaan (${line.qty} unit) untuk produk ${prod?.nama || "Barang"}`,
-            "danger"
+            `Terdapat ${analysis.inputDuplicateCount} SN duplikat pada produk ${prod?.nama || "Barang"}. Hapus duplikat terlebih dahulu.`,
+            "danger",
           );
           return;
         }
+        if (analysis.crossDuplicates.length > 0) {
+          toast(
+            `SN ${analysis.crossDuplicates.slice(0, 3).join(", ")} sudah dimasukkan di baris barang lain pada penerimaan ini.`,
+            "danger",
+          );
+          return;
+        }
+        const existingInDb = analysis.uniqueSerials.filter((sn) =>
+          receivingDbMatchMap.has(sn.toLowerCase()),
+        );
+        if (existingInDb.length > 0) {
+          toast(
+            `SN ${existingInDb.slice(0, 3).join(", ")} sudah terdaftar di sistem (tidak boleh duplikat).`,
+            "danger",
+          );
+          return;
+        }
+        if (analysis.uniqueSerials.length !== line.qty) {
+          toast(
+            `Jumlah Serial Number unik (${analysis.uniqueSerials.length} SN) tidak sesuai dengan Qty penerimaan (${line.qty} unit) untuk produk ${prod?.nama || "Barang"}`,
+            "danger",
+          );
+          return;
+        }
+        analysis.uniqueSerials.forEach((sn) => seenAcrossLines.add(sn.toLowerCase()));
       }
     }
 
@@ -486,13 +542,11 @@ export default function NewReceivingScreen() {
 
     const payloadItems = items.map((line) => {
       const prod = products.find((p) => Number(p.id) === line.productId);
-      const isSn = !!(prod?.berSN || prod?.hasSerial);
-      const sns = line.serials.length > 0
-        ? line.serials
-        : line.snInput
-            .split(/[\n,;]+/)
-            .map((s) => s.trim().toUpperCase())
-            .filter(Boolean);
+      const isSn = line.hasSerial !== undefined
+        ? !!line.hasSerial
+        : !!(prod?.berSN || prod?.hasSerial);
+      const snSource = line.snInput.trim() ? line.snInput : line.serials.join("\n");
+      const sns = analyzeSerialInput(snSource).uniqueSerials;
 
       return {
         productId: line.productId,
@@ -933,23 +987,42 @@ export default function NewReceivingScreen() {
                     </View>
                     <Textarea
                       value={line.snInput}
-                      onChangeText={(v) => handleUpdateItem(line.id, { snInput: v })}
+                      onChangeText={(v) => handleUpdateItem(line.id, { snInput: v, serials: [] })}
                       placeholder={`Contoh: SN-${prod?.sku || "DEV"}-001\nSN-${prod?.sku || "DEV"}-002`}
                       numberOfLines={2}
                     />
                     {(() => {
-                      const count = line.snInput.split(/[\n,;]+/).map((s) => s.trim()).filter(Boolean).length;
-                      const isMatch = count === line.qty;
+                      const otherLineSerials: string[] = [];
+                      for (const other of items) {
+                        if (other.id === line.id) continue;
+                        otherLineSerials.push(...parseSerialTokens(other.snInput));
+                      }
+                      const lineAnalysis = analyzeSerialInput(line.snInput, otherLineSerials);
+                      const lineDbMatches = lineAnalysis.uniqueSerials
+                        .map((sn) => receivingDbMatchMap.get(sn.toLowerCase()))
+                        .filter((m): m is NonNullable<typeof m> => Boolean(m));
+                      const lineDbSet = new Set(lineDbMatches.map((m) => m.sn.toLowerCase()));
                       return (
-                        <Text
-                          className={`text-[11px] ${
-                            isMatch ? "text-success font-medium" : "text-amber-500 font-semibold"
-                          }`}
-                        >
-                          {isMatch
-                            ? `✓ ${count} dari ${line.qty} SN dimasukkan (Pas)`
-                            : `Perhatian: ${count} dari ${line.qty} SN dimasukkan (${count < line.qty ? "Kurang" : "Kelebihan"} ${Math.abs(count - line.qty)} SN)`}
-                        </Text>
+                        <SerialCheckSummary
+                          analysis={lineAnalysis}
+                          dbMatches={lineDbMatches}
+                          checkingDb={checkingReceivingDb && lineAnalysis.uniqueSerials.length > 0}
+                          targetQty={line.qty}
+                          requireExactTarget
+                          compact
+                          onRemoveDuplicates={() =>
+                            handleUpdateItem(line.id, {
+                              snInput: dedupeSerialText(line.snInput),
+                              serials: [],
+                            })
+                          }
+                          onRemoveExistingDb={() =>
+                            handleUpdateItem(line.id, {
+                              snInput: dedupeSerialText(line.snInput, lineDbSet),
+                              serials: [],
+                            })
+                          }
+                        />
                       );
                     })()}
                   </View>

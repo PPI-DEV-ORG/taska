@@ -151,6 +151,10 @@ export class SettleCashAdvanceDto {
   @IsOptional() @IsString()
   returnAccountCode?: string;
 
+  /** Nominal sisa yang dikembalikan ke kas (opsional; default seluruh sisa bila kosong). */
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0)
+  returnAmount?: number;
+
   @IsOptional() @Type(() => Number) @IsInt()
   returnFileId?: number;
 

@@ -16,7 +16,7 @@ export default defineConfig({
   reporter: [["html", { open: "never" }], ["list"]],
   use: {
     baseURL: BASE_URL,
-    trace: "on-first-retry",
+    trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",
   },
@@ -26,7 +26,16 @@ export default defineConfig({
       testMatch: /.*\.setup\.ts/,
     },
     {
+      name: "flows",
+      testDir: "./e2e/flows",
+      use: {
+        ...devices["Desktop Chrome"],
+      },
+      dependencies: ["setup"],
+    },
+    {
       name: "chromium",
+      testIgnore: /flows\/.*\.spec\.ts/,
       use: {
         ...devices["Desktop Chrome"],
         storageState: "e2e/.auth/user.json",

@@ -5,6 +5,7 @@ import { OpnameService } from "./opname.service.js";
 import { ReservationsService } from "./reservations.service.js";
 import { DamagesService } from "./damages.service.js";
 import {
+  CheckSerialDuplicatesDto,
   CreateSerialBatchDto,
   DamageCreateDto,
   DamageListQuery,
@@ -102,6 +103,12 @@ export class SerialsController {
   @Require("stock", "C")
   createBatch(@Body() dto: CreateSerialBatchDto, @CurrentUser() user: RequestUser) {
     return this.service.createBatch(dto, user);
+  }
+
+  @Post("check-duplicates")
+  @Require("stock", "L")
+  checkDuplicates(@Body() dto: CheckSerialDuplicatesDto) {
+    return this.service.checkDuplicates(dto);
   }
 
   @Get(":id")
