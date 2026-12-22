@@ -3,6 +3,7 @@ import { View, Pressable } from "react-native";
 import { useRouter } from "expo-router";
 import {
   ArrowLeftRight,
+  FileDown,
   Plus,
   RefreshCw,
   Search,
@@ -31,6 +32,7 @@ import { StockDetailDialog } from "@/modules/stock/components/stock-detail-dialo
 import { StockTransferDialog } from "@/modules/stock/components/stock-transfer-dialog";
 import { StockReplacementDialog } from "@/modules/stock/components/stock-replacement-dialog";
 import { StockAddItemDialog } from "@/modules/stock/components/stock-add-item-dialog";
+import { StockExportPdfDialog } from "@/modules/stock/components/stock-export-pdf-dialog";
 import { DocumentGeneratorModal } from "@/modules/shared/document-generator-modal";
 import type { DocumentGeneratePayload } from "@/services/api";
 
@@ -71,6 +73,7 @@ export default function StockScreen() {
   const [itemFilter, setItemFilter] = React.useState<"all" | "sn" | "non-sn" | "jasa">("all");
   const [selectedWarehouse, setSelectedWarehouse] = React.useState("");
   const [searchQuery, setSearchQuery] = React.useState("");
+  const [serialTabRefreshKey, setSerialTabRefreshKey] = React.useState(0);
 
   const [addItemOpen, setAddItemOpen] = React.useState(false);
   const [transferOpen, setTransferOpen] = React.useState(false);
@@ -78,6 +81,7 @@ export default function StockScreen() {
   const [replacementDefaultSn, setReplacementDefaultSn] = React.useState("");
   const [batchSnOpen, setBatchSnOpen] = React.useState(false);
   const [batchSnDefaultProductId, setBatchSnDefaultProductId] = React.useState<string>("");
+  const [exportPdfOpen, setExportPdfOpen] = React.useState(false);
   const [selectedDetail, setSelectedDetail] = React.useState<DetailTarget | null>(null);
 
   const activeWarehouse = selectedWarehouse || String(warehouses[0]?.nama ?? "");
@@ -120,6 +124,7 @@ export default function StockScreen() {
         (p) =>
           String(p.nama ?? "").toLowerCase().includes(q) ||
           String(p.sku ?? "").toLowerCase().includes(q) ||
+          String(p.merk ?? p.brand ?? "").toLowerCase().includes(q) ||
           String(p.kategori ?? "").toLowerCase().includes(q)
       );
     }
@@ -132,19 +137,6 @@ export default function StockScreen() {
     }
     return [...list].sort(compareDesc);
   }, [products, searchQuery, itemFilter]);
-
-  const filteredSerials = React.useMemo(() => {
-    const list = !searchQuery.trim()
-      ? serials
-      : serials.filter(
-          (s) =>
-            String(s.sn ?? "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-            String(s.produk ?? "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-            String(s.gudang ?? "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-            String(s.project ?? "").toLowerCase().includes(searchQuery.toLowerCase())
-        );
-    return [...list].sort(compareDesc);
-  }, [serials, searchQuery]);
 
   const filteredMovements = React.useMemo(() => {
     const list = !searchQuery.trim()
@@ -188,6 +180,15 @@ export default function StockScreen() {
         subtitle="Manajemen daftar barang (Ber-SN & Non-SN), katalog jasa, stok multi-gudang, dan stok opname"
         action={
           <>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 px-2.5 sm:h-9 sm:px-3"
+              onPress={() => setExportPdfOpen(true)}
+            >
+              <FileDown size={14} color={colors.danger} />
+              <Text className="text-xs">{isMobile ? "Export" : "Export Laporan"}</Text>
+            </Button>
             {canManageCatalog ? (
               <Button
                 variant="outline"
@@ -319,7 +320,9 @@ export default function StockScreen() {
 
       {activeTab === "Per Serial Number" && (
         <StockSerialTab
-          filteredSerials={filteredSerials}
+          searchQuery={searchQuery}
+          warehouses={warehouses}
+          refreshKey={serialTabRefreshKey}
           onSelectDetail={(target) => setSelectedDetail(target)}
         />
       )}
@@ -409,7 +412,10 @@ export default function StockScreen() {
         onClose={() => setSelectedDetail(null)}
         stockSummary={stockSummary}
         serials={serials}
-        onRefresh={reload}
+        onRefresh={async () => {
+          await reload();
+          setSerialTabRefreshKey((k) => k + 1);
+        }}
         onOpenBatchSn={(prodId) => {
           setBatchSnDefaultProductId(prodId);
           setBatchSnOpen(true);
@@ -422,9 +428,27 @@ export default function StockScreen() {
 
       <BatchSerialRegisterModal
         open={batchSnOpen}
-        onClose={() => setBatchSnOpen(false)}
+        onClose={() => {
+          setBatchSnOpen(false);
+          setSerialTabRefreshKey((k) => k + 1);
+        }}
         defaultProductId={batchSnDefaultProductId}
         allowNonSerial
+      />
+
+      <StockExportPdfDialog
+        open={exportPdfOpen}
+        onOpenChange={setExportPdfOpen}
+        warehouses={warehouses}
+        categories={data.productCategories || []}
+        canSeeValuation={hasUserPermission(user, "products", "P")}
+        defaultWarehouseId={activeTab === "Per Gudang" && selectedWarehouseRow?.id ? String(selectedWarehouseRow.id) : ""}
+        defaultSearch={searchQuery}
+        defaultPrinterName={user?.name || ""}
+        defaultCity={companyProfile?.city || "Bekasi"}
+        defaultApproverName={companyProfile?.signatoryName || ""}
+        defaultApproverTitle={companyProfile?.signatoryTitle || "Direktur"}
+        toast={toast}
       />
     </View>
   );

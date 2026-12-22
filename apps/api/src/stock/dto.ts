@@ -109,14 +109,14 @@ export class TransferBatchDto {
 }
 
 export class SerialListQuery extends PageQuery {
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(5000)
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(10000)
   override limit = 1000;
 
   @IsOptional() @IsString()
   sn?: string;
 
-  @IsOptional() @IsIn(["DI_GUDANG", "RESERVED", "DIKIRIM", "TERPASANG", "RETUR", "DIGANTI", "RUSAK"])
-  status?: "DI_GUDANG" | "RESERVED" | "DIKIRIM" | "TERPASANG" | "RETUR" | "DIGANTI" | "RUSAK";
+  @IsOptional() @IsIn(["DI_GUDANG", "RESERVED", "DIKIRIM", "TERPASANG", "RETUR", "DIGANTI", "RUSAK", "DIPINJAM", "HILANG"])
+  status?: "DI_GUDANG" | "RESERVED" | "DIKIRIM" | "TERPASANG" | "RETUR" | "DIGANTI" | "RUSAK" | "DIPINJAM" | "HILANG";
 
   @IsOptional() @Type(() => Number) @IsInt()
   productId?: number;
@@ -427,4 +427,51 @@ export class ValuateMovementDto {
   @IsOptional()
   @IsString()
   note?: string;
+}
+
+const toBool = ({ value }: { value: unknown }) =>
+  value === true || value === "true" || value === "1" || value === 1;
+
+export class StockExportPdfQuery {
+  @IsOptional() @Type(() => Number) @IsInt()
+  warehouseId?: number;
+
+  @IsOptional() @Type(() => Number) @IsInt()
+  categoryId?: number;
+
+  @IsOptional() @IsIn(["all", "sn", "non-sn"])
+  itemType?: "all" | "sn" | "non-sn";
+
+  @IsOptional() @Transform(toBool)
+  lowStockOnly?: boolean;
+
+  @IsOptional() @Transform(toBool)
+  includeZeroStock?: boolean;
+
+  @IsOptional() @Transform(toBool)
+  includeSerials?: boolean;
+
+  @IsOptional() @Transform(toBool)
+  includeValuation?: boolean;
+
+  @IsOptional() @IsString()
+  q?: string;
+
+  @IsOptional() @IsString()
+  printedByName?: string;
+
+  @IsOptional() @IsString()
+  preparedByName?: string;
+
+  @IsOptional() @IsString()
+  preparedByTitle?: string;
+
+  @IsOptional() @IsString()
+  approvedByName?: string;
+
+  @IsOptional() @IsString()
+  approvedByTitle?: string;
+
+  @IsOptional() @IsString()
+  signCity?: string;
 }
