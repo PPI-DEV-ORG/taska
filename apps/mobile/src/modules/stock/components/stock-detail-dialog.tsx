@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Text } from "@/components/ui/text";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { ConfirmDialog } from "@/components/akuntra/dialogs";
+import { ConvertNonSerialDialog } from "./convert-non-serial-dialog";
 import { StatusBadge } from "@/components/akuntra/status-badge";
 import { useApp } from "@/store/app-store";
 import { api } from "@/services/api";
@@ -53,6 +54,7 @@ export function StockDetailDialog({
   const [editSnValue, setEditSnValue] = React.useState("");
   const [savingSn, setSavingSn] = React.useState(false);
   const [deleteSnConfirmOpen, setDeleteSnConfirmOpen] = React.useState(false);
+  const [convertNonSerialOpen, setConvertNonSerialOpen] = React.useState(false);
   const [cancelResConfirmOpen, setCancelResConfirmOpen] = React.useState(false);
   const [cancelingRes, setCancelingRes] = React.useState(false);
   const [serialDetailRemote, setSerialDetailRemote] = React.useState<{ id: string; raw: any } | null>(null);
@@ -68,6 +70,7 @@ export function StockDetailDialog({
     setEditSnValue(selectedDetail?.type === "serial" ? String(selectedDetail.data?.sn ?? "") : "");
     setSavingSn(false);
     setDeleteSnConfirmOpen(false);
+    setConvertNonSerialOpen(false);
     setCancelResConfirmOpen(false);
     setCancelingRes(false);
     setSerialDetailRemote(null);
@@ -101,7 +104,21 @@ export function StockDetailDialog({
     };
   }, [selectedDetail]);
 
+  const selectedProductForConvert = selectedDetail?.type === "product" ? selectedDetail.data : null;
+  const selectedProductStockQty = React.useMemo(() => {
+    if (!selectedProductForConvert) return 0;
+    const whSum = stockSummary
+      .filter((s) => String(s.productId) === String(selectedProductForConvert.id))
+      .reduce((sum, wh) => sum + Number(wh.saldo ?? 0), 0);
+    if (whSum > 0) return whSum;
+    const pSerials = (
+      productSerials?.productId === String(selectedProductForConvert.id) ? productSerials.rows : serials
+    ).filter((s) => String(s.productId) === String(selectedProductForConvert.id));
+    return pSerials.filter((s) => s.rawStatus === "DI_GUDANG" || s.status === "Di gudang").length;
+  }, [selectedProductForConvert, stockSummary, productSerials, serials]);
+
   return (
+    <>
     <Dialog open={!!selectedDetail} onOpenChange={(v) => !v && onClose()}>
       <DialogContent
         scrollable
@@ -299,14 +316,26 @@ export function StockDetailDialog({
                         {freeSerials.length} unit bebas • {reservedSerials.length} unit di-reserve untuk proyek
                       </Text>
                     </View>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onPress={() => onOpenBatchSn(String(p.id))}
-                    >
-                      <Plus size={14} color={colors.text} />
-                      <Text className="text-xs">Tambah Unit SN</Text>
-                    </Button>
+                    <View className="flex-row flex-wrap items-center gap-1.5">
+                      {canDeleteSn ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onPress={() => setConvertNonSerialOpen(true)}
+                        >
+                          <RefreshCw size={13} color={colors.primary} />
+                          <Text className="text-xs text-primary">Ubah ke Non-SN</Text>
+                        </Button>
+                      ) : null}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onPress={() => onOpenBatchSn(String(p.id))}
+                      >
+                        <Plus size={14} color={colors.text} />
+                        <Text className="text-xs">Tambah Unit SN</Text>
+                      </Button>
+                    </View>
                   </View>
                   {inWarehouseSerials.length > 0 ? (() => {
                     const q = snDetailQuery.trim().toLowerCase();
@@ -1028,6 +1057,20 @@ export function StockDetailDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <ConvertNonSerialDialog
+      open={convertNonSerialOpen}
+      onOpenChange={setConvertNonSerialOpen}
+      product={selectedProductForConvert}
+      currentStockQty={selectedProductStockQty}
+      toast={toast}
+      onSuccess={async () => {
+        setConvertNonSerialOpen(false);
+        onClose();
+        await onRefresh?.();
+      }}
+    />
+    </>
   );
 }
 
