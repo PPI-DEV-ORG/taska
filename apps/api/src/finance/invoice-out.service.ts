@@ -2073,9 +2073,10 @@ export class InvoiceOutService implements OnModuleInit, OnModuleDestroy {
     await this.prisma.main.$transaction(async (tx) => {
       // Wajib berhasil: jangan sampai invoice hilang tapi jurnal piutangnya tertinggal
       await this.postingService.reverseAllForSource("InvoiceOut", id, "Invoice dihapus", user.id, tx);
+      // Lepas reservasi SEBELUM delete agar FK ON DELETE SET NULL tidak mengosongkan invoiceId dulu
+      await this.reservations.releaseForDocument({ invoiceId: id }, tx);
       await tx.invoiceOut.delete({ where: { id } });
     });
-    await this.reservations.releaseForDocument({ invoiceId: id }).catch(() => {});
     await this.audit.log({
       actor: user,
       action: "HAPUS_INVOICE_KELUAR",
