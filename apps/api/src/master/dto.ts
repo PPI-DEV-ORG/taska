@@ -224,6 +224,44 @@ export class ConvertToNonSerialDto {
   multiplier?: number;
 }
 
+export class ProductBundleItemDto {
+  @Type(() => Number) @IsInt() @Min(1)
+  productId!: number;
+
+  @Type(() => Number) @IsNumber() @Min(0.0001)
+  qty!: number;
+
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0)
+  unitPrice?: number | null;
+
+  @IsOptional() @IsString()
+  notes?: string;
+
+  @IsOptional() @Type(() => Number) @IsInt() @Min(0)
+  sortOrder?: number;
+}
+
+export class ProductBundleDto {
+  @IsOptional() @IsString()
+  code?: string;
+
+  @IsOptional() @IsString()
+  name?: string;
+
+  @IsOptional() @IsString()
+  description?: string;
+
+  @Transform(({ value }) => normalizeActiveStatus(value))
+  @IsOptional() @IsIn(["AKTIF", "NONAKTIF"])
+  status?: "AKTIF" | "NONAKTIF";
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ProductBundleItemDto)
+  items?: ProductBundleItemDto[];
+}
+
 export class ProductCategoryDto {
   @IsOptional() @IsString()
   name?: string;

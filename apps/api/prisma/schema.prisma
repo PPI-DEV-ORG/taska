@@ -829,9 +829,41 @@ model Product {
   issueReports      IssueReport[]
   deliveryNoteItems DeliveryNoteItem[]
   lendingItems      LendingItem[]
+  bundleItems       ProductBundleItem[]
 
   @@index([name])
   @@index([categoryId])
+}
+
+model ProductBundle {
+  id          Int                 @id @default(autoincrement())
+  code        String              @unique
+  name        String
+  description String?             @db.Text
+  status      ActiveStatus        @default(AKTIF)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  items       ProductBundleItem[]
+
+  @@index([name])
+  @@index([status])
+}
+
+model ProductBundleItem {
+  id        Int           @id @default(autoincrement())
+  bundleId  Int
+  bundle    ProductBundle @relation(fields: [bundleId], references: [id], onDelete: Cascade)
+  productId Int
+  product   Product       @relation(fields: [productId], references: [id], onDelete: Restrict)
+  qty       Decimal       @default(1) @db.Decimal(18, 4)
+  unitPrice Decimal?      @db.Decimal(18, 2)
+  notes     String?
+  sortOrder Int           @default(0)
+  createdAt DateTime      @default(now())
+
+  @@index([bundleId])
+  @@index([productId])
 }
 
 model Warehouse {
