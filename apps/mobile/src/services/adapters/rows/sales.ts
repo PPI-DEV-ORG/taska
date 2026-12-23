@@ -128,6 +128,8 @@ export function mapPoClient(raw: any, base: Row): Row {
     file: raw.file ?? null,
     soFileId: raw.soFileId ?? raw.soFile?.id ?? null,
     soFile: raw.soFile ?? null,
+    doFileId: raw.doFileId ?? raw.doFile?.id ?? null,
+    doFile: raw.doFile ?? null,
     items: Array.isArray(raw.items) ? raw.items : [],
     catatan: raw.notes ?? raw.catatan ?? "",
     lead: raw.quotation?.lead?.name ?? raw.lead?.name ?? "-",

@@ -546,6 +546,7 @@ model File {
   payment_file                     Payment[]            @relation("Payment_fileId")
   clientPO_file                    ClientPO[]           @relation("ClientPO_fileId")
   clientPO_soFile                  ClientPO[]           @relation("ClientPO_soFileId")
+  clientPO_doFile                  ClientPO[]           @relation("ClientPO_doFileId")
   clientPO_paymentProofFile        ClientPO[]           @relation("ClientPO_paymentProofFileId")
   expense_receiptFile              Expense[]            @relation("Expense_receiptFileId")
   expense_paidFile                 Expense[]            @relation("Expense_paidFileId")
@@ -1111,6 +1112,8 @@ model ClientPO {
   docMode            String? // SO | PO | BOTH
   soFileId           Int?
   soFile             File?     @relation("ClientPO_soFileId", fields: [soFileId], references: [id], onDelete: SetNull)
+  doFileId           Int?
+  doFile             File?     @relation("ClientPO_doFileId", fields: [doFileId], references: [id], onDelete: SetNull)
   items              Json?
   projectId          Int?
   project            Project?  @relation(fields: [projectId], references: [id], onDelete: SetNull)

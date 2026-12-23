@@ -213,6 +213,17 @@ export class ProductDto {
   status?: "AKTIF" | "NONAKTIF";
 }
 
+export class ConvertToNonSerialDto {
+  @IsOptional() @IsString()
+  newUnit?: string;
+
+  @IsOptional() @IsIn(["CONVERT_STOCK", "CLEAR_STOCK"])
+  mode?: "CONVERT_STOCK" | "CLEAR_STOCK";
+
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(1)
+  multiplier?: number;
+}
+
 export class ProductCategoryDto {
   @IsOptional() @IsString()
   name?: string;
