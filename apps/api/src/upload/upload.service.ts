@@ -561,7 +561,7 @@ export class UploadService {
       }),
       // 10. PO Klien (ClientPO)
       this.prisma.main.clientPO.findFirst({
-        where: { OR: [{ fileId: id }, { soFileId: id }, { paymentProofFileId: id }] },
+        where: { OR: [{ fileId: id }, { soFileId: id }, { doFileId: id }, { paymentProofFileId: id }] },
         select: { id: true },
       }),
       // 11. Faktur Masuk (InvoiceIn)
