@@ -91,14 +91,7 @@ export function SerialItemPickerModal({
   const [tab, setTab] = React.useState<"GOODS" | "SERVICE">("GOODS");
   const [selectedProductId, setSelectedProductId] = React.useState<string>(() => (initialProductId ? String(initialProductId) : ""));
   const [selectedWarehouseId, setSelectedWarehouseId] = React.useState<string>("");
-  const [prevInitialProductId, setPrevInitialProductId] = React.useState(initialProductId);
-  if (initialProductId !== prevInitialProductId) {
-    setPrevInitialProductId(initialProductId);
-    if (initialProductId) {
-      setSelectedProductId(String(initialProductId));
-      setSelectedWarehouseId("");
-    }
-  }
+  const [prevOpenAndInitial, setPrevOpenAndInitial] = React.useState(`${open}:${initialProductId ?? ""}`);
   const [snSearch, setSnSearch] = React.useState("");
   const [selectedSerialIds, setSelectedSerialIds] = React.useState<number[]>([]);
   const [splitMode, setSplitMode] = React.useState<"PER_SN" | "COMBINED" | "QTY_ONLY">("PER_SN");
@@ -149,6 +142,20 @@ export function SerialItemPickerModal({
   const [multiScanText, setMultiScanText] = React.useState("");
   const scanInputRef = React.useRef<React.ComponentRef<typeof TextInput>>(null);
 
+  const openAndInitialKey = `${open}:${initialProductId ?? ""}`;
+  if (openAndInitialKey !== prevOpenAndInitial) {
+    setPrevOpenAndInitial(openAndInitialKey);
+    if (open && initialProductId) {
+      setSelectedProductId(String(initialProductId));
+      setSelectedWarehouseId("");
+      setSelectedSerialIds([]);
+      setSnSearch("");
+      setScanInput("");
+      setScanFeedback(null);
+      setMultiScanText("");
+    }
+  }
+
   const handleClose = () => {
     setGoodsPphMode("none");
     setSelectedWarehouseId("");
@@ -197,6 +204,29 @@ export function SerialItemPickerModal({
     () => products.find((p) => String(p.id) === String(selectedProductId)) ?? null,
     [products, selectedProductId],
   );
+
+  // Sinkronkan nama tampilan, satuan, dan harga setiap kali modal dibuka atau produk terpilih berganti
+  const productSyncKey = open && selectedProduct ? `${open}:${selectedProduct.id}` : "";
+  const [prevProductSyncKey, setPrevProductSyncKey] = React.useState("");
+  if (productSyncKey !== prevProductSyncKey) {
+    setPrevProductSyncKey(productSyncKey);
+    if (open && selectedProduct) {
+      setCustomItemLabel(String(selectedProduct.nama || selectedProduct.name || ""));
+      setGoodsUnit(String(selectedProduct.satuan || selectedProduct.unit || "Unit"));
+      const rawPrice = Number(
+        selectedProduct.hargaJual ||
+          selectedProduct.price ||
+          selectedProduct.harga ||
+          selectedProduct.hargaBeli ||
+          selectedProduct.purchasePrice ||
+          0,
+      );
+      setGoodsPrice(rawPrice > 0 ? formatDecimalId(rawPrice) : "");
+      setSelectedSerialIds([]);
+      setSelectedWarehouseId("");
+      setSnSearch("");
+    }
+  }
 
   const { serials: remoteProductSerials } = useProductSerials({
     productId: selectedProduct?.rawId ?? selectedProduct?.id,
@@ -401,26 +431,6 @@ export function SerialItemPickerModal({
       );
     });
   }, [productSerials, getSerialAvailability]);
-
-  const handleSelectProduct = (prodNameOrLabel: string) => {
-    const clean = (prodNameOrLabel.split(" (")[0] ?? prodNameOrLabel).trim();
-    const found = products.find(
-      (p) =>
-        `${p.nama} (${p.sku})` === prodNameOrLabel ||
-        p.nama === clean ||
-        p.sku === clean,
-    );
-    if (!found) return;
-    setSelectedProductId(String(found.id));
-    setSelectedSerialIds([]);
-    setScanInput("");
-    setScanFeedback(null);
-    setMultiScanText("");
-    setGoodsUnit(found.satuan || "Unit");
-    const rawPrice = Number(found.hargaBeli ?? found.purchasePrice ?? found.price ?? found.harga ?? 0);
-    setGoodsPrice(rawPrice > 0 ? formatDecimalId(rawPrice) : "");
-    setCustomItemLabel(found.nama || "");
-  };
 
   const toggleSerial = (id: number) => {
     const snObj = serials.find((s) => Number(s.id) === id);
@@ -1106,9 +1116,25 @@ export function SerialItemPickerModal({
                     productId={selectedProductId}
                     onChange={(p) => {
                       if (p) {
-                        handleSelectProduct(`${p.nama} (${p.sku})`);
+                        setSelectedProductId(String(p.id));
+                        setSelectedWarehouseId("");
+                        setSelectedSerialIds([]);
+                        setScanInput("");
+                        setScanFeedback(null);
+                        setMultiScanText("");
+                        setCustomItemLabel(String(p.nama || p.name || ""));
+                        setGoodsUnit(String(p.satuan || p.unit || "Unit"));
+                        const rawPrice = Number(
+                          p.hargaJual || p.price || p.harga || p.hargaBeli || p.purchasePrice || 0,
+                        );
+                        setGoodsPrice(rawPrice > 0 ? formatDecimalId(rawPrice) : "");
                       } else {
                         setSelectedProductId("");
+                        setSelectedWarehouseId("");
+                        setSelectedSerialIds([]);
+                        setCustomItemLabel("");
+                        setGoodsUnit("Unit");
+                        setGoodsPrice("");
                       }
                     }}
                     placeholder="Cari / pilih kamera, NVR, perangkat, atau material..."
