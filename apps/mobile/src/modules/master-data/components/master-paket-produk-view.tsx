@@ -92,6 +92,7 @@ export function MasterPaketProdukView({ onBack, toast }: MasterPaketProdukViewPr
 
   const [deleteTarget, setDeleteTarget] = React.useState<ProductBundleRow | null>(null);
   const [deleting, setDeleting] = React.useState(false);
+  const [detailTarget, setDetailTarget] = React.useState<ProductBundleRow | null>(null);
 
   const loadBundles = React.useCallback(async () => {
     setLoading(true);
@@ -339,6 +340,10 @@ export function MasterPaketProdukView({ onBack, toast }: MasterPaketProdukViewPr
         ]}
         rows={tableRows}
         pageSize={10}
+        onRowPress={(row: any) => {
+          const orig = bundles.find((b) => String(b.id) === String(row.id));
+          if (orig) setDetailTarget(orig);
+        }}
         actionsWidth={canUpdate ? 96 : 64}
         renderActions={(row: any) => {
           const orig = bundles.find((b) => String(b.id) === String(row.id));
@@ -520,7 +525,9 @@ export function MasterPaketProdukView({ onBack, toast }: MasterPaketProdukViewPr
                             </Text>
                             <Input
                               value={it.unitPrice}
-                              onChangeText={(v) => updateDraftItem(it.key, { unitPrice: v })}
+                              onChangeText={(v) =>
+                                updateDraftItem(it.key, { unitPrice: formatDecimalId(v) })
+                              }
                               keyboardType="numeric"
                               placeholder="Opsional (default katalog)"
                             />
@@ -551,6 +558,119 @@ export function MasterPaketProdukView({ onBack, toast }: MasterPaketProdukViewPr
             <Button onPress={() => void handleSave()} disabled={saving}>
               <Text>{saving ? "Menyimpan..." : editingId ? "Simpan Perubahan" : "Simpan Paket"}</Text>
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!detailTarget} onOpenChange={(v) => !v && setDetailTarget(null)}>
+        <DialogContent scrollable className="sm:max-w-2xl md:max-w-3xl max-h-[88vh]">
+          <DialogHeader>
+            <DialogTitle>{detailTarget?.name || "Detail Paket Produk"}</DialogTitle>
+          </DialogHeader>
+          {detailTarget ? (
+            <View className="gap-4 py-1">
+              <View className="flex-row flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-border bg-muted/20">
+                <View className="gap-0.5">
+                  <Text className="text-xs text-muted-foreground">
+                    Kode: <Text className="font-semibold text-foreground">{detailTarget.code}</Text>
+                  </Text>
+                  {detailTarget.description ? (
+                    <Text className="text-xs text-muted-foreground">
+                      {detailTarget.description}
+                    </Text>
+                  ) : null}
+                </View>
+                <View className="flex-row items-center gap-2">
+                  <StatusBadge status={detailTarget.status === "AKTIF" ? "Aktif" : "Nonaktif"} />
+                  {canSeePrice && detailTarget.totalPrice != null ? (
+                    <Text className="text-sm font-bold text-primary">
+                      {rupiah(detailTarget.totalPrice)}
+                    </Text>
+                  ) : null}
+                </View>
+              </View>
+
+              <View className="rounded-xl border border-border overflow-hidden">
+                <View className="flex-row items-center bg-muted/40 px-3 py-2 border-b border-border">
+                  <Text className="flex-[2.2] text-[11px] font-semibold text-muted-foreground">
+                    Barang / Jasa
+                  </Text>
+                  <Text className="w-20 text-right text-[11px] font-semibold text-muted-foreground">
+                    Qty
+                  </Text>
+                  {canSeePrice ? (
+                    <>
+                      <Text className="w-28 text-right text-[11px] font-semibold text-muted-foreground">
+                        Harga Satuan
+                      </Text>
+                      <Text className="w-28 text-right text-[11px] font-semibold text-muted-foreground">
+                        Subtotal
+                      </Text>
+                    </>
+                  ) : null}
+                </View>
+                <ScrollView style={{ maxHeight: 300 }} nestedScrollEnabled>
+                  {(detailTarget.items ?? []).map((it, idx) => {
+                    const price =
+                      it.unitPrice != null
+                        ? Number(it.unitPrice)
+                        : Number(it.product?.purchasePrice ?? 0);
+                    const sub = Number(it.qty ?? 0) * price;
+                    return (
+                      <View
+                        key={`${it.id ?? idx}-${it.productId}`}
+                        className="flex-row items-center px-3 py-2.5 border-b border-border/60 bg-card"
+                      >
+                        <View className="flex-[2.2] pr-2">
+                          <Text className="text-xs font-semibold text-foreground">
+                            {idx + 1}. {it.product?.name ?? "-"}
+                          </Text>
+                          <Text className="text-[11px] text-muted-foreground">
+                            {it.product?.sku || "-"} · {it.product?.brand || "Tanpa Brand"} ·{" "}
+                            {it.product?.type === "JASA"
+                              ? "Jasa"
+                              : it.product?.hasSerial
+                                ? "Ber-SN"
+                                : "Non-SN"}
+                            {it.notes ? ` · ${it.notes}` : ""}
+                          </Text>
+                        </View>
+                        <Text className="w-20 text-right text-xs font-medium text-foreground">
+                          {it.qty} {it.product?.unit || "unit"}
+                        </Text>
+                        {canSeePrice ? (
+                          <>
+                            <Text className="w-28 text-right text-xs text-muted-foreground">
+                              {rupiah(price)}
+                            </Text>
+                            <Text className="w-28 text-right text-xs font-semibold text-foreground">
+                              {rupiah(sub)}
+                            </Text>
+                          </>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            </View>
+          ) : null}
+          <DialogFooter>
+            <Button variant="outline" onPress={() => setDetailTarget(null)}>
+              <Text>Tutup</Text>
+            </Button>
+            {canUpdate && detailTarget ? (
+              <Button
+                onPress={() => {
+                  const target = detailTarget;
+                  setDetailTarget(null);
+                  openEdit(target);
+                }}
+              >
+                <Pencil size={14} color={colors.background} />
+                <Text>Edit Harga & Barang</Text>
+              </Button>
+            ) : null}
           </DialogFooter>
         </DialogContent>
       </Dialog>

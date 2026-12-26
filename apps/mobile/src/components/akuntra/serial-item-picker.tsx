@@ -15,6 +15,7 @@ import {
   ClipboardList,
   CheckCircle2,
   AlertCircle,
+  Trash2,
 } from "lucide-react-native";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -93,9 +94,24 @@ export function SerialItemPickerModal({
   const [bundles, setBundles] = React.useState<any[]>([]);
   const [bundlesLoading, setBundlesLoading] = React.useState(false);
   const [selectedBundleId, setSelectedBundleId] = React.useState<string>("");
+  const [bundleDetailOpen, setBundleDetailOpen] = React.useState(false);
   const [bundleQtyInput, setBundleQtyInput] = React.useState<string>("1");
   const [bundleWarehouseId, setBundleWarehouseId] = React.useState<string>("");
   const [bundleSearch, setBundleSearch] = React.useState<string>("");
+  const [bundleDraftItems, setBundleDraftItems] = React.useState<
+    Array<{
+      key: string;
+      productId: number;
+      sku: string;
+      name: string;
+      brand: string;
+      unit: string;
+      hasSerial: boolean;
+      isService: boolean;
+      qty: string;
+      unitPrice: string;
+    }>
+  >([]);
   const [selectedProductId, setSelectedProductId] = React.useState<string>(() => (initialProductId ? String(initialProductId) : ""));
   const [selectedWarehouseId, setSelectedWarehouseId] = React.useState<string>("");
   const [prevOpenAndInitial, setPrevOpenAndInitial] = React.useState(`${open}:${initialProductId ?? ""}`);
@@ -170,6 +186,8 @@ export function SerialItemPickerModal({
     setGoodsDiscInput("");
     setServiceDiscInput("");
     setSelectedBundleId("");
+    setBundleDetailOpen(false);
+    setBundleDraftItems([]);
     setBundleQtyInput("1");
     setBundleWarehouseId("");
     setBundleSearch("");
@@ -259,6 +277,79 @@ export function SerialItemPickerModal({
     const found = whs.find((w) => String(w.id) === String(bundleWarehouseId));
     return found ? { id: Number(found.id), name: String(found.nama || found.name || "") } : null;
   }, [bundleWarehouseId, data.warehouses]);
+
+  const openBundleDetail = (b: any) => {
+    setSelectedBundleId(String(b.id));
+    setBundleQtyInput("1");
+    const itemsArr = Array.isArray(b.items) ? b.items : [];
+    setBundleDraftItems(
+      itemsArr.map((it: any, idx: number) => {
+        const prod = it.product || {};
+        const masterProd = products.find((p) => String(p.id) === String(it.productId));
+        const fallbackPrice = Number(
+          prod.purchasePrice ??
+            masterProd?.hargaJual ??
+            masterProd?.hargaBeli ??
+            masterProd?.purchasePrice ??
+            0,
+        );
+        const unitPriceNum =
+          it.unitPrice != null ? Number(it.unitPrice) : fallbackPrice;
+        return {
+          key: `bd-${b.id}-${idx}-${it.productId}`,
+          productId: Number(it.productId),
+          sku: String(prod.sku || masterProd?.sku || ""),
+          name: String(prod.name || masterProd?.nama || "Item Paket"),
+          brand: String(prod.brand || masterProd?.brand || ""),
+          unit: String(prod.unit || masterProd?.satuan || (prod.type === "JASA" ? "Lot" : "Unit")),
+          hasSerial: !!prod.hasSerial,
+          isService: prod.type === "JASA",
+          qty: String(it.qty ?? 1),
+          unitPrice: unitPriceNum > 0 ? formatDecimalId(unitPriceNum) : "",
+        };
+      }),
+    );
+    setBundleDetailOpen(true);
+  };
+
+  const handleAddBundleExtraProduct = (prod: any) => {
+    if (!prod) return;
+    const pid = Number(prod.id);
+    if (!pid) return;
+    const existsIdx = bundleDraftItems.findIndex((d) => d.productId === pid);
+    if (existsIdx >= 0) {
+      setBundleDraftItems((prev) =>
+        prev.map((d, idx) =>
+          idx === existsIdx ? { ...d, qty: String((Number(d.qty) || 0) + 1) } : d,
+        ),
+      );
+      return;
+    }
+    const defaultPrice = Number(prod.hargaJual ?? prod.hargaBeli ?? prod.purchasePrice ?? 0);
+    setBundleDraftItems((prev) => [
+      ...prev,
+      {
+        key: `bd-extra-${Date.now()}-${pid}`,
+        productId: pid,
+        sku: String(prod.sku || ""),
+        name: String(prod.nama || prod.name || ""),
+        brand: String(prod.brand || prod.merek || ""),
+        unit: String(prod.satuan || prod.unit || "unit"),
+        hasSerial: !!(prod.berSN ?? prod.hasSerial),
+        isService: prod.type === "JASA" || prod.jenisItem === "Jasa",
+        qty: "1",
+        unitPrice: defaultPrice > 0 ? formatDecimalId(defaultPrice) : "",
+      },
+    ]);
+  };
+
+  const bundleDraftTotal = React.useMemo(() => {
+    return bundleDraftItems.reduce((sum, it) => {
+      const qty = Math.max(0, Number(String(it.qty).replace(",", ".")) || 0) * bundleMultiplier;
+      const price = Math.max(0, parseDecimalId(it.unitPrice));
+      return sum + qty * price;
+    }, 0);
+  }, [bundleDraftItems, bundleMultiplier]);
 
   // Sinkronkan nama tampilan, satuan, dan harga setiap kali modal dibuka atau produk terpilih berganti
   const productSyncKey = open && selectedProduct ? `${open}:${selectedProduct.id}` : "";
@@ -698,50 +789,35 @@ export function SerialItemPickerModal({
   const handleConfirmAdd = () => {
     if (tab === "BUNDLE") {
       if (!selectedBundle) {
-        toast("Pilih paket produk terlebih dahulu.", "danger");
+        toast("Pilih paket produk dari tabel terlebih dahulu.", "danger");
         return;
       }
-      const bundleItems: any[] = Array.isArray(selectedBundle.items) ? selectedBundle.items : [];
-      if (bundleItems.length === 0) {
+      if (bundleDraftItems.length === 0) {
         toast("Paket ini belum memiliki komponen barang/jasa.", "danger");
         return;
       }
       const mult = Math.max(1, Number(bundleQtyInput) || 1);
       const now = Date.now();
-      const expanded: QuotationItem[] = bundleItems.map((it: any, idx: number) => {
-        const prod = it.product || {};
-        const isService = prod.type === "JASA";
-        const masterProd = products.find((p) => String(p.id) === String(it.productId));
-        const fallbackPrice = Number(
-          prod.purchasePrice ??
-            masterProd?.hargaJual ??
-            masterProd?.hargaBeli ??
-            masterProd?.purchasePrice ??
-            0,
-        );
-        const unitPrice = hidePrice
-          ? 0
-          : it.unitPrice != null
-            ? Number(it.unitPrice)
-            : fallbackPrice;
-        const qty = Math.max(0.0001, Number(it.qty ?? 1) * mult);
+      const expanded: QuotationItem[] = bundleDraftItems.map((it, idx) => {
+        const unitPrice = hidePrice ? 0 : Math.max(0, parseDecimalId(it.unitPrice));
+        const qty = Math.max(0.0001, (Number(String(it.qty).replace(",", ".")) || 1) * mult);
         return {
           id: `bnd-${now}-${selectedBundle.id}-${idx}-${it.productId}`,
-          item: String(prod.name || masterProd?.nama || "Item Paket"),
+          item: it.name || "Item Paket",
           qty,
-          satuan: String(prod.unit || masterProd?.satuan || (isService ? "Lot" : "Unit")),
-          harga: Math.max(0, unitPrice),
-          kind: isService ? "SERVICE" : "GOODS",
+          satuan: it.unit || (it.isService ? "Lot" : "Unit"),
+          harga: unitPrice,
+          kind: it.isService ? "SERVICE" : "GOODS",
           productId: Number(it.productId),
-          ...(!isService && bundleWarehouseObj
+          ...(!it.isService && bundleWarehouseObj
             ? {
                 warehouseId: bundleWarehouseObj.id,
                 warehouseName: bundleWarehouseObj.name,
               }
             : {}),
-          sku: prod.sku || masterProd?.sku || undefined,
-          hasSerial: !isService && !!prod.hasSerial,
-          ...(!isService && prod.hasSerial ? { serialUnitIds: [], serialNumbers: [] } : {}),
+          sku: it.sku || undefined,
+          hasSerial: !it.isService && it.hasSerial,
+          ...(!it.isService && it.hasSerial ? { serialUnitIds: [], serialNumbers: [] } : {}),
           pphMode: "none",
           tipePph: pphModeToTipe("none"),
         };
@@ -1014,14 +1090,14 @@ export function SerialItemPickerModal({
                 <View className="flex-row items-center gap-2">
                   <Info size={14} color={colors.primary} />
                   <Text className="text-xs text-muted-foreground flex-1">
-                    Pilih paket produk untuk menambahkan semua barang/jasa di dalamnya sekaligus. Setelah ditambahkan, tiap baris tetap bisa diedit atau dihapus.
+                    Klik salah satu paket di tabel untuk membuka detail, menyesuaikan barang/harga, lalu menambahkan semua komponennya sekaligus.
                   </Text>
                 </View>
 
                 <Input
                   value={bundleSearch}
                   onChangeText={setBundleSearch}
-                  placeholder="Cari nama paket, kode paket, atau isi barang..."
+                  placeholder="Cari kode paket, nama paket, atau isi barang..."
                 />
 
                 {bundlesLoading ? (
@@ -1037,136 +1113,87 @@ export function SerialItemPickerModal({
                     </Text>
                   </View>
                 ) : (
-                  <ScrollView
-                    style={{ maxHeight: 200 }}
-                    nestedScrollEnabled
-                    contentContainerStyle={{ gap: 8 }}
-                  >
-                    {filteredBundles.map((b: any) => {
-                      const active = String(b.id) === String(selectedBundleId);
-                      const itemsArr = Array.isArray(b.items) ? b.items : [];
-                      return (
-                        <Pressable
-                          key={b.id}
-                          onPress={() => setSelectedBundleId(String(b.id))}
-                          className={`p-3 rounded-lg border ${
-                            active
-                              ? "border-primary bg-primary/5"
-                              : "border-border bg-background"
-                          }`}
-                        >
-                          <View className="flex-row items-start justify-between gap-2">
-                            <View className="flex-1">
-                              <Text className="text-xs font-bold text-foreground">
-                                {b.name}
-                              </Text>
-                              <Text className="text-[11px] text-muted-foreground mt-0.5">
-                                {b.code} · {itemsArr.length} komponen
-                                {b.description ? ` · ${b.description}` : ""}
-                              </Text>
-                            </View>
-                            {!hidePrice && b.totalPrice != null ? (
-                              <Text className="text-xs font-bold text-primary">
-                                {rupiah(b.totalPrice)}
-                              </Text>
-                            ) : null}
-                          </View>
-                        </Pressable>
-                      );
-                    })}
-                  </ScrollView>
-                )}
-
-                {selectedBundle ? (
-                  <View className="gap-3 pt-2 border-t border-border">
-                    <View className="flex-row flex-wrap gap-3">
-                      <View className="w-32">
-                        <FormField label="Jumlah Paket">
-                          <Input
-                            value={bundleQtyInput}
-                            onChangeText={(v) => setBundleQtyInput(v.replace(/[^\d]/g, ""))}
-                            keyboardType="numeric"
-                            placeholder="1"
-                          />
-                        </FormField>
-                      </View>
-                      <View className="flex-1 min-w-[180px]">
-                        <FormField label="Gudang Sumber Default (Opsional)">
-                          <SearchableSelect
-                            value={bundleWarehouseObj?.name || ""}
-                            options={((data.warehouses ?? []) as any[]).map((w) =>
-                              String(w.nama || w.name || ""),
-                            )}
-                            onChange={(val) => {
-                              const found = ((data.warehouses ?? []) as any[]).find(
-                                (w) => String(w.nama || w.name || "") === val,
-                              );
-                              setBundleWarehouseId(found ? String(found.id) : "");
-                            }}
-                            placeholder="Pilih gudang asal barang..."
-                          />
-                        </FormField>
-                      </View>
-                    </View>
-
-                    <View className="gap-1.5">
-                      <View className="flex-row items-center justify-between">
-                        <Text className="text-xs font-semibold text-foreground">
-                          Rincian Komponen ({selectedBundle.items?.length || 0} item
-                          {bundleMultiplier > 1 ? ` × ${bundleMultiplier} paket` : ""})
-                        </Text>
-                        {!hidePrice && selectedBundle.totalPrice != null ? (
-                          <Text className="text-xs font-bold text-primary">
-                            Total: {rupiah(Math.round(Number(selectedBundle.totalPrice) * bundleMultiplier))}
-                          </Text>
-                        ) : null}
-                      </View>
-                      <View className="rounded-lg border border-border bg-muted/20 p-2.5 gap-1.5">
-                        {(selectedBundle.items ?? []).map((it: any, idx: number) => {
-                          const qtyTotal = Number(it.qty ?? 1) * bundleMultiplier;
-                          const prod = it.product || {};
-                          const price =
-                            it.unitPrice != null
-                              ? Number(it.unitPrice)
-                              : Number(prod.purchasePrice ?? 0);
-                          return (
-                            <View
-                              key={`${it.id ?? idx}-${it.productId}`}
-                              className="flex-row items-center justify-between gap-2 py-1 border-b border-border/50 last:border-b-0"
-                            >
-                              <View className="flex-1">
-                                <Text className="text-xs font-medium text-foreground">
-                                  {idx + 1}. {prod.name || "-"}
-                                </Text>
-                                <Text className="text-[11px] text-muted-foreground">
-                                  {prod.sku || "-"} · {prod.brand || "Tanpa Brand"} ·{" "}
-                                  {prod.type === "JASA"
-                                    ? "Jasa"
-                                    : prod.hasSerial
-                                      ? "Ber-SN"
-                                      : "Non-SN"}
-                                </Text>
-                              </View>
-                              <View className="items-end">
-                                <Text className="text-xs font-semibold text-foreground">
-                                  {qtyTotal} {prod.unit || "unit"}
-                                </Text>
-                                {!hidePrice && price > 0 ? (
-                                  <Text className="text-[11px] text-muted-foreground">
-                                    @ {rupiah(price)}
-                                  </Text>
-                                ) : null}
-                              </View>
-                            </View>
-                          );
-                        })}
-                      </View>
-                      {mode === "serial" ? (
-                        <Text className="text-[11px] text-muted-foreground">
-                          Catatan: Barang ber-SN di dalam paket akan ditambahkan dengan jumlah Qty terlebih dahulu; Anda dapat memilih nomor seri (SN) fisiknya pada masing-masing baris setelah ditambahkan.
+                  <View className="rounded-xl border border-border overflow-hidden">
+                    <View className="flex-row items-center bg-muted/40 px-3 py-2 border-b border-border">
+                      <Text className="w-24 text-[11px] font-semibold text-muted-foreground">
+                        Kode
+                      </Text>
+                      <Text className="flex-[1.6] text-[11px] font-semibold text-muted-foreground">
+                        Nama Paket
+                      </Text>
+                      <Text className="flex-[2] text-[11px] font-semibold text-muted-foreground">
+                        Isi Komponen
+                      </Text>
+                      {!hidePrice ? (
+                        <Text className="w-28 text-right text-[11px] font-semibold text-muted-foreground">
+                          Harga Paket
                         </Text>
                       ) : null}
                     </View>
+                    <ScrollView style={{ maxHeight: 260 }} nestedScrollEnabled>
+                      {filteredBundles.map((b: any) => {
+                        const active = String(b.id) === String(selectedBundleId);
+                        const itemsArr = Array.isArray(b.items) ? b.items : [];
+                        const summaryText = itemsArr
+                          .map((it: any) => `${it.qty}x ${it.product?.name || "-"}`)
+                          .join(", ");
+                        return (
+                          <Pressable
+                            key={b.id}
+                            onPress={() => openBundleDetail(b)}
+                            className={`flex-row items-center px-3 py-2.5 border-b border-border/60 ${
+                              active ? "bg-primary/5" : "bg-background"
+                            }`}
+                          >
+                            <Text className="w-24 text-xs font-mono text-muted-foreground pr-2">
+                              {b.code}
+                            </Text>
+                            <View className="flex-[1.6] pr-2">
+                              <Text className="text-xs font-bold text-foreground" numberOfLines={1}>
+                                {b.name}
+                              </Text>
+                              <Text className="text-[11px] text-muted-foreground">
+                                {itemsArr.length} komponen
+                              </Text>
+                            </View>
+                            <Text
+                              className="flex-[2] text-[11px] text-muted-foreground pr-2"
+                              numberOfLines={2}
+                            >
+                              {summaryText || "-"}
+                            </Text>
+                            {!hidePrice ? (
+                              <Text className="w-28 text-right text-xs font-bold text-primary">
+                                {b.totalPrice != null ? rupiah(b.totalPrice) : "-"}
+                              </Text>
+                            ) : null}
+                          </Pressable>
+                        );
+                      })}
+                    </ScrollView>
+                  </View>
+                )}
+
+                {selectedBundle && !bundleDetailOpen ? (
+                  <View className="flex-row items-center justify-between gap-2 p-2.5 rounded-lg border border-primary/30 bg-primary/5">
+                    <View className="flex-1">
+                      <Text className="text-xs font-semibold text-foreground">
+                        Terpilih: {selectedBundle.name} ({bundleDraftItems.length} komponen
+                        {bundleMultiplier > 1 ? ` × ${bundleMultiplier} paket` : ""})
+                      </Text>
+                      {!hidePrice ? (
+                        <Text className="text-[11px] font-bold text-primary">
+                          Total: {rupiah(Math.round(bundleDraftTotal))}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onPress={() => setBundleDetailOpen(true)}
+                    >
+                      <Text className="text-xs">Edit Detail</Text>
+                    </Button>
                   </View>
                 ) : null}
               </View>
@@ -1852,7 +1879,7 @@ export function SerialItemPickerModal({
               <Text>
                 {tab === "BUNDLE"
                   ? selectedBundle
-                    ? `Tambah Paket (${selectedBundle.items?.length || 0} Komponen)`
+                    ? `Tambah Paket (${bundleDraftItems.length} Komponen)`
                     : "Tambah Paket Produk"
                   : tab === "SERVICE"
                   ? "Tambah Jasa / Non-Barang"
@@ -1864,6 +1891,159 @@ export function SerialItemPickerModal({
                     : `Tambah 1 Baris (${selectedSerialIds.length} SN)`
                   : "Tambah Barang Stok"}
               </Text>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={bundleDetailOpen && !!selectedBundle} onOpenChange={setBundleDetailOpen}>
+        <DialogContent scrollable className="sm:max-w-2xl md:max-w-3xl max-h-[90vh]">
+          <DialogHeader>
+            <DialogTitle>
+              Detail & Sesuaikan Paket: {selectedBundle?.name || ""}
+            </DialogTitle>
+          </DialogHeader>
+          <View className="gap-4 py-1">
+            <View className="flex-row flex-wrap gap-3">
+              <View className="w-32">
+                <FormField label="Jumlah Paket">
+                  <Input
+                    value={bundleQtyInput}
+                    onChangeText={(v) => setBundleQtyInput(v.replace(/[^\d]/g, ""))}
+                    keyboardType="numeric"
+                    placeholder="1"
+                  />
+                </FormField>
+              </View>
+              <View className="flex-1 min-w-[180px]">
+                <FormField label="Gudang Sumber Default (Opsional)">
+                  <SearchableSelect
+                    value={bundleWarehouseObj?.name || ""}
+                    options={((data.warehouses ?? []) as any[]).map((w) =>
+                      String(w.nama || w.name || ""),
+                    )}
+                    onChange={(val) => {
+                      const found = ((data.warehouses ?? []) as any[]).find(
+                        (w) => String(w.nama || w.name || "") === val,
+                      );
+                      setBundleWarehouseId(found ? String(found.id) : "");
+                    }}
+                    placeholder="Pilih gudang asal barang..."
+                  />
+                </FormField>
+              </View>
+            </View>
+
+            <View className="gap-2.5 p-3 rounded-xl border border-border bg-muted/20">
+              <View className="flex-row items-center justify-between gap-2">
+                <Text className="text-xs font-semibold text-foreground">
+                  Komponen Barang & Harga ({bundleDraftItems.length} item
+                  {bundleMultiplier > 1 ? ` × ${bundleMultiplier} paket` : ""})
+                </Text>
+                {!hidePrice ? (
+                  <Text className="text-xs font-bold text-primary">
+                    Total: {rupiah(Math.round(bundleDraftTotal))}
+                  </Text>
+                ) : null}
+              </View>
+
+              <ProductSelect
+                value=""
+                filterNonService={false}
+                onChange={handleAddBundleExtraProduct}
+                placeholder="+ Tambah barang/jasa lain ke paket ini..."
+              />
+
+              <ScrollView
+                style={{ maxHeight: 280 }}
+                nestedScrollEnabled
+                contentContainerStyle={{ gap: 8 }}
+              >
+                {bundleDraftItems.map((it, idx) => (
+                  <View
+                    key={it.key}
+                    className="p-2.5 rounded-lg border border-border bg-card gap-2"
+                  >
+                    <View className="flex-row items-start justify-between gap-2">
+                      <View className="flex-1">
+                        <Text className="text-xs font-semibold text-foreground">
+                          {idx + 1}. {it.name}
+                        </Text>
+                        <Text className="text-[11px] text-muted-foreground">
+                          {it.sku || "-"} · {it.brand || "Tanpa Brand"} ·{" "}
+                          {it.isService ? "Jasa" : it.hasSerial ? "Ber-SN" : "Non-SN"}
+                        </Text>
+                      </View>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-7 rounded-lg"
+                        onPress={() =>
+                          setBundleDraftItems((prev) => prev.filter((x) => x.key !== it.key))
+                        }
+                      >
+                        <Trash2 size={14} color={colors.danger} />
+                      </Button>
+                    </View>
+                    <View className="flex-row flex-wrap gap-2">
+                      <View className="w-28">
+                        <Text className="text-[11px] text-muted-foreground mb-1">
+                          Qty / Paket ({it.unit})
+                        </Text>
+                        <Input
+                          value={it.qty}
+                          onChangeText={(v) =>
+                            setBundleDraftItems((prev) =>
+                              prev.map((x) => (x.key === it.key ? { ...x, qty: v } : x)),
+                            )
+                          }
+                          keyboardType="numeric"
+                          placeholder="1"
+                        />
+                      </View>
+                      {!hidePrice ? (
+                        <View className="flex-1 min-w-[160px]">
+                          <Text className="text-[11px] text-muted-foreground mb-1">
+                            Harga Satuan (Rp)
+                          </Text>
+                          <Input
+                            value={it.unitPrice}
+                            onChangeText={(v) =>
+                              setBundleDraftItems((prev) =>
+                                prev.map((x) =>
+                                  x.key === it.key
+                                    ? { ...x, unitPrice: formatDecimalId(v) }
+                                    : x,
+                                ),
+                              )
+                            }
+                            keyboardType="numeric"
+                            placeholder="0"
+                          />
+                        </View>
+                      ) : null}
+                    </View>
+                  </View>
+                ))}
+              </ScrollView>
+
+              {mode === "serial" ? (
+                <Text className="text-[11px] text-muted-foreground">
+                  Catatan: Barang ber-SN akan masuk sebagai Qty dulu; nomor seri (SN) fisik bisa dipilih pada tiap baris setelah ditambahkan.
+                </Text>
+              ) : null}
+            </View>
+          </View>
+          <DialogFooter>
+            <Button variant="outline" onPress={() => setBundleDetailOpen(false)}>
+              <Text>Kembali ke Daftar</Text>
+            </Button>
+            <Button
+              disabled={bundleDraftItems.length === 0}
+              onPress={handleConfirmAdd}
+            >
+              <Plus size={15} color={colors.background} />
+              <Text>Tambah Paket ({bundleDraftItems.length} Komponen)</Text>
             </Button>
           </DialogFooter>
         </DialogContent>
