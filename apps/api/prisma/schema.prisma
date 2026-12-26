@@ -157,6 +157,9 @@ enum CashAdvancePurpose {
   SURVEY
   PENGIRIMAN
   PROJECT
+  POC
+  KUNJUNGAN
+  MAINTENANCE
   LAINNYA
   /// Finance mengisi saldo petty cash karyawan langsung (tanpa pengajuan)
   ISI_SALDO
@@ -1408,6 +1411,12 @@ model CashAdvance {
   deliveryNote        DeliveryNote?      @relation(fields: [deliveryNoteId], references: [id], onDelete: SetNull)
   projectId           Int?
   project             Project?           @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  pocReportId         Int?
+  pocReport           PocReport?         @relation(fields: [pocReportId], references: [id], onDelete: SetNull)
+  visitReportId       Int?
+  visitReport         VisitReport?       @relation(fields: [visitReportId], references: [id], onDelete: SetNull)
+  maintenanceReportId Int?
+  maintenanceReport   MaintenanceReport? @relation(fields: [maintenanceReportId], references: [id], onDelete: SetNull)
   // Karyawan pemegang uang (yang berangkat survey / admin gudang / kurir)
   employeeId          Int
   employee            User               @relation("CashAdvanceEmployee", fields: [employeeId], references: [id])
@@ -1456,6 +1465,9 @@ model CashAdvance {
   @@index([surveyId])
   @@index([deliveryNoteId])
   @@index([projectId])
+  @@index([pocReportId])
+  @@index([visitReportId])
+  @@index([maintenanceReportId])
 }
 
 /// Rincian biaya yang dilaporkan dari uang jalan (bensin, tol, parkir, makan, dll.) + foto nota.
@@ -2263,10 +2275,11 @@ model PocReport {
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
-  members    PocMember[]
-  checklists PocChecklist[]
-  expenses   Expense[]
-  followUps  FollowUp[]
+  members      PocMember[]
+  checklists   PocChecklist[]
+  expenses     Expense[]
+  cashAdvances CashAdvance[]
+  followUps    FollowUp[]
 
   @@index([status])
   @@index([date])
@@ -2352,10 +2365,11 @@ model VisitReport {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  members   VisitMember[]
-  actions   VisitActionItem[]
-  expenses  Expense[]
-  followUps FollowUp[]
+  members      VisitMember[]
+  actions      VisitActionItem[]
+  expenses     Expense[]
+  cashAdvances CashAdvance[]
+  followUps    FollowUp[]
 
   @@index([status])
   @@index([date])
@@ -2441,6 +2455,7 @@ model MaintenanceReport {
   members        MaintenanceMember[]
   actions        MaintenanceActionItem[]
   expenses       Expense[]
+  cashAdvances   CashAdvance[]
   followUps      FollowUp[]
   fixedAssetRefs FaAssetMaintenanceRef[]
 
