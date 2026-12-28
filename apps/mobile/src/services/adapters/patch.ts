@@ -387,6 +387,10 @@ export function buildPatchBody(
         toEnum("tasks", patch.status) || String(patch.status).replace(" ", "_");
     if (patch.proofFileId !== undefined)
       out.proofFileId = patch.proofFileId ? Number(patch.proofFileId) : null;
+    if (patch.proofFileIds !== undefined)
+      out.proofFileIds = Array.isArray(patch.proofFileIds)
+        ? patch.proofFileIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)
+        : [];
     if (patch.bastFileId !== undefined)
       out.bastFileId = patch.bastFileId ? Number(patch.bastFileId) : null;
     if (patch.fileId !== undefined && patch.proofFileId === undefined)

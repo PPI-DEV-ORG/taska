@@ -137,4 +137,34 @@ describe("TasksService completionNote", () => {
     expect(res.imageFileIds).toEqual([201, 202]);
     expect(res.imageFiles).toHaveLength(2);
   });
+
+  it("menautkan multiple proofFileIds saat setStatus DONE", async () => {
+    const { svc, taskUpdate, prisma } = makeService();
+    prisma.main.file.findMany.mockResolvedValueOnce([
+      { id: 301, refType: "task-proof", refId: "10", originalName: "bukti-1.jpg", mimeType: "image/jpeg", size: 15000 },
+      { id: 302, refType: "task-proof", refId: "10", originalName: "bukti-2.jpg", mimeType: "image/jpeg", size: 18000 },
+    ]);
+
+    const res = await svc.setStatus(
+      10,
+      { status: "DONE", proofFileIds: [301, 302, 301], note: "Selesai rapi" },
+      pmUser,
+    );
+
+    expect(taskUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "DONE", progress: 100, bastFileId: 301 }),
+      }),
+    );
+    expect(prisma.main.file.updateMany).toHaveBeenCalledWith({
+      where: { refType: "task-proof", refId: "10", id: { notIn: [301, 302] } },
+      data: { refType: null, refId: null },
+    });
+    expect(prisma.main.file.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: [301, 302] } },
+      data: { refType: "task-proof", refId: "10" },
+    });
+    expect(res.proofFileIds).toEqual([301, 302]);
+    expect(res.proofFiles).toHaveLength(2);
+  });
 });

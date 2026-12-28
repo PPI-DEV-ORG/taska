@@ -146,6 +146,7 @@ const PATCH_FIELDS: Record<string, readonly string[]> = {
     "bahpFileId",
     "bastFileId",
     "proofFileId",
+    "proofFileIds",
     "fileId",
     "doFileId",
     "imageFileIds",

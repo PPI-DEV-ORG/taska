@@ -457,6 +457,20 @@ export function mapTasks(raw: any, base: Row): Row {
   const imageFileIds = Array.isArray(raw.imageFileIds)
     ? raw.imageFileIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)
     : imageFiles.map((f: { id: number }) => f.id);
+  const fallbackProofId = raw.proofFileId ?? raw.bastFileId ?? raw.fileId ?? null;
+  const proofFiles = Array.isArray(raw.proofFiles)
+    ? raw.proofFiles.map((f: any) => ({
+        id: Number(f.id),
+        originalName: String(f.originalName ?? `Bukti Selesai #${f.id}`),
+        mimeType: String(f.mimeType ?? "application/octet-stream"),
+        size: Number(f.size ?? 0),
+      }))
+    : fallbackProofId
+      ? [{ id: Number(fallbackProofId), originalName: `Bukti Selesai #${fallbackProofId}`, mimeType: "application/octet-stream", size: 0 }]
+      : [];
+  const proofFileIds = Array.isArray(raw.proofFileIds)
+    ? raw.proofFileIds.map((id: any) => Number(id)).filter((id: number) => Number.isFinite(id) && id > 0)
+    : proofFiles.map((f: { id: number }) => f.id);
   return {
     ...base,
     project: raw.project?.name ?? "",
@@ -476,8 +490,10 @@ export function mapTasks(raw: any, base: Row): Row {
     perluBarang: !!raw.needsPurchase,
     progres: n(raw.progress),
     priority: raw.priority,
-    proofFileId: raw.proofFileId ?? raw.bastFileId ?? raw.fileId ?? null,
-    fileId: raw.proofFileId ?? raw.bastFileId ?? raw.fileId ?? null,
+    proofFileId: fallbackProofId ?? proofFileIds[0] ?? null,
+    fileId: fallbackProofId ?? proofFileIds[0] ?? null,
+    proofFiles,
+    proofFileIds,
     imageFiles,
     imageFileIds,
   };
