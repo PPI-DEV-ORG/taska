@@ -226,9 +226,12 @@ export class TasksService {
       }
     }
 
-    const proofId = dto.proofFileId ?? dto.bastFileId ?? dto.fileId;
+    const proofIds = Array.isArray(dto.proofFileIds)
+      ? Array.from(new Set(dto.proofFileIds.filter((n) => Number.isInteger(n) && n > 0)))
+      : undefined;
+    const proofId = dto.proofFileId ?? dto.bastFileId ?? dto.fileId ?? proofIds?.[0];
     if (dto.status === "DONE") {
-      const hasProof = proofId ?? task.bastFileId;
+      const hasProof = Boolean(proofId ?? task.bastFileId ?? (proofIds && proofIds.length > 0));
       if (!hasProof) {
         throw new BadRequestException("Bukti selesai tugas (foto/dokumen) wajib dilampirkan sebelum status dapat diubah menjadi DONE");
       }
@@ -300,15 +303,33 @@ export class TasksService {
     const task = await this.prisma.main.task.findUnique({ where: { id }, include: { project: true } });
     if (!task) throw new NotFoundException("Task tidak ditemukan");
 
-    const proofFileId = dto.proofFileId ?? dto.bastFileId ?? dto.fileId;
+    const proofIds = Array.isArray(dto.proofFileIds)
+      ? Array.from(new Set(dto.proofFileIds.filter((n) => Number.isInteger(n) && n > 0)))
+      : undefined;
+    const proofFileId = dto.proofFileId ?? dto.bastFileId ?? dto.fileId ?? proofIds?.[0];
     if (dto.status === "DONE") {
-      const hasProof = proofFileId ?? task.bastFileId;
+      const hasProof = Boolean(proofFileId ?? task.bastFileId ?? (proofIds && proofIds.length > 0));
       if (!hasProof) {
         throw new BadRequestException("Bukti selesai tugas (foto/dokumen) wajib dilampirkan sebelum status dapat diubah menjadi DONE");
       }
     }
 
-    if (proofFileId) {
+    if (proofIds !== undefined && this.prisma.main.file?.updateMany) {
+      await this.prisma.main.file.updateMany({
+        where: {
+          refType: "task-proof",
+          refId: String(id),
+          ...(proofIds.length ? { id: { notIn: proofIds } } : {}),
+        },
+        data: { refType: null, refId: null },
+      }).catch(() => {});
+      if (proofIds.length) {
+        await this.prisma.main.file.updateMany({
+          where: { id: { in: proofIds } },
+          data: { refType: "task-proof", refId: String(id) },
+        }).catch(() => {});
+      }
+    } else if (proofFileId) {
       await this.prisma.main.file.update({
         where: { id: proofFileId },
         data: { refType: "task-proof", refId: String(id) },
@@ -351,7 +372,8 @@ export class TasksService {
     await this.projects.recomputeProgress(task.projectId);
     this.notifications.dataChange("tasks", "status", updated.id);
     this.notifications.dataChange("projects", "update", task.projectId);
-    return updated;
+    const [hydrated] = await this.hydrateImages([updated]);
+    return hydrated;
   }
 
   /** PRD #17: Admin memindahkan task ke orang lain. */
@@ -407,28 +429,59 @@ export class TasksService {
     return true;
   }
 
-  private async hydrateImages<T extends { id: number }>(
+  private async hydrateImages<T extends { id: number; bastFileId?: number | null }>(
     tasks: T[],
-  ): Promise<(T & { imageFiles: { id: number; originalName: string; mimeType: string; size: number }[]; imageFileIds: number[] })[]> {
+  ): Promise<
+    (T & {
+      imageFiles: { id: number; originalName: string; mimeType: string; size: number }[];
+      imageFileIds: number[];
+      proofFiles: { id: number; originalName: string; mimeType: string; size: number }[];
+      proofFileIds: number[];
+    })[]
+  > {
     if (!tasks.length || !this.prisma.main.file?.findMany) {
-      return tasks.map((t) => ({ ...t, imageFiles: [], imageFileIds: [] }));
+      return tasks.map((t) => ({
+        ...t,
+        imageFiles: [],
+        imageFileIds: [],
+        proofFiles: [],
+        proofFileIds: t.bastFileId ? [t.bastFileId] : [],
+      }));
     }
     const refIds = tasks.map((t) => String(t.id));
     const files = await this.prisma.main.file.findMany({
-      where: { refType: "task-image", refId: { in: refIds }, deletedAt: null },
-      select: { id: true, refId: true, originalName: true, mimeType: true, size: true },
+      where: { refType: { in: ["task-image", "task-proof"] }, refId: { in: refIds }, deletedAt: null },
+      select: { id: true, refType: true, refId: true, originalName: true, mimeType: true, size: true },
       orderBy: { id: "asc" },
     });
-    const byTask = new Map<string, { id: number; originalName: string; mimeType: string; size: number }[]>();
+    const imagesByTask = new Map<string, { id: number; originalName: string; mimeType: string; size: number }[]>();
+    const proofsByTask = new Map<string, { id: number; originalName: string; mimeType: string; size: number }[]>();
     for (const f of files) {
       if (!f.refId) continue;
-      const list = byTask.get(f.refId) ?? [];
-      list.push({ id: f.id, originalName: f.originalName, mimeType: f.mimeType, size: f.size });
-      byTask.set(f.refId, list);
+      const entry = { id: f.id, originalName: f.originalName, mimeType: f.mimeType, size: f.size };
+      const targetMap = f.refType === "task-proof" ? proofsByTask : imagesByTask;
+      const list = targetMap.get(f.refId) ?? [];
+      list.push(entry);
+      targetMap.set(f.refId, list);
     }
     return tasks.map((t) => {
-      const imageFiles = byTask.get(String(t.id)) ?? [];
-      return { ...t, imageFiles, imageFileIds: imageFiles.map((f) => f.id) };
+      const imageFiles = imagesByTask.get(String(t.id)) ?? [];
+      const proofFiles = [...(proofsByTask.get(String(t.id)) ?? [])];
+      if (t.bastFileId && !proofFiles.some((p) => p.id === t.bastFileId)) {
+        proofFiles.unshift({
+          id: t.bastFileId,
+          originalName: `Bukti Selesai #${t.bastFileId}`,
+          mimeType: "application/octet-stream",
+          size: 0,
+        });
+      }
+      return {
+        ...t,
+        imageFiles,
+        imageFileIds: imageFiles.map((f) => f.id),
+        proofFiles,
+        proofFileIds: proofFiles.map((f) => f.id),
+      };
     });
   }
 
@@ -442,6 +495,23 @@ export class TasksService {
     for (const [fileId, refType] of map) {
       if (fileId) {
         await this.prisma.main.file.update({ where: { id: fileId }, data: { refType, refId: String(taskId) } }).catch(() => {});
+      }
+    }
+    if (dto.proofFileIds !== undefined && this.prisma.main.file?.updateMany) {
+      const uniqueProofIds = Array.from(new Set(dto.proofFileIds.filter((n) => Number.isInteger(n) && n > 0)));
+      await this.prisma.main.file.updateMany({
+        where: {
+          refType: "task-proof",
+          refId: String(taskId),
+          ...(uniqueProofIds.length ? { id: { notIn: uniqueProofIds } } : {}),
+        },
+        data: { refType: null, refId: null },
+      }).catch(() => {});
+      if (uniqueProofIds.length) {
+        await this.prisma.main.file.updateMany({
+          where: { id: { in: uniqueProofIds } },
+          data: { refType: "task-proof", refId: String(taskId) },
+        }).catch(() => {});
       }
     }
     if (dto.imageFileIds !== undefined) {

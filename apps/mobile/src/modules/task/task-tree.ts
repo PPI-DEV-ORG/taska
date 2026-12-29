@@ -66,6 +66,40 @@ export function getTaskImageFiles(t: Row): TaskImageFile[] {
   return [];
 }
 
+export function getTaskProofFiles(t: Row): TaskImageFile[] {
+  if (Array.isArray(t.proofFiles) && t.proofFiles.length > 0) {
+    return t.proofFiles
+      .filter((f: any) => f && Number(f.id) > 0)
+      .map((f: any) => ({
+        id: Number(f.id),
+        originalName: String(f.originalName || `Bukti Selesai #${f.id}`),
+        mimeType: String(f.mimeType || "application/octet-stream"),
+        size: typeof f.size === "number" ? f.size : undefined,
+      }));
+  }
+  if (Array.isArray(t.proofFileIds) && t.proofFileIds.length > 0) {
+    return t.proofFileIds
+      .map((id: any) => Number(id))
+      .filter((id: number) => Number.isFinite(id) && id > 0)
+      .map((id: number) => ({
+        id,
+        originalName: `Bukti Selesai #${id}`,
+        mimeType: "application/octet-stream",
+      }));
+  }
+  const single = t.proofFileId ?? t.bastFileId ?? t.fileId;
+  if (single && Number(single) > 0) {
+    const id = Number(single);
+    return [{ id, originalName: `Bukti Selesai #${id}`, mimeType: "application/octet-stream" }];
+  }
+  return [];
+}
+
+export function isImageFile(f: Pick<TaskImageFile, "originalName" | "mimeType">): boolean {
+  if (f.mimeType?.toLowerCase().startsWith("image/")) return true;
+  return /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(f.originalName || "");
+}
+
 export function resolveParentName(task: Row, lookupPool: Row[]): string {
   const pid = getTaskParentId(task);
   if (!pid) return "";

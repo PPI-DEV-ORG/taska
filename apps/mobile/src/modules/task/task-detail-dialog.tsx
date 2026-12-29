@@ -34,6 +34,8 @@ import {
   buildTaskTree,
   getTaskImageFiles,
   getTaskParentId,
+  getTaskProofFiles,
+  isImageFile,
   resolveParentName,
   type TaskImageFile,
   type TaskTreeNode,
@@ -67,7 +69,8 @@ export function TaskDetailDialog({
   const [pic, setPic] = React.useState("");
   const [tenggat, setTenggat] = React.useState("");
   const [status, setStatus] = React.useState("TODO");
-  const [proofFileId, setProofFileId] = React.useState<number | null>(null);
+  const [proofFiles, setProofFiles] = React.useState<TaskImageFile[]>([]);
+  const [proofUploaderKey, setProofUploaderKey] = React.useState(0);
   const [completionNote, setCompletionNote] = React.useState("");
   const [attachedImages, setAttachedImages] = React.useState<TaskImageFile[]>([]);
   const [imageUploaderKey, setImageUploaderKey] = React.useState(0);
@@ -108,11 +111,8 @@ export function TaskDetailDialog({
       setPic(String(active.pic ?? ""));
       setTenggat(String(active.tenggat ?? ""));
       setStatus(String(active.status ?? "TODO"));
-      setProofFileId(
-        active.proofFileId || active.bastFileId || active.fileId
-          ? Number(active.proofFileId || active.bastFileId || active.fileId)
-          : null,
-      );
+      setProofFiles(getTaskProofFiles(active));
+      setProofUploaderKey((k) => k + 1);
       setCompletionNote(String(active.completionNote ?? ""));
       setAttachedImages(getTaskImageFiles(active));
       setImageUploaderKey((k) => k + 1);
@@ -161,6 +161,7 @@ export function TaskDetailDialog({
     : null;
   const resolvedParentName = resolvedParentId ? resolveParentName(activeTask, allTasks) : "";
   const displayedImages = editing ? attachedImages : getTaskImageFiles(activeTask);
+  const displayedProofs = editing ? proofFiles : getTaskProofFiles(activeTask);
 
   async function save() {
     if (!nama.trim()) {
@@ -174,24 +175,17 @@ export function TaskDetailDialog({
       } catch {}
     }
 
-    let finalFid = proofFileId;
-    if (!finalFid && fileUploaderRef.current?.hasStaged()) {
+    if (fileUploaderRef.current?.hasStaged()) {
       try {
-        finalFid = await fileUploaderRef.current.flush();
+        await fileUploaderRef.current.flush();
       } catch {}
     }
 
-    if (
-      status === "DONE" &&
-      !finalFid &&
-      !liveTask?.proofFileId &&
-      !task?.proofFileId &&
-      !liveTask?.bastFileId &&
-      !task?.bastFileId &&
-      !liveTask?.fileId &&
-      !task?.fileId
-    ) {
-      toast("Bukti selesai tugas (foto/dokumen) wajib diunggah sebelum status dapat diubah ke DONE", "danger");
+    const proofFileIds = proofFiles.map((f) => f.id);
+    const firstProofId = proofFileIds[0] ?? null;
+
+    if (status === "DONE" && proofFileIds.length === 0) {
+      toast("Bukti selesai tugas (minimal 1 foto/dokumen) wajib diunggah sebelum status dapat diubah ke DONE", "danger");
       return;
     }
 
@@ -211,7 +205,14 @@ export function TaskDetailDialog({
         status,
         imageFileIds: attachedImages.map((img) => img.id),
         imageFiles: attachedImages,
-        ...(finalFid ? { proofFileId: finalFid, fileId: finalFid } : {}),
+        ...(status === "DONE" || proofFileIds.length > 0
+          ? {
+              proofFileId: firstProofId,
+              fileId: firstProofId,
+              proofFileIds,
+              proofFiles,
+            }
+          : {}),
         ...(status === "DONE" ? { completionNote: completionNote.trim() } : {}),
       };
       const ok = await patchRow("tasks", task!.id, patch);
@@ -472,24 +473,83 @@ export function TaskDetailDialog({
             </FormField>
 
             {status === "DONE" && (
-              <View className="gap-1 mt-1 p-3 rounded-xl border border-primary/30 bg-primary/5">
-                <Text className="text-xs font-semibold text-foreground">
-                  Bukti Selesai Tugas (Wajib untuk Status DONE) *
-                </Text>
-                <Text className="text-[11px] text-muted-foreground mb-1.5">
+              <View className="gap-2 mt-1 p-3 rounded-xl border border-primary/30 bg-primary/5">
+                <View className="flex-row items-center justify-between">
+                  <Text className="text-xs font-semibold text-foreground">
+                    Bukti Selesai Tugas (Wajib · Bisa Banyak Foto/PDF) *
+                  </Text>
+                  {proofFiles.length > 0 ? (
+                    <Text className="text-[11px] font-semibold text-primary">
+                      {proofFiles.length} file
+                    </Text>
+                  ) : null}
+                </View>
+                <Text className="text-[11px] text-muted-foreground">
                   Lampirkan foto hasil pekerjaan, screenshot pengujian, atau dokumen serah terima pekerjaan.
                 </Text>
+
+                {proofFiles.length > 0 ? (
+                  <View className="flex-row flex-wrap gap-2">
+                    {proofFiles.map((f) => {
+                      const url = authFileUrl(f.id);
+                      const isImg = isImageFile(f);
+                      return (
+                        <View
+                          key={f.id}
+                          className="relative w-20 h-20 rounded-lg overflow-hidden border border-border bg-card"
+                        >
+                          <Pressable
+                            onPress={() => openFilePreview({ url, title: f.originalName })}
+                            className="w-full h-full items-center justify-center p-1"
+                          >
+                            {isImg ? (
+                              <Image source={{ uri: url }} className="w-full h-full rounded" resizeMode="cover" />
+                            ) : (
+                              <View className="items-center justify-center gap-1 px-1">
+                                <FileText size={20} color={colors.primary} />
+                                <Text className="text-[9px] text-muted-foreground text-center" numberOfLines={2}>
+                                  {f.originalName}
+                                </Text>
+                              </View>
+                            )}
+                          </Pressable>
+                          <Pressable
+                            onPress={() => setProofFiles((prev) => prev.filter((x) => x.id !== f.id))}
+                            accessibilityLabel={`Hapus ${f.originalName}`}
+                            className="absolute top-1 right-1 size-5 rounded-full bg-black/70 items-center justify-center"
+                          >
+                            <X size={11} color="#ffffff" />
+                          </Pressable>
+                        </View>
+                      );
+                    })}
+                  </View>
+                ) : null}
+
                 <FileUploader
-                  label="Upload Bukti Selesai (Foto / Dokumen / PDF) *"
+                  key={proofUploaderKey}
+                  label="Upload Bukti Selesai (Bisa Banyak Foto / PDF) *"
                   kind="semua"
+                  multiple
                   accept="image/*,application/pdf,.pdf,.jpg,.jpeg,.png,.webp"
                   allowedExtensions={["jpg", "jpeg", "png", "webp", "pdf"]}
                   category="task-proof"
                   handleRef={(h) => { fileUploaderRef.current = h; }}
                   autoFlush
-                  onUploaded={(id) => setProofFileId(id)}
+                  onUploaded={(id, file) => {
+                    setProofFiles((prev) =>
+                      prev.some((x) => x.id === id)
+                        ? prev
+                        : [...prev, { id, originalName: file.name, mimeType: file.mimeType || "image/jpeg" }],
+                    );
+                  }}
+                  onRemoved={(fileId) => {
+                    if (fileId != null) {
+                      setProofFiles((prev) => prev.filter((x) => x.id !== fileId));
+                    }
+                  }}
                 />
-                <View className="gap-1 mt-2">
+                <View className="gap-1 mt-1">
                   <Text className="text-xs font-medium text-muted-foreground">Catatan Penyelesaian (Opsional)</Text>
                   <Textarea
                     value={completionNote}
@@ -593,32 +653,57 @@ export function TaskDetailDialog({
                 </View>
               );
             })()}
-            {(liveTask?.proofFileId || task.proofFileId || liveTask?.bastFileId || task.bastFileId || liveTask?.fileId || task.fileId) ? (() => {
-              const fid = liveTask?.proofFileId || task.proofFileId || liveTask?.bastFileId || task.bastFileId || liveTask?.fileId || task.fileId;
-              const fileUrl = authFileUrl(fid);
-              return (
-                <View className="gap-1.5 p-3 rounded-xl border border-border bg-card">
-                  <Text className="text-xs font-semibold text-foreground">Bukti Selesai Tugas (Lampiran)</Text>
-                  <View className="flex-row items-center justify-between">
-                    <View className="flex-row items-center gap-2 flex-1 mr-2">
-                      <FileText size={16} color={colors.primary} />
-                      <Text className="text-xs text-foreground font-medium truncate" numberOfLines={1}>
-                        Bukti Selesai #{fid}
-                      </Text>
-                    </View>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7 px-2.5 flex-row items-center gap-1"
-                      onPress={() => openFilePreview({ url: fileUrl, title: `Bukti Selesai #${fid}` })}
-                    >
-                      <ExternalLink size={12} color={colors.textSecondary} />
-                      <Text className="text-xs">Buka Bukti</Text>
-                    </Button>
-                  </View>
+            {displayedProofs.length > 0 ? (
+              <View className="gap-2 p-3 rounded-xl border border-border bg-card">
+                <Text className="text-xs font-semibold text-foreground">
+                  Bukti Selesai Tugas ({displayedProofs.length} Lampiran)
+                </Text>
+                <View className="flex-row flex-wrap gap-2.5">
+                  {displayedProofs.map((f) => {
+                    const fileUrl = authFileUrl(f.id);
+                    const isImg = isImageFile(f);
+                    if (isImg) {
+                      return (
+                        <Pressable
+                          key={f.id}
+                          onPress={() => openFilePreview({ url: fileUrl, title: f.originalName })}
+                          className="w-24 rounded-lg overflow-hidden border border-border bg-panel active:opacity-80"
+                        >
+                          <Image source={{ uri: fileUrl }} className="w-24 h-20" resizeMode="cover" />
+                          <View className="px-1.5 py-1 bg-card border-t border-border/60">
+                            <Text className="text-[10px] text-muted-foreground" numberOfLines={1}>
+                              {f.originalName}
+                            </Text>
+                          </View>
+                        </Pressable>
+                      );
+                    }
+                    return (
+                      <View
+                        key={f.id}
+                        className="w-full flex-row items-center justify-between rounded-lg border border-border/80 bg-panel/40 px-2.5 py-2"
+                      >
+                        <View className="flex-row items-center gap-2 flex-1 mr-2">
+                          <FileText size={15} color={colors.primary} />
+                          <Text className="text-xs text-foreground font-medium flex-1" numberOfLines={1}>
+                            {f.originalName}
+                          </Text>
+                        </View>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2.5 flex-row items-center gap-1"
+                          onPress={() => openFilePreview({ url: fileUrl, title: f.originalName })}
+                        >
+                          <ExternalLink size={12} color={colors.textSecondary} />
+                          <Text className="text-xs">Buka</Text>
+                        </Button>
+                      </View>
+                    );
+                  })}
                 </View>
-              );
-            })() : null}
+              </View>
+            ) : null}
 
             {/* Sub-tugas dalam bentuk Visual Tree */}
             {subTreeNodes.length > 0 ? (
@@ -656,8 +741,10 @@ export function TaskDetailDialog({
               </Button>
               <Button onPress={() => {
                 setAttachedImages(getTaskImageFiles(activeTask));
+                setProofFiles(getTaskProofFiles(activeTask));
                 setParentId(getTaskParentId(activeTask));
                 setImageUploaderKey((k) => k + 1);
+                setProofUploaderKey((k) => k + 1);
                 setEditing(true);
               }}>
                 <Text className="text-white font-semibold">Edit Tugas</Text>

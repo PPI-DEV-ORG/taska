@@ -282,6 +282,9 @@ export class TaskDto {
   @IsOptional() @Type(() => Number) @IsInt()
   proofFileId?: number;
 
+  @IsOptional() @IsArray() @Type(() => Number) @IsInt({ each: true })
+  proofFileIds?: number[];
+
   @IsOptional() @Type(() => Number) @IsInt()
   fileId?: number;
 
@@ -324,6 +327,9 @@ export class TaskStatusDto {
 
   @IsOptional() @Type(() => Number) @IsInt()
   proofFileId?: number;
+
+  @IsOptional() @IsArray() @Type(() => Number) @IsInt({ each: true })
+  proofFileIds?: number[];
 
   @IsOptional() @Type(() => Number) @IsInt()
   bastFileId?: number;
